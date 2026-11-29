@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, Check, Star, UsersRound } from "lucide-react";
+import { CalendarDays, MapPin, Star, UserRound } from "lucide-react";
 import SectionHeader from "../../common/SectionHeader/SectionHeader";
 import doctorService from "../../../services/doctor.service";
+import { getHomeDoctorCardData } from "../../../utils/home-display";
+import ClinicMap from "../ClinicMap/ClinicMap";
 
 function RatingStars({ rating }) {
   const roundedRating = Math.round(Number(rating || 0));
@@ -20,18 +22,29 @@ function RatingStars({ rating }) {
   );
 }
 
-function DoctorSection() {
+function DoctorSection({
+  clinics = [],
+  clinicsLoading = false,
+  clinicsError = "",
+}) {
   const [doctors, setDoctors] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
       try {
-        const result = await doctorService.getDoctors({ page: 1, limit: 12 });
+        const result = await doctorService.getDoctors({ page: 1, limit: 20 });
         if (!cancelled) setDoctors(result.data || []);
-      } catch {
-        if (!cancelled) setDoctors([]);
+      } catch (loadError) {
+        if (!cancelled) {
+          setDoctors([]);
+          setError(loadError?.message || "Không tải được danh sách bác sĩ.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     }
 
@@ -40,6 +53,19 @@ function DoctorSection() {
       cancelled = true;
     };
   }, []);
+
+  const featuredDoctors = doctors
+    .map((doctor) => ({
+      doctor,
+      display: getHomeDoctorCardData(doctor),
+    }))
+    .filter(({ display }) => display.id != null && display.name)
+    .sort((a, b) => {
+      const ratingDifference = Number(b.display.rating || 0) - Number(a.display.rating || 0);
+      if (ratingDifference) return ratingDifference;
+      return Number(b.display.reviewCount || 0) - Number(a.display.reviewCount || 0);
+    })
+    .slice(0, 3);
 
   return (
     <section className="section home-modern-section home-doctor-section">
@@ -50,66 +76,89 @@ function DoctorSection() {
           viewMoreLabel="Xem tất cả"
         />
 
-        {doctors.length === 0 ? (
-          <p className="home-section-empty">Thông tin bác sĩ đang được cập nhật.</p>
-        ) : (
-          <div className="home-doctor-grid">
-            {doctors.slice(0, 4).map((doctor) => {
-              const rating = Number(doctor.rating || 0);
-              const visitCount = doctor.appointment_count ?? doctor.review_count ?? 0;
-
-              return (
-                <article key={doctor.id} className="home-doctor-card">
+        <div className="home-doctor-map-layout">
+          <div className="home-doctor-list">
+            {loading ? (
+              <p className="home-section-empty" role="status">
+                Đang tải bác sĩ...
+              </p>
+            ) : error ? (
+              <p className="home-section-empty" role="alert">{error}</p>
+            ) : featuredDoctors.length === 0 ? (
+              <p className="home-section-empty" role="status">
+                Chưa có thông tin bác sĩ để hiển thị.
+              </p>
+            ) : (
+              featuredDoctors.map(({ doctor, display }) => (
+                <article key={doctor.id} className="home-doctor-row">
                   <Link
-                    className="home-doctor-photo"
+                    className="home-doctor-row__avatar"
                     to={`/doctors/${doctor.id}`}
-                    aria-label={`Xem hồ sơ ${doctor.name}`}
+                    aria-label={`Xem hồ sơ ${display.name}`}
                   >
-                    <img src={doctor.image} alt={doctor.name} loading="lazy" />
-                    <span className="home-verified-badge">
-                      <Check size={13} strokeWidth={3} />
-                      Đã xác minh
-                    </span>
+                    {display.image ? (
+                      <img
+                        src={display.image}
+                        alt=""
+                        loading="lazy"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <UserRound size={27} aria-hidden="true" />
+                    )}
                   </Link>
 
-                  <div className="home-doctor-body">
-                    <div>
-                      <Link className="home-card-title" to={`/doctors/${doctor.id}`}>
-                        {doctor.name}
-                      </Link>
-                      <p className="home-doctor-specialty">
-                        {doctor.specialty && doctor.specialty !== "—"
-                          ? doctor.specialty
-                          : "Bác sĩ đa khoa"}
-                      </p>
-                    </div>
-
-                    <div className="home-doctor-meta">
-                      <span className="home-doctor-rating">
-                        <RatingStars rating={rating} />
-                        <strong>{rating.toFixed(1)}</strong>
+                  <div className="home-doctor-row__info">
+                    <Link
+                      className="home-doctor-row__name"
+                      to={`/doctors/${doctor.id}`}
+                    >
+                      {display.name}
+                    </Link>
+                    {display.specialty ? (
+                      <span className="home-doctor-row__specialty">
+                        {display.specialty}
                       </span>
-                      <span className="home-visit-count">
-                        <UsersRound size={15} />
-                        {visitCount} lượt khám
-                      </span>
-                    </div>
-
-                    <div className="home-doctor-actions">
-                      <Link className="home-action-btn home-action-btn--outline" to={`/doctors/${doctor.id}`}>
-                        Xem hồ sơ
-                      </Link>
-                      <Link className="home-action-btn home-action-btn--primary" to={`/doctors/${doctor.id}`}>
-                        <CalendarDays size={16} />
-                        Đặt lịch
-                      </Link>
+                    ) : null}
+                    <div className="home-doctor-row__meta">
+                      {display.experienceYears ? (
+                        <span>{display.experienceYears} năm kinh nghiệm</span>
+                      ) : null}
+                      {display.clinic ? (
+                        <span className="home-doctor-row__clinic">
+                          <MapPin size={13} aria-hidden="true" />
+                          {display.clinic}
+                        </span>
+                      ) : null}
+                      {display.rating ? (
+                        <span className="home-doctor-row__rating">
+                          <RatingStars rating={display.rating} />
+                          <strong>{display.rating.toFixed(1)}</strong>
+                          <small>({display.reviewCount})</small>
+                        </span>
+                      ) : null}
                     </div>
                   </div>
+
+                  <Link
+                    className="home-doctor-row__book"
+                    to={`/doctors/${doctor.id}`}
+                    aria-label={`Xem lịch và đặt khám với ${display.name}`}
+                  >
+                    <CalendarDays size={15} aria-hidden="true" />
+                    Đặt lịch
+                  </Link>
                 </article>
-              );
-            })}
+              ))
+            )}
           </div>
-        )}
+
+          <ClinicMap
+            clinics={clinics}
+            loading={clinicsLoading}
+            error={clinicsError}
+          />
+        </div>
       </div>
     </section>
   );

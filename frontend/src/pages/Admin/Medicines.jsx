@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
@@ -8,29 +8,37 @@ import { getApiErrorMessage } from "../../api/axios";
 
 function Medicines() {
   const [medicines, setMedicines] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState("");
   const [keyword, setKeyword] = useState("");
 
-  const fetchMedicines = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = { page: 1, limit: 200 };
-      if (keyword.trim()) params.search = keyword.trim();
-
-      const result = await medicineService.getMedicines(params);
-      setMedicines(result.data);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được danh sách thuốc"));
-      setMedicines([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [keyword]);
+  const requestKey = `${keyword.trim()}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
-    fetchMedicines();
-  }, [fetchMedicines]);
+    let cancelled = false;
+    const params = { page: 1, limit: 200 };
+    if (keyword.trim()) params.search = keyword.trim();
+
+    medicineService
+      .getMedicines(params)
+      .then((result) => {
+        if (cancelled) return;
+        setMedicines(result.data || []);
+        setAppliedKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(error, "Không tải được danh sách thuốc"));
+        setMedicines([]);
+        setAppliedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [keyword, requestKey]);
 
   const handleDelete = async (item) => {
     const ok = window.confirm(`Xóa thuốc "${item.name}"?`);
@@ -39,7 +47,7 @@ function Medicines() {
     try {
       await medicineService.delete(item.id);
       toast.success("Đã xóa thuốc");
-      fetchMedicines();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không xóa được thuốc"));
     }

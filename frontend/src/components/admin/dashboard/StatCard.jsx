@@ -1,77 +1,37 @@
-function StatCard({
-
-    title,
-
-    value,
-
-    icon,
-
-    color = "#2E8B57",
-
-    change,
-
-}) {
+function StatCard({ label, value, icon, tone = "blue", caption, loading }) {
+    const displayValue =
+        value === null || value === undefined
+            ? "—"
+            : Number(value).toLocaleString("vi-VN");
 
     return (
-
-        <div className="stat-card">
-
-            <div className="stat-card-icon"
-
-                style={{
-
-                    backgroundColor: color,
-
-                }}
-
-            >
-
+        <article
+            className={`mda-stat mda-tone-${tone}`}
+            aria-busy={loading || undefined}
+        >
+            <span className="mda-stat-icon" aria-hidden="true">
                 {icon}
+            </span>
 
+            <div className="mda-stat-body">
+                <p className="mda-stat-label">{label}</p>
+
+                {loading ? (
+                    <>
+                        <span
+                            className="mda-skeleton mda-skeleton-value"
+                            aria-hidden="true"
+                        />
+                        <span className="sr-only">Đang tải</span>
+                    </>
+                ) : (
+                    <p className="mda-stat-value">{displayValue}</p>
+                )}
+
+                {caption && <p className="mda-stat-caption">{caption}</p>}
             </div>
-
-            <div className="stat-card-content">
-
-                <h4>
-
-                    {title}
-
-                </h4>
-
-                <h2>
-
-                    {typeof value === "number"
-                        ? value.toLocaleString("vi-VN")
-                        : value}
-
-                </h2>
-
-                {
-
-                    change && (
-
-                        <p className="stat-card-change">
-
-                            {change}
-
-                            <span>
-
-                                so với tháng trước
-
-                            </span>
-
-                        </p>
-
-                    )
-
-                }
-
-            </div>
-
-        </div>
-
+        </article>
     );
-
 }
 
 export default StatCard;

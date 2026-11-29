@@ -4,7 +4,7 @@ import DoctorStatCard from "../../components/doctor-dashboard/dashboard/DoctorSt
 import TodayAppointments from "../../components/doctor-dashboard/dashboard/TodayAppointments";
 import TodayTasks from "../../components/doctor-dashboard/dashboard/TodayTasks";
 import ScheduleCalendar from "../../components/doctor-dashboard/dashboard/ScheduleCalendar";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 import appointmentService from "../../services/appointment.service";
 import scheduleService from "../../services/schedule.service";
 import medicalRecordService from "../../services/medical-record.service";

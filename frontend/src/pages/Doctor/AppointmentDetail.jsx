@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -51,11 +51,19 @@ function AppointmentDetail() {
   const [searchParams] = useSearchParams();
   const autoStartExam = searchParams.get("exam") === "1";
   const autoPrescribe = searchParams.get("prescribe") === "1";
+  const clinicalResultsReady = searchParams.get("clinicalResultsReady");
+  const highlightOrderIds = clinicalResultsReady
+    ? clinicalResultsReady
+        .split(",")
+        .map((value) => Number(value))
+        .filter((value) => Number.isInteger(value) && value > 0)
+    : [];
 
   const [appointment, setAppointment] = useState(null);
   const [medicalRecord, setMedicalRecord] = useState(null);
   const [prescription, setPrescription] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [updating, setUpdating] = useState(false);
   const [examStarted, setExamStarted] = useState(false);
   const [prescriptionStep, setPrescriptionStep] = useState(false);
@@ -65,6 +73,9 @@ function AppointmentDetail() {
   const [healthRecordLoading, setHealthRecordLoading] = useState(true);
   const [healthRecordError, setHealthRecordError] = useState("");
   const [examInfoExpanded, setExamInfoExpanded] = useState(true);
+
+  const requestKey = `${id}|${reloadToken}`;
+  const loading = loadedKey !== requestKey;
 
   const canStartExam = useMemo(() => {
     if (!appointment) return false;
@@ -86,71 +97,105 @@ function AppointmentDetail() {
   const showPrescriptionForm = useMemo(() => {
     if (!medicalRecord || prescriptionSkipped) return false;
     if (prescription) return true;
-    return prescriptionStep;
-  }, [medicalRecord, prescription, prescriptionStep, prescriptionSkipped]);
+    return prescriptionStep || (autoPrescribe && !prescription);
+  }, [autoPrescribe, medicalRecord, prescription, prescriptionStep, prescriptionSkipped]);
 
-  const loadAppointment = async () => {
-    setLoading(true);
-    try {
-      const data = await appointmentService.getAppointmentById(id);
-      setAppointment(data);
+  const autoStartRef = useRef(null);
+  const startingRef = useRef(false);
 
-      setHealthRecordLoading(true);
-      setHealthRecordError("");
-      setHealthRecord({ allergies: [], history: [], conditions: [], vitals: [] });
-      try {
-        const [allergies, history, conditions, vitals] = await Promise.all([
+  useEffect(() => {
+    let cancelled = false;
+
+    appointmentService.getAppointmentById(id).then(
+      (data) => {
+        if (cancelled) return undefined;
+
+        setAppointment(data);
+
+        setHealthRecordLoading(true);
+        setHealthRecordError("");
+        setHealthRecord({ allergies: [], history: [], conditions: [], vitals: [] });
+
+        return Promise.all([
           healthRecordService.list(data.patient_profile_id, "allergies"),
           healthRecordService.list(data.patient_profile_id, "history"),
           healthRecordService.list(data.patient_profile_id, "conditions"),
           healthRecordService.list(data.patient_profile_id, "vitals"),
-        ]);
-        setHealthRecord({ allergies, history, conditions, vitals });
-      } catch (error) {
-        setHealthRecordError(getApiErrorMessage(error, "Không tải được hồ sơ sức khỏe"));
-      } finally {
-        setHealthRecordLoading(false);
-      }
+        ])
+          .then(([allergies, history, conditions, vitals]) => {
+            if (!cancelled) {
+              setHealthRecord({ allergies, history, conditions, vitals });
+            }
+          })
+          .catch((error) => {
+            if (!cancelled) {
+              setHealthRecordError(
+                getApiErrorMessage(error, "Không tải được hồ sơ sức khỏe"),
+              );
+            }
+          })
+          .finally(() => {
+            if (!cancelled) setHealthRecordLoading(false);
+          })
+          .then(() => {
+            if (cancelled) return undefined;
+            return medicalRecordService.getByAppointmentId(id);
+          })
+          .then(
+            (record) => {
+              if (cancelled) return undefined;
+              setMedicalRecord(record);
+              setExamStarted(true);
+              return prescriptionService
+                .getByMedicalRecordId(record.id)
+                .then((rx) => {
+                  if (!cancelled) setPrescription(rx);
+                })
+                .catch((error) => {
+                  if (cancelled) return;
+                  if (error?.response?.status !== 404) {
+                    toast.error(
+                      getApiErrorMessage(error, "Không tải được đơn thuốc"),
+                    );
+                  }
+                  setPrescription(null);
+                });
+            },
+            (error) => {
+              if (cancelled) return;
+              if (error?.response?.status !== 404) {
+                toast.error(getApiErrorMessage(error, "Không tải được bệnh án"));
+              }
+              setMedicalRecord(null);
+              setPrescription(null);
+              if (data?.exam_started_at && data.status === "IN_PROGRESS") {
+                setExamStarted(true);
+              }
+            },
+          )
+          .finally(() => {
+            // Giữ nguyên thời điểm kết thúc page-loading như HEAD: chỉ sau khi
+            // hồ sơ sức khỏe, bệnh án và đơn thuốc đã hoàn tất (thành công hoặc lỗi).
+            if (!cancelled) setLoadedKey(requestKey);
+          });
+      },
+      (error) => {
+        if (cancelled) return;
+        setAppointment(null);
+        toast.error(getApiErrorMessage(error, "Không tải được lịch hẹn"));
+        setLoadedKey(requestKey);
+      },
+    );
 
-      try {
-        const record = await medicalRecordService.getByAppointmentId(id);
-        setMedicalRecord(record);
-        setExamStarted(true);
-
-        try {
-          const rx = await prescriptionService.getByMedicalRecordId(record.id);
-          setPrescription(rx);
-        } catch (error) {
-          if (error?.response?.status !== 404) {
-            toast.error(getApiErrorMessage(error, "Không tải được đơn thuốc"));
-          }
-          setPrescription(null);
-        }
-      } catch (error) {
-        if (error?.response?.status !== 404) {
-          toast.error(getApiErrorMessage(error, "Không tải được bệnh án"));
-        }
-        setMedicalRecord(null);
-        setPrescription(null);
-        if (data?.exam_started_at && data.status === "IN_PROGRESS") {
-          setExamStarted(true);
-        }
-      }
-    } catch (error) {
-      setAppointment(null);
-      toast.error(getApiErrorMessage(error, "Không tải được lịch hẹn"));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadAppointment();
-  }, [id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, requestKey]);
 
   const handleStartExam = async () => {
-    if (!appointment?.id || updating) return;
+    if (!appointment?.id || updating || startingRef.current) return;
 
+    startingRef.current = true;
     setUpdating(true);
     try {
       const updated = await appointmentService.startExam(appointment.id);
@@ -160,35 +205,34 @@ function AppointmentDetail() {
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không bắt đầu được khám"));
     } finally {
+      startingRef.current = false;
       setUpdating(false);
     }
   };
 
   useEffect(() => {
-    if (
-      autoStartExam &&
-      canStartExam &&
-      !medicalRecord &&
-      !appointment?.exam_started_at &&
-      !loading &&
-      appointment
-    ) {
-      handleStartExam();
-    }
-  }, [
-    autoStartExam,
-    canStartExam,
-    medicalRecord,
-    appointment?.exam_started_at,
-    loading,
-    appointment?.id,
-  ]);
+    if (!autoStartExam || !appointment || loading) return;
+    if (!canStartExam || medicalRecord || appointment.exam_started_at) return;
+    if (autoStartRef.current === appointment.id) return;
 
-  useEffect(() => {
-    if (autoPrescribe && medicalRecord && !prescription) {
-      setPrescriptionStep(true);
-    }
-  }, [autoPrescribe, medicalRecord, prescription]);
+    // Chỉ tự động bắt đầu khám một lần cho mỗi lịch hẹn, tránh gọi lặp hành động lâm sàng
+    autoStartRef.current = appointment.id;
+
+    (async () => {
+      if (startingRef.current) return;
+      startingRef.current = true;
+      try {
+        const updated = await appointmentService.startExam(appointment.id);
+        setAppointment(updated);
+        setExamStarted(true);
+        toast.success("Đã bắt đầu khám");
+      } catch (error) {
+        toast.error(getApiErrorMessage(error, "Không bắt đầu được khám"));
+      } finally {
+        startingRef.current = false;
+      }
+    })();
+  }, [appointment, autoStartExam, canStartExam, loading, medicalRecord]);
 
   const handleStatus = async (nextStatus) => {
     const label = STATUS_LABEL[nextStatus] || nextStatus;
@@ -205,7 +249,7 @@ function AppointmentDetail() {
         await appointmentService.updateStatus(appointment.id, nextStatus);
       }
       toast.success("Đã cập nhật trạng thái");
-      await loadAppointment();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không cập nhật được"));
     } finally {
@@ -217,11 +261,11 @@ function AppointmentDetail() {
     if (record) {
       setMedicalRecord(mapMedicalRecord(record));
     }
-    await loadAppointment();
+    setReloadToken((token) => token + 1);
   };
 
   const handlePrescriptionSaved = async () => {
-    await loadAppointment();
+    setReloadToken((token) => token + 1);
   };
 
   const handleFollowUpSaved = (record) => {
@@ -450,7 +494,7 @@ function AppointmentDetail() {
                     setUpdating(true);
                     try {
                       await appointmentService.performAction(appointment.id, "call");
-                      await loadAppointment();
+                      setReloadToken((token) => token + 1);
                     } catch (error) {
                       toast.error(getApiErrorMessage(error, "Không gọi được bệnh nhân"));
                     } finally {
@@ -557,6 +601,7 @@ function AppointmentDetail() {
               <AppointmentClinicalOrders
                 appointment={appointment}
                 onOrdersChange={handleClinicalOrdersChange}
+                highlightOrderIds={highlightOrderIds}
               />
             </div>
           </>

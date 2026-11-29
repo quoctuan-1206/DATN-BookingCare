@@ -66,8 +66,8 @@ function PatientSelector({
               aria-controls={patientListId}
               onClick={() => setIsChoosing((current) => !current)}
             >
-              {isChoosing ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-              {/* {isChoosing ? "Đóng" : "Đổi người khác"} */}
+              {isChoosing ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+              {isChoosing ? "Đóng" : "Đổi người khác"}
             </button>
           </div>
 

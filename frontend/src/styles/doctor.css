@@ -1063,3 +1063,808 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+/* Doctor detail refresh — restrained healthcare booking layout */
+.doctor-detail-page {
+    min-height: 60vh;
+    padding: 22px 0 56px;
+    background: #f8fafc;
+}
+
+.doctor-detail-page .container.doctor-detail {
+    width: min(var(--container-width), calc(100% - 40px));
+    gap: 20px;
+}
+
+.doctor-detail-back {
+    display: inline-flex;
+    width: fit-content;
+    min-height: 44px;
+    align-items: center;
+    gap: 8px;
+    color: var(--gray-color);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 160ms ease;
+}
+
+.doctor-detail-back:hover {
+    color: var(--primary-color);
+}
+
+.doctor-detail-back:focus-visible,
+.doctor-section-nav button:focus-visible,
+.booking-panel button:focus-visible,
+.booking-panel select:focus-visible,
+.doctor-date-picker button:focus-visible {
+    outline: 3px solid var(--focus-ring-color);
+    outline-offset: 2px;
+}
+
+.doctor-detail-columns {
+    grid-template-columns: minmax(0, 2.1fr) minmax(300px, 1fr);
+    gap: clamp(24px, 4vw, 48px);
+}
+
+.doctor-detail-main {
+    min-width: 0;
+}
+
+.doctor-detail-page .doctor-profile {
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+    gap: 20px;
+    padding: 0 0 22px;
+}
+
+.doctor-detail-page .doctor-profile__image {
+    width: 112px;
+    height: 112px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: #edf3f0;
+}
+
+.doctor-detail-page .doctor-profile__image--fallback {
+    display: grid;
+    place-items: center;
+    color: var(--primary-color);
+}
+
+.doctor-detail-page .doctor-profile__info h1 {
+    margin: 0 0 5px;
+    color: var(--text-color);
+    font-size: clamp(23px, 2.5vw, 30px);
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+}
+
+.doctor-detail-page .doctor-profile__title {
+    margin: 0 0 12px;
+    color: var(--gray-color);
+    font-size: 15px;
+    line-height: 1.5;
+}
+
+.doctor-detail-page .doctor-profile__meta {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    margin: 0;
+}
+
+.doctor-detail-page .doctor-profile__meta li {
+    min-height: 24px;
+    font-size: 14px;
+}
+
+.doctor-detail-page .doctor-profile__rating {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 11px;
+    color: #b77908;
+    font-size: 13px;
+}
+
+.doctor-detail-page .doctor-profile__rating strong {
+    color: #513b13;
+    font-size: 14px;
+}
+
+.doctor-detail-page .doctor-profile__rating span {
+    color: var(--gray-color);
+}
+
+.doctor-section-nav {
+    gap: 28px;
+    margin: 0 0 22px;
+    border-bottom-color: var(--border-color);
+}
+
+.doctor-section-nav button {
+    min-height: 48px;
+    padding: 12px 2px 11px;
+    font-size: 15px;
+}
+
+.doctor-tab-panel {
+    min-width: 0;
+}
+
+.doctor-tab-panel[hidden] {
+    display: none !important;
+}
+
+.doctor-detail-page .doctor-info-section {
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+.doctor-detail-page .doctor-info-section h2,
+.doctor-detail-page .doctor-review h2 {
+    margin: 0 0 18px;
+    padding-left: 0;
+    color: var(--text-color);
+    font-size: 20px;
+}
+
+.doctor-detail-page .doctor-info-section h2::before {
+    display: none;
+}
+
+.doctor-overview__section {
+    padding: 0 0 18px;
+    margin: 0 0 18px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.doctor-overview__section:last-child {
+    padding-bottom: 0;
+    margin-bottom: 0;
+    border-bottom: 0;
+}
+
+.doctor-overview__section h3 {
+    margin: 0 0 7px;
+    color: #374151;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.doctor-detail-page .doctor-overview__section p,
+.doctor-detail-page .doctor-overview__section li,
+.doctor-overview__empty {
+    margin: 0;
+    color: #4b5563;
+    font-size: 15px;
+    line-height: 1.7;
+}
+
+.doctor-detail-page .doctor-info-list {
+    gap: 3px;
+}
+
+.doctor-detail-page .doctor-workplace-list {
+    display: grid;
+    gap: 12px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.doctor-detail-page .doctor-workplace-list li {
+    display: grid;
+    gap: 2px;
+}
+
+.doctor-detail-page .doctor-workplace-list strong {
+    color: #26352d;
+    font-size: 15px;
+}
+
+.doctor-detail-page .doctor-workplace-list span {
+    color: var(--gray-color);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.doctor-detail-page .doctor-overview__empty {
+    padding: 14px 0;
+}
+
+.doctor-detail-page .doctor-review {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+}
+
+.doctor-detail-page .doctor-review h2 {
+    display: none;
+}
+
+.doctor-detail-page .doctor-review-body {
+    grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+    gap: 28px;
+}
+
+.doctor-detail-page .review-card p {
+    font-size: 15px;
+}
+
+.doctor-booking-guide {
+    padding-top: 26px;
+    margin-top: 28px;
+    border-top: 1px solid var(--border-color);
+}
+
+.doctor-booking-guide > h2 {
+    margin: 0 0 17px;
+    color: var(--text-color);
+    font-size: 19px;
+}
+
+.doctor-booking-guide__steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.doctor-booking-guide__steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    min-width: 0;
+}
+
+.doctor-booking-guide__number {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 7px;
+    color: var(--primary-color);
+    background: var(--primary-light);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.doctor-booking-guide__steps h3 {
+    margin: 1px 0 4px;
+    color: #26352d;
+    font-size: 13px;
+    line-height: 1.45;
+}
+
+.doctor-booking-guide__steps p {
+    margin: 0;
+    color: var(--gray-color);
+    font-size: 12px;
+    line-height: 1.55;
+}
+
+.doctor-detail-page .booking-panel {
+    position: sticky;
+    top: 88px;
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid #e4e9e6;
+    border-radius: 14px;
+    background: var(--white);
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045);
+}
+
+.doctor-detail-page .booking-panel h2 {
+    margin: 0 0 18px;
+    color: var(--text-color);
+    font-size: 20px;
+}
+
+.booking-field {
+    display: grid;
+    gap: 7px;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.booking-field__control {
+    position: relative;
+    display: flex;
+    min-height: 46px;
+    align-items: center;
+    border: 1px solid #dce3df;
+    border-radius: 9px;
+    color: var(--primary-color);
+    background: var(--white);
+}
+
+.booking-field__control > svg {
+    flex: 0 0 auto;
+    margin-left: 12px;
+}
+
+.booking-field select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 10px;
+    border: 0;
+    outline: 0;
+    color: #26352d;
+    background: transparent;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.booking-field__control:focus-within {
+    border-color: var(--primary-color);
+    box-shadow: var(--focus-ring);
+}
+
+.booking-location {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin: 9px 0 0;
+    color: var(--gray-color);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.booking-location svg {
+    flex: 0 0 auto;
+    margin-top: 1px;
+    color: var(--primary-color);
+}
+
+.doctor-booking-section {
+    padding-top: 17px;
+    margin-top: 17px;
+    border-top: 1px solid #edf0ee;
+}
+
+.booking-section__heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 11px;
+    color: var(--primary-color);
+}
+
+.booking-section__heading h3 {
+    margin: 0;
+    color: #27332c;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.booking-status,
+.booking-empty {
+    margin: 0;
+    color: var(--gray-color);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.booking-error {
+    padding: 11px 12px;
+    border-radius: 9px;
+    color: #7f1d1d;
+    background: #fef2f2;
+    font-size: 13px;
+}
+
+.booking-error p {
+    margin: 0 0 8px;
+    line-height: 1.5;
+}
+
+.booking-error button,
+.booking-show-more {
+    min-height: 40px;
+    padding: 5px 8px;
+    border: 0;
+    color: var(--primary-color);
+    background: transparent;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.doctor-date-picker {
+    width: 100%;
+}
+
+.doctor-date-picker__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.doctor-date-picker__header h3 {
+    margin: 0;
+    color: #374151;
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: capitalize;
+}
+
+.doctor-date-picker__nav {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    place-items: center;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: #4b5563;
+    background: transparent;
+    cursor: pointer;
+}
+
+.doctor-date-picker__nav:hover:not(:disabled) {
+    border-color: var(--border-color);
+    color: var(--primary-color);
+    background: #f8faf9;
+}
+
+.doctor-date-picker__nav:disabled {
+    color: #b7c0bb;
+    cursor: not-allowed;
+}
+
+.doctor-date-picker__weekdays,
+.doctor-date-picker__grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+    text-align: center;
+}
+
+.doctor-date-picker__weekdays {
+    margin-bottom: 4px;
+    color: #7b8790;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.doctor-date-picker__weekdays span {
+    display: grid;
+    min-height: 28px;
+    place-items: center;
+}
+
+.doctor-date-picker__day {
+    min-width: 0;
+    min-height: 40px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: #334155;
+    background: #f5f8f6;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.doctor-date-picker__day:hover:not(:disabled) {
+    border-color: var(--primary-color);
+    color: var(--primary-hover);
+    background: var(--primary-light);
+}
+
+.doctor-date-picker__day.is-outside {
+    color: #aab3ae;
+    background: transparent;
+}
+
+.doctor-date-picker__day:disabled {
+    color: #aab3ae;
+    background: transparent;
+    cursor: not-allowed;
+}
+
+.doctor-date-picker__day.is-selected {
+    border-color: var(--primary-color);
+    color: var(--white);
+    background: var(--primary-color);
+}
+
+.booking-slot-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+}
+
+.booking-slot {
+    display: flex;
+    min-width: 0;
+    min-height: 49px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 5px 3px;
+    border: 1px solid #dce8e0;
+    border-radius: 8px;
+    color: #334155;
+    background: #f5faf6;
+    font: inherit;
+    cursor: pointer;
+    transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.booking-slot span {
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.booking-slot small {
+    color: #617267;
+    font-size: 10px;
+    line-height: 1.2;
+}
+
+.booking-slot:hover:not(:disabled) {
+    border-color: var(--primary-color);
+    color: var(--primary-hover);
+    background: var(--primary-light);
+}
+
+.booking-slot.is-selected {
+    border-color: var(--primary-color);
+    color: var(--white);
+    background: var(--primary-color);
+}
+
+.booking-slot.is-selected small {
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.booking-slot.is-full,
+.booking-slot:disabled {
+    border-color: #e5e9e6;
+    color: #89938d;
+    background: #f3f5f4;
+    cursor: not-allowed;
+}
+
+.booking-slot.is-full small {
+    color: #7b8580;
+}
+
+.booking-show-more {
+    display: block;
+    min-height: 42px;
+    margin: 3px auto 0;
+}
+
+.booking-cost {
+    display: grid;
+    gap: 11px;
+    padding: 16px 0 0;
+    margin-top: 17px;
+    border-top: 1px solid #edf0ee;
+}
+
+.booking-cost > div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    color: #59645d;
+    font-size: 13px;
+}
+
+.booking-cost strong {
+    color: #24342a;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.booking-cost__total {
+    color: #26352d !important;
+    font-weight: 700;
+}
+
+.booking-cost__total strong {
+    color: var(--primary-color);
+    font-size: 18px;
+}
+
+.doctor-detail-page .booking-advance-note {
+    padding: 10px 11px;
+    margin: 14px 0;
+    border-radius: 8px;
+    color: #5a6b60;
+    background: #f3f8f4;
+    font-size: 12px;
+}
+
+.doctor-detail-page .booking-btn {
+    min-height: 48px;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 9px;
+    transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.doctor-detail-page .booking-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.doctor-detail-page .booking-secure {
+    margin-top: 12px;
+    font-size: 12px;
+}
+
+.doctor-detail-load-error {
+    padding: 24px 0;
+}
+
+.doctor-detail-load-error h1 {
+    margin: 0 0 8px;
+    color: var(--text-color);
+    font-size: 23px;
+}
+
+.doctor-detail-load-error p {
+    margin: 0 0 16px;
+    color: var(--gray-color);
+    font-size: 14px;
+}
+
+@media (max-width: 900px) {
+    .doctor-detail-columns {
+        grid-template-columns: minmax(0, 1.5fr) minmax(270px, 1fr);
+        gap: 22px;
+    }
+
+    .doctor-detail-page .booking-panel {
+        top: 84px;
+        padding: 17px;
+    }
+
+    .doctor-detail-page .doctor-review-body {
+        grid-template-columns: minmax(0, 190px) minmax(0, 1fr);
+        gap: 18px;
+    }
+
+    .doctor-booking-guide__steps {
+        gap: 11px;
+    }
+}
+
+@media (max-width: 720px) {
+    .doctor-detail-page {
+        padding-top: 14px;
+    }
+
+    .doctor-detail-page .container.doctor-detail {
+        width: calc(100% - 32px);
+        gap: 13px;
+    }
+
+    .doctor-detail-page .doctor-detail-columns {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+    }
+
+    .doctor-detail-page .doctor-detail-main,
+    .doctor-detail-page .booking-panel {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .doctor-detail-page .booking-panel {
+        position: static;
+        order: 2;
+        padding: 18px;
+    }
+
+    .doctor-detail-page .doctor-profile {
+        grid-template-columns: 88px minmax(0, 1fr);
+        gap: 14px;
+        padding-bottom: 18px;
+    }
+
+    .doctor-detail-page .doctor-profile__image {
+        width: 88px;
+        height: 88px;
+        border-radius: 10px;
+    }
+
+    .doctor-detail-page .doctor-profile__info h1 {
+        font-size: 23px;
+    }
+
+    .doctor-detail-page .doctor-profile__meta {
+        gap: 6px 12px;
+    }
+
+    .doctor-section-nav {
+        gap: 24px;
+        margin-bottom: 18px;
+    }
+
+    .doctor-detail-page .doctor-review-body {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 20px;
+    }
+
+    .doctor-booking-guide__steps {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+    }
+
+    .booking-slot-grid {
+        gap: 8px;
+    }
+}
+
+@media (max-width: 420px) {
+    .doctor-detail-page .container.doctor-detail {
+        width: calc(100% - 28px);
+    }
+
+    .doctor-detail-page .doctor-profile {
+        grid-template-columns: 72px minmax(0, 1fr);
+        gap: 12px;
+    }
+
+    .doctor-detail-page .doctor-profile__image {
+        width: 72px;
+        height: 72px;
+    }
+
+    .doctor-detail-page .doctor-profile__info h1 {
+        font-size: 21px;
+    }
+
+    .doctor-detail-page .doctor-profile__meta li {
+        font-size: 13px;
+    }
+
+    .doctor-detail-page .booking-panel {
+        padding: 15px;
+    }
+
+    .doctor-date-picker__weekdays,
+    .doctor-date-picker__grid {
+        gap: 1px;
+    }
+
+    .doctor-date-picker__day {
+        min-height: 44px;
+        font-size: 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .doctor-detail-page *,
+    .doctor-detail-page *::before,
+    .doctor-detail-page *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+}

@@ -18,7 +18,7 @@ function saveBlob(blob, filename) {
 const clinicalService = {
   getPublicServices: async (params = {}) => {
     const response = await axiosClient.get("/clinical/catalog", { params });
-    return responseData(response) || [];
+    return response.data || { data: [], pagination: {} };
   },
 
   getPublicService: async (id) => {

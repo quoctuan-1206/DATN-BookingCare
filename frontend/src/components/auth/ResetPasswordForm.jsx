@@ -57,22 +57,26 @@ function ResetPasswordForm() {
   return (
     <form className="auth-form" onSubmit={handleSubmit}>
       <div className="form-group">
-        <label>Mật khẩu mới</label>
+        <label htmlFor="reset-password">Mật khẩu mới</label>
         <PasswordInput
+          id="reset-password"
           name="password"
           value={formData.password}
           onChange={handleChange}
           placeholder="Nhập mật khẩu mới"
+          autoComplete="new-password"
         />
       </div>
 
       <div className="form-group">
-        <label>Xác nhận mật khẩu</label>
+        <label htmlFor="reset-confirm-password">Xác nhận mật khẩu</label>
         <PasswordInput
+          id="reset-confirm-password"
           name="confirmPassword"
           value={formData.confirmPassword}
           onChange={handleChange}
           placeholder="Nhập lại mật khẩu mới"
+          autoComplete="new-password"
         />
       </div>
 

@@ -1,42 +1,77 @@
-function DoctorBiography({ doctor, activeTab }) {
-  let title;
-  let content;
+import { getVisibleOverviewFields } from "../../utils/doctor-detail";
 
-  if (activeTab === "specialty") {
-    title = "Chuyên môn";
-    const specialties = [...new Set([doctor.specialty, doctor.position].filter(Boolean))];
-    content = specialties.length ? (
-      <ul className="doctor-info-list">
-        {specialties.map((item) => <li key={item}>{item}</li>)}
-      </ul>
-    ) : (
-      <p>Thông tin chuyên môn đang được cập nhật.</p>
-    );
-  } else if (activeTab === "experience") {
-    title = "Kinh nghiệm";
-    content = doctor.experience_years ? (
-      <p>{doctor.experience_years} năm kinh nghiệm.</p>
-    ) : (
-      <p>Thông tin kinh nghiệm đang được cập nhật.</p>
-    );
-  } else if (activeTab === "education") {
-    title = "Học vấn";
-    content = doctor.degree ? (
-      <p>{doctor.degree}</p>
-    ) : (
-      <p>Thông tin học vấn đang được cập nhật.</p>
-    );
-  } else {
-    title = "Giới thiệu";
-    content = (
-      <p>{doctor.biography || "Thông tin giới thiệu đang được cập nhật."}</p>
-    );
-  }
+function DoctorBiography({ doctor }) {
+  const overview = getVisibleOverviewFields(doctor);
+  const hasInformation = Object.keys(overview).some(
+    (field) => field !== "workplaces" || overview.workplaces.length > 0,
+  );
 
   return (
-    <section className="doctor-biography doctor-info-section" aria-live="polite">
-      <h2>{title}</h2>
-      {content}
+    <section className="doctor-biography doctor-info-section">
+      <h2>Tổng quan</h2>
+
+      {overview.experience ? (
+        <div className="doctor-overview__section">
+          <h3>Kinh nghiệm</h3>
+          <p>{overview.experience} năm hành nghề</p>
+        </div>
+      ) : null}
+
+      {overview.specialty?.length ? (
+        <div className="doctor-overview__section">
+          <h3>Chuyên môn</h3>
+          <ul className="doctor-info-list">
+            {overview.specialty.map((item) => <li key={item}>{item}</li>)}
+          </ul>
+        </div>
+      ) : null}
+
+      {overview.biography ? (
+        <div className="doctor-overview__section">
+          <h3>Giới thiệu bác sĩ</h3>
+          <p>{overview.biography}</p>
+        </div>
+      ) : null}
+
+      {overview.workplaces.length ? (
+        <div className="doctor-overview__section">
+          <h3>Nơi công tác</h3>
+          <ul className="doctor-workplace-list">
+            {overview.workplaces.map((workplace) => (
+              <li key={workplace.id}>
+                {workplace.clinic_name ? (
+                  <strong>{workplace.clinic_name}</strong>
+                ) : null}
+                {workplace.clinic_address ? (
+                  <span>{workplace.clinic_address}</span>
+                ) : null}
+                {workplace.specialty_name ? (
+                  <span>Chuyên khoa: {workplace.specialty_name}</span>
+                ) : null}
+                {Number(workplace.consultation_fee) > 0 ? (
+                  <span>
+                    Phí khám:{" "}
+                    {Number(workplace.consultation_fee).toLocaleString("vi-VN")} ₫
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {overview.education ? (
+        <div className="doctor-overview__section">
+          <h3>Học vấn</h3>
+          <p>{overview.education}</p>
+        </div>
+      ) : null}
+
+      {!hasInformation ? (
+        <p className="doctor-overview__empty">
+          Bác sĩ chưa cập nhật thông tin giới thiệu.
+        </p>
+      ) : null}
     </section>
   );
 }

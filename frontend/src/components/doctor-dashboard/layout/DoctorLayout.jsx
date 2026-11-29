@@ -1,28 +1,36 @@
-import { useState } from "react";
-import DoctorSidebar from "./DoctorSidebar";
-import DoctorHeader from "./DoctorHeader";
+import { Navigate } from "react-router-dom";
+import PortalLayout from "../../layout/PortalLayout";
+import { DOCTOR_NAV_GROUPS } from "../../layout/doctor-nav";
+import { useAuth } from "../../../context/auth-context";
 
 function DoctorLayout({ children, title }) {
-    const [collapsed, setCollapsed] = useState(false);
+  const { user, loading } = useAuth();
 
-    return (
-        <div className="doctor-layout">
-            <DoctorSidebar
-                collapsed={collapsed}
-                setCollapsed={setCollapsed}
-            />
+  if (loading) return null;
+  if (!user) return <Navigate to="/login" replace />;
 
-            <div
-                className={
-                    collapsed ? "doctor-main collapsed" : "doctor-main"
-                }
-            >
-                <DoctorHeader title={title} />
+  const specialty =
+    user?.doctor_profile?.specialty?.name ||
+    user?.doctor_profile?.specialty ||
+    user?.specialty ||
+    "Bác sĩ chuyên khoa";
 
-                <main className="doctor-content">{children}</main>
-            </div>
-        </div>
-    );
+  return (
+    <PortalLayout
+      roleName="Doctor"
+      roleLabel="Bác sĩ"
+      sectionLabel="Bác sĩ"
+      title={title}
+      subtitle={specialty}
+      navGroups={DOCTOR_NAV_GROUPS}
+      notificationTo="/doctor/notifications"
+      profileTo="/doctor/profile"
+      searchPlaceholder="Tìm trang bác sĩ..."
+      accountMeta={specialty}
+    >
+      {children}
+    </PortalLayout>
+  );
 }
 
 export default DoctorLayout;

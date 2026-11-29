@@ -256,3 +256,249 @@
     width: 100%;
   }
 }
+
+/* Homepage redesign: calm mint hero with CSS-only medical decoration */
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding: 28px 16px 34px;
+  background:
+    radial-gradient(ellipse at 75% 18%, rgba(221, 248, 236, 0.9), transparent 42%),
+    linear-gradient(112deg, #f2fcf7 0%, #e8faf1 45%, #ffffff 100%);
+}
+
+.hero::before,
+.hero::after {
+  position: absolute;
+  z-index: 0;
+  width: 220px;
+  height: 130px;
+  border: 1px solid rgba(var(--primary-rgb), 0.11);
+  border-radius: 100% 0 100% 0;
+  background: rgba(221, 248, 236, 0.28);
+  content: "";
+  pointer-events: none;
+}
+
+.hero::before {
+  top: 34px;
+  left: -105px;
+  transform: rotate(24deg);
+}
+
+.hero::after {
+  right: -108px;
+  bottom: -30px;
+  transform: rotate(-24deg);
+}
+
+.hero-inner {
+  position: relative;
+  z-index: 1;
+  width: min(1200px, 100%);
+  gap: clamp(28px, 5vw, 64px);
+  padding: 30px 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.hero-copy h1 {
+  color: #10243a;
+  font-size: clamp(36px, 4.3vw, 58px);
+  letter-spacing: -0.035em;
+}
+
+.hero-copy > p {
+  margin-bottom: 20px;
+  color: #435367;
+  font-size: 16px;
+}
+
+.hero-badge {
+  padding: 7px 12px;
+  color: #086b43;
+  background: #ddf8ec;
+}
+
+.hero-search {
+  max-width: 650px;
+  min-height: 58px;
+  padding: 6px 7px 6px 17px;
+  border-color: #e1ebe5;
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(16, 42, 67, 0.06);
+}
+
+.hero-search:focus-within {
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.13);
+}
+
+.hero-search button {
+  min-height: 44px;
+  padding-inline: 22px;
+  border-radius: 11px;
+  transition: background 150ms ease, box-shadow 150ms ease;
+}
+
+.hero-search button:hover {
+  box-shadow: 0 5px 14px rgba(var(--primary-rgb), 0.18);
+}
+
+.hero-features {
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.hero-feature {
+  min-width: 0;
+  padding-right: 10px;
+}
+
+.hero-feature svg {
+  color: var(--primary-color);
+}
+
+.hero-feature strong {
+  color: #20354b;
+  font-size: 13px;
+}
+
+.hero-feature span {
+  color: #637267;
+  font-size: 12px;
+}
+
+.hero-stats {
+  gap: 10px;
+}
+
+.hero-stat {
+  min-height: 78px;
+  border-color: #e5eee9;
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(16, 42, 67, 0.045);
+}
+
+.hero-stat strong {
+  color: #17334d;
+}
+
+.hero-stat span {
+  color: #627080;
+}
+
+.hero-lab-card {
+  min-height: 82px;
+  border-radius: 14px;
+  background: linear-gradient(130deg, #078b50, #0f9a61);
+  box-shadow: 0 8px 18px rgba(var(--primary-rgb), 0.17);
+}
+
+.hero-lab-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(var(--primary-rgb), 0.2);
+}
+
+@media (max-width: 992px) {
+  .hero-inner {
+    padding: 24px 12px;
+  }
+
+  .hero-stats {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .hero-lab-card {
+    grid-column: 1 / -1;
+  }
+
+  .hero-stat {
+    min-height: 100px;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+  }
+}
+
+@media (max-width: 720px) {
+  .hero {
+    padding: 16px 12px 24px;
+  }
+
+  .hero-inner {
+    gap: 20px;
+    padding: 17px 4px 10px;
+  }
+
+  .hero-copy h1 {
+    margin-top: 14px;
+    font-size: clamp(34px, 9vw, 44px);
+  }
+
+  .hero-copy > p {
+    margin-bottom: 17px;
+    font-size: 15px;
+  }
+
+  .hero-features {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .hero-feature {
+    gap: 6px;
+    flex-direction: column;
+    padding: 10px 8px;
+    border: 1px solid rgba(var(--primary-rgb), 0.1);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.78);
+  }
+
+  .hero-feature svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .hero-feature span {
+    font-size: 11px;
+  }
+}
+
+@media (max-width: 420px) {
+  .hero-features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-feature {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .hero-stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-lab-card {
+    grid-column: auto;
+  }
+
+  .hero-stat {
+    min-height: 64px;
+    align-items: center;
+    flex-direction: row;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero *,
+  .hero *::before,
+  .hero *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

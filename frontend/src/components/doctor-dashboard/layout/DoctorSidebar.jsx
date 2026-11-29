@@ -14,7 +14,7 @@ import {
     Bell,
     LogOut,
 } from "lucide-react";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../context/auth-context";
 
 function DoctorSidebar({ collapsed, setCollapsed }) {
     const navigate = useNavigate();
@@ -87,9 +87,11 @@ function DoctorSidebar({ collapsed, setCollapsed }) {
                 <button
                     type="button"
                     className="doctor-sidebar-toggle"
+                    aria-label={collapsed ? "Mở rộng menu bác sĩ" : "Thu gọn menu bác sĩ"}
+                    aria-expanded={!collapsed}
                     onClick={() => setCollapsed(!collapsed)}
                 >
-                    <Menu size={18} />
+                    <Menu size={18} aria-hidden="true" />
                 </button>
             </div>
 
@@ -99,6 +101,8 @@ function DoctorSidebar({ collapsed, setCollapsed }) {
                         key={item.path}
                         to={item.path}
                         end={item.path === "/doctor"}
+                        aria-label={item.title}
+                        title={collapsed ? item.title : undefined}
                         className={({ isActive }) =>
                             isActive
                                 ? "doctor-sidebar-item active"
@@ -115,6 +119,7 @@ function DoctorSidebar({ collapsed, setCollapsed }) {
                 <button
                     type="button"
                     className="doctor-logout-btn"
+                    aria-label="Đăng xuất"
                     onClick={async () => {
                         await logout();
                         toast.success("Đã đăng xuất");

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CalendarDays,
@@ -14,6 +14,7 @@ import PatientAppointmentCard from "../../components/patient/PatientAppointmentC
 import AppointmentPreview from "../../components/patient/AppointmentPreview";
 import appointmentService from "../../services/appointment.service";
 import { getApiErrorMessage } from "../../api/axios";
+import useNow from "../../hooks/useNow";
 
 const tabs = [
   { key: "ALL", label: "Tất cả" },
@@ -35,63 +36,79 @@ function Appointments() {
   const [counts, setCounts] = useState({});
   const [selectedId, setSelectedId] = useState(null);
   const [previewOpen, setPreviewOpen] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const [listAppliedKey, setListAppliedKey] = useState(null);
+  const [listToken, setListToken] = useState(0);
+  const [countsToken, setCountsToken] = useState(0);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const now = useNow();
 
-  const fetchAppointments = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const params = { page: 1, limit: 100 };
-      if (activeTab !== "ALL") params.status = activeTab;
-      const firstPage = await appointmentService.getAppointments(params);
-      const totalPages = Number(firstPage.total_pages || 1);
-      const remainingPages = await Promise.all(
-        Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
-          appointmentService.getAppointments({ ...params, page: index + 2 }),
-        ),
-      );
-      setAppointments([
-        ...(firstPage.data || []),
-        ...remainingPages.flatMap((page) => page.data || []),
-      ]);
-    } catch (requestError) {
-      const message = getApiErrorMessage(requestError, "Không tải được lịch hẹn");
-      setError(message);
-      setAppointments([]);
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeTab]);
-
-  const fetchCounts = useCallback(async () => {
-    try {
-      const entries = await Promise.all(
-        tabs.map(async (tab) => {
-          const params = { page: 1, limit: 1 };
-          if (tab.key !== "ALL") params.status = tab.key;
-          const result = await appointmentService.getAppointments(params);
-          return [tab.key, Number(result.total ?? result.pagination?.total ?? result.data?.length ?? 0)];
-        }),
-      );
-      setCounts(Object.fromEntries(entries));
-    } catch {
-      setCounts({});
-    }
-  }, []);
+  const listKey = `${activeTab}|${listToken}`;
+  const loading = listAppliedKey !== listKey;
 
   useEffect(() => {
-    fetchAppointments();
-  }, [fetchAppointments]);
+    let cancelled = false;
+    const params = { page: 1, limit: 100 };
+    if (activeTab !== "ALL") params.status = activeTab;
+
+    appointmentService
+      .getAppointments(params)
+      .then((firstPage) => {
+        const totalPages = Number(firstPage.total_pages || 1);
+        const remaining = Array.from(
+          { length: Math.max(0, totalPages - 1) },
+          (_, index) =>
+            appointmentService.getAppointments({ ...params, page: index + 2 }),
+        );
+        return Promise.all(remaining).then((remainingPages) => {
+          if (cancelled) return;
+          setAppointments([
+            ...(firstPage.data || []),
+            ...remainingPages.flatMap((page) => page.data || []),
+          ]);
+          setError("");
+          setListAppliedKey(listKey);
+        });
+      })
+      .catch((requestError) => {
+        if (cancelled) return;
+        const message = getApiErrorMessage(requestError, "Không tải được lịch hẹn");
+        setError(message);
+        setAppointments([]);
+        toast.error(message);
+        setListAppliedKey(listKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, listKey]);
 
   useEffect(() => {
-    fetchCounts();
-  }, [fetchCounts]);
+    let cancelled = false;
+
+    Promise.all(
+      tabs.map(async (tab) => {
+        const params = { page: 1, limit: 1 };
+        if (tab.key !== "ALL") params.status = tab.key;
+        const result = await appointmentService.getAppointments(params);
+        return [tab.key, Number(result.total ?? result.pagination?.total ?? result.data?.length ?? 0)];
+      }),
+    )
+      .then((entries) => {
+        if (!cancelled) setCounts(Object.fromEntries(entries));
+      })
+      .catch(() => {
+        if (!cancelled) setCounts({});
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [countsToken]);
 
   const filteredAppointments = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("vi");
@@ -111,26 +128,20 @@ function Appointments() {
       .sort((a, b) => {
         const aTime = new Date(getAppointmentTimestamp(a)).getTime();
         const bTime = new Date(getAppointmentTimestamp(b)).getTime();
-        const now = Date.now();
         const aUpcoming = aTime >= now;
         const bUpcoming = bTime >= now;
         if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
         return aUpcoming ? aTime - bTime : bTime - aTime;
       });
-  }, [appointments, dateFrom, dateTo, search]);
+  }, [appointments, dateFrom, dateTo, now, search]);
 
-  useEffect(() => {
-    if (!filteredAppointments.length) {
-      setSelectedId(null);
-      return;
-    }
-    if (!filteredAppointments.some((appointment) => appointment.id === selectedId)) {
-      setSelectedId(filteredAppointments[0].id);
-      setPreviewOpen(true);
-    }
-  }, [filteredAppointments, selectedId]);
-
-  const selectedAppointment = filteredAppointments.find((item) => item.id === selectedId) || null;
+  const selectedAppointment =
+    filteredAppointments.find((item) => item.id === selectedId) ||
+    filteredAppointments[0] ||
+    null;
+  // ID hiệu lực dùng chung cho cả preview và highlight: nếu lựa chọn cũ
+  // không còn trong danh sách thì fallback về phần tử đầu tiên.
+  const activeAppointmentId = selectedAppointment?.id ?? null;
   const hasFilters = Boolean(search.trim() || dateFrom || dateTo);
   const hasPreview = previewOpen && (selectedAppointment || loading);
 
@@ -149,7 +160,8 @@ function Appointments() {
     try {
       await appointmentService.updateStatus(appointment.id, "CANCELLED");
       toast.success("Đã hủy lịch hẹn");
-      await Promise.all([fetchAppointments(), fetchCounts()]);
+      setListToken((token) => token + 1);
+      setCountsToken((token) => token + 1);
     } catch (requestError) {
       toast.error(getApiErrorMessage(requestError, "Không hủy được lịch hẹn"));
     } finally {
@@ -251,7 +263,7 @@ function Appointments() {
               <CalendarX2 size={42} aria-hidden="true" />
               <h2>Chưa thể tải lịch hẹn</h2>
               <p>{error}</p>
-              <button type="button" className="patient-appointments-book-button" onClick={fetchAppointments}>Thử lại</button>
+              <button type="button" className="patient-appointments-book-button" onClick={() => setListToken((token) => token + 1)}>Thử lại</button>
             </div>
           ) : filteredAppointments.length ? (
             <div className="patient-appointments-list" aria-live="polite">
@@ -259,7 +271,7 @@ function Appointments() {
                 <PatientAppointmentCard
                   key={appointment.id}
                   appointment={appointment}
-                  selected={appointment.id === selectedId}
+                  selected={appointment.id === activeAppointmentId}
                   onSelect={() => {
                     setSelectedId(appointment.id);
                     setPreviewOpen(true);
@@ -308,6 +320,7 @@ function Appointments() {
               onClick={() => setPreviewOpen(false)}
             />
             <AppointmentPreview
+              key={selectedAppointment.id}
               appointment={selectedAppointment}
               cancelling={cancelling}
               onClose={() => setPreviewOpen(false)}

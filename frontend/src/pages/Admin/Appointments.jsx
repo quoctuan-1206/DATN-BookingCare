@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
 import appointmentService, {
@@ -9,32 +9,40 @@ import { getApiErrorMessage } from "../../api/axios";
 
 function Appointments() {
   const [appointments, setAppointments] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [filters, setFilters] = useState({ search: "", status: "" });
   const [deletingId, setDeletingId] = useState(null);
 
-  const fetchAppointments = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = { page: 1, limit: 100 };
-      if (filters.search.trim()) params.search = filters.search.trim();
-      if (filters.status) params.status = filters.status;
-
-      const result = await appointmentService.getAppointments(params);
-      setAppointments(result.data);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được lịch hẹn"));
-      setAppointments([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [filters]);
+  const requestKey = `${JSON.stringify(filters)}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
-    fetchAppointments();
-  }, [fetchAppointments]);
+    let cancelled = false;
+    const params = { page: 1, limit: 100 };
+    if (filters.search.trim()) params.search = filters.search.trim();
+    if (filters.status) params.status = filters.status;
+
+    appointmentService
+      .getAppointments(params)
+      .then((result) => {
+        if (cancelled) return;
+        setAppointments(result.data);
+        setAppliedKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(error, "Không tải được lịch hẹn"));
+        setAppointments([]);
+        setAppliedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filters, requestKey]);
 
   const handleStatus = async (item, nextStatus) => {
     const ok = window.confirm(
@@ -45,7 +53,7 @@ function Appointments() {
     try {
       await appointmentService.updateStatus(item.id, nextStatus);
       toast.success("Đã cập nhật");
-      fetchAppointments();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không cập nhật được"));
     }
@@ -55,7 +63,7 @@ function Appointments() {
     try {
       await appointmentService.performAction(item.id, action);
       toast.success("Đã cập nhật lượt khám");
-      fetchAppointments();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không cập nhật được"));
     }

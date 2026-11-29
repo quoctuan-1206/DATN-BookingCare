@@ -1,9 +1,20 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
-import articleService from "../../services/article.service";
+import FormPage from "../../components/admin/forms/FormPage";
+import FormSection from "../../components/admin/forms/FormSection";
+import FormField from "../../components/admin/forms/FormField";
+import FormActions from "../../components/admin/forms/FormActions";
+import FormErrorSummary from "../../components/admin/forms/FormErrorSummary";
+import FormLoading from "../../components/admin/forms/FormLoading";
 import ImageUploadField from "../../components/admin/ImageUploadField";
+import {
+  clearFieldError,
+  focusErrorSummary,
+  isBlank,
+} from "../../components/admin/forms/form-utils";
+import articleService from "../../services/article.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function ArticleEdit() {
@@ -11,6 +22,7 @@ function ArticleEdit() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState({});
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -57,34 +69,53 @@ function ArticleEdit() {
     };
   }, [id, navigate]);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((previous) => ({ ...previous, [name]: value }));
+    clearFieldError(setErrors, name);
   };
 
-  const buildPayload = (isPublished) => {
-    const payload = {
-      title: formData.title.trim(),
-      description: formData.description.trim() || null,
-      image: formData.image.trim() || null,
-      article_type: formData.article_type,
-      content: formData.content,
-      is_published: isPublished,
-      reference_id:
-        formData.article_type !== "NEWS" && formData.reference_id
-          ? Number(formData.reference_id)
-          : null,
-    };
+  const buildPayload = (isPublished) => ({
+    title: formData.title.trim(),
+    description: formData.description.trim() || null,
+    image: formData.image.trim() || null,
+    article_type: formData.article_type,
+    content: formData.content,
+    is_published: isPublished,
+    reference_id:
+      formData.article_type !== "NEWS" && formData.reference_id
+        ? Number(formData.reference_id)
+        : null,
+  });
 
-    return payload;
-  };
+  const validate = () => {
+    const nextErrors = {};
 
-  const handleSubmit = async (e, isPublished) => {
-    e.preventDefault();
-    if (!formData.title.trim()) {
-      toast.error("Vui lòng nhập tiêu đề");
-      return;
+    if (isBlank(formData.title)) {
+      nextErrors.title = "Vui lòng nhập tiêu đề bài viết.";
     }
+
+    if (
+      formData.article_type !== "NEWS" &&
+      formData.reference_id &&
+      Number(formData.reference_id) < 1
+    ) {
+      nextErrors.reference_id = "ID tham chiếu phải là số nguyên dương.";
+    }
+
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      focusErrorSummary();
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleSubmit = async (event, isPublished) => {
+    event.preventDefault();
+    if (saving || !validate()) return;
 
     setSaving(true);
     try {
@@ -102,135 +133,144 @@ function ArticleEdit() {
 
   return (
     <AdminLayout title="Sửa bài viết">
-      <div className="admin-page">
-        <div className="admin-page-header">
-          <div>
-            <h3>Sửa bài viết</h3>
-            <p>Cập nhật nội dung bài viết</p>
-          </div>
-          <div className="admin-page-actions">
-            <Link
-              to="/admin/articles"
-              className="admin-btn admin-btn-secondary"
-            >
-              Quay lại
-            </Link>
-          </div>
-        </div>
+      <FormPage
+        eyebrow="Chỉnh sửa"
+        title="Sửa bài viết"
+        description="Cập nhật nội dung, ảnh đại diện và trạng thái xuất bản của bài viết."
+        backTo="/admin/articles"
+      >
+        {loading ? (
+          <FormLoading rows={6} />
+        ) : (
+          <form
+            className="af-form"
+            onSubmit={(event) => handleSubmit(event, true)}
+            noValidate
+          >
+            <FormErrorSummary errors={errors} />
 
-        <div className="dashboard-card">
-          {loading ? (
-            <p>Đang tải...</p>
-          ) : (
-            <form
-              className="admin-form"
-              onSubmit={(e) => handleSubmit(e, true)}
-            >
-              <div className="admin-form-group">
-                <label htmlFor="title">Tiêu đề</label>
-                <input
-                  id="title"
-                  name="title"
-                  className="admin-input"
-                  type="text"
-                  value={formData.title}
-                  onChange={handleChange}
-                  required
-                />
-              </div>
-
-              <div className="admin-form-group">
-                <label htmlFor="article_type">Loại bài viết</label>
-                <select
-                  id="article_type"
-                  name="article_type"
-                  className="admin-select"
-                  value={formData.article_type}
-                  onChange={handleChange}
+            <div className="af-editor-layout">
+              <div className="af-editor-main">
+                <FormSection
+                  title="Nội dung bài viết"
+                  description="Thông tin chính hiển thị trên trang bài viết."
+                  columns={1}
                 >
-                  <option value="NEWS">Tin tức</option>
-                  <option value="SPECIALTY">Chuyên khoa</option>
-                  <option value="CLINIC">Phòng khám</option>
-                  <option value="DOCTOR">Bác sĩ</option>
-                </select>
+                  <FormField
+                    id="title"
+                    label="Tiêu đề"
+                    required
+                    error={errors.title}
+                  >
+                    <input
+                      className="af-input"
+                      name="title"
+                      type="text"
+                      value={formData.title}
+                      onChange={handleChange}
+                    />
+                  </FormField>
+
+                  <FormField id="description" label="Mô tả ngắn">
+                    <textarea
+                      className="af-textarea"
+                      name="description"
+                      rows={3}
+                      value={formData.description}
+                      onChange={handleChange}
+                    />
+                  </FormField>
+
+                  <FormField id="content" label="Nội dung">
+                    <textarea
+                      className="af-textarea af-textarea--editor"
+                      name="content"
+                      value={formData.content}
+                      onChange={handleChange}
+                    />
+                  </FormField>
+                </FormSection>
               </div>
 
-              {formData.article_type !== "NEWS" && (
-                <div className="admin-form-group">
-                  <label htmlFor="reference_id">ID tham chiếu</label>
-                  <input
-                    id="reference_id"
-                    name="reference_id"
-                    className="admin-input"
-                    type="number"
-                    min="1"
-                    value={formData.reference_id}
-                    onChange={handleChange}
+              <aside className="af-editor-side">
+                <FormSection title="Xuất bản" columns={1}>
+                  <div>
+                    <span
+                      className={`af-status ${
+                        formData.is_published
+                          ? "af-status--active"
+                          : "af-status--inactive"
+                      }`}
+                    >
+                      {formData.is_published
+                        ? "Đang xuất bản"
+                        : "Đang là bản nháp"}
+                    </span>
+                  </div>
+
+                  <FormField id="article_type" label="Loại bài viết">
+                    <select
+                      className="af-select"
+                      name="article_type"
+                      value={formData.article_type}
+                      onChange={handleChange}
+                    >
+                      <option value="NEWS">Tin tức</option>
+                      <option value="SPECIALTY">Chuyên khoa</option>
+                      <option value="CLINIC">Phòng khám</option>
+                      <option value="DOCTOR">Bác sĩ</option>
+                    </select>
+                  </FormField>
+
+                  {formData.article_type !== "NEWS" && (
+                    <FormField
+                      id="reference_id"
+                      label="ID tham chiếu"
+                      error={errors.reference_id}
+                    >
+                      <input
+                        className="af-input"
+                        name="reference_id"
+                        type="number"
+                        min={1}
+                        value={formData.reference_id}
+                        onChange={handleChange}
+                      />
+                    </FormField>
+                  )}
+
+                  <ImageUploadField
+                    label="Ảnh đại diện"
+                    inputId="image"
+                    aspect={16 / 9}
+                    value={formData.image}
+                    onChange={(url) =>
+                      setFormData((previous) => ({ ...previous, image: url }))
+                    }
                   />
-                </div>
-              )}
+                </FormSection>
+              </aside>
+            </div>
 
-              <div className="admin-form-group">
-                <label htmlFor="description">Mô tả ngắn</label>
-                <input
-                  id="description"
-                  name="description"
-                  className="admin-input"
-                  type="text"
-                  value={formData.description}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <ImageUploadField
-                label="Ảnh"
-                inputId="image"
-                aspect={16 / 9}
-                value={formData.image}
-                onChange={(url) =>
-                  setFormData((prev) => ({ ...prev, image: url }))
-                }
-              />
-
-              <div className="admin-form-group">
-                <label htmlFor="content">Nội dung</label>
-                <textarea
-                  id="content"
-                  name="content"
-                  className="admin-textarea"
-                  style={{ minHeight: 220 }}
-                  value={formData.content}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <div className="admin-form-actions">
-                <button
-                  type="submit"
-                  className="admin-btn admin-btn-primary"
-                  disabled={saving}
-                >
-                  {saving ? "Đang lưu..." : "Cập nhật & đăng"}
-                </button>
+            <FormActions
+              cancelTo="/admin/articles"
+              submitLabel="Cập nhật & đăng"
+              loading={saving}
+              loadingLabel="Đang cập nhật..."
+              extra={
                 <button
                   type="button"
-                  className="admin-btn admin-btn-warning"
+                  className="af-btn af-btn--subtle"
                   disabled={saving}
-                  onClick={(e) => handleSubmit(e, false)}
+                  onClick={(event) => handleSubmit(event, false)}
                 >
                   Lưu nháp
                 </button>
-                <Link
-                  to="/admin/articles"
-                  className="admin-btn admin-btn-secondary"
-                >
-                  Hủy
-                </Link>
-              </div>
-            </form>
-          )}
-        </div>
-      </div>
+              }
+            />
+          </form>
+        )}
+      </FormPage>
     </AdminLayout>
   );
 }

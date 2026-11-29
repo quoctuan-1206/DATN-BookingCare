@@ -1,74 +1,142 @@
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import Header from "../../components/common/Header/Header";
 import Footer from "../../components/common/Footer/Footer";
 import paymentService from "../../services/payment.service";
+import { shouldStopPolling } from "../../utils/payment";
+import {
+  getInitialPaymentViewState,
+  getPaymentTargetKey,
+} from "../../utils/payment-result";
 import toast from "react-hot-toast";
+
+const POLL_INTERVAL_MS = 2000;
+const POLL_TIMEOUT_MS = 30000;
 
 function PaymentResult() {
   const [searchParams] = useSearchParams();
   const invoiceId = searchParams.get("invoiceId");
   const clinicalOrderId = searchParams.get("clinicalOrderId");
   const statusParam = searchParams.get("status");
+  const invalidStatus =
+    statusParam === "invalid" || statusParam === "not_found";
+  const targetKey = getPaymentTargetKey(
+    invoiceId,
+    clinicalOrderId,
+    invalidStatus,
+  );
 
-  const [loading, setLoading] = useState(true);
-  const [paymentData, setPaymentData] = useState(null);
+  // Keyed remount: mỗi invoice/clinical order có state, refs và interval riêng.
+  // Target đổi -> instance cũ unmount/cleanup trước khi instance mới render,
+  // nên không có frame nào hiển thị dữ liệu hoặc pollingStopped của target cũ.
+  // invalidStatus nằm trong key nên đổi statusParam cũng remount sạch state.
+  return (
+    <PaymentResultContent
+      key={targetKey}
+      invoiceId={invoiceId}
+      clinicalOrderId={clinicalOrderId}
+      invalidStatus={invalidStatus}
+      targetKey={targetKey}
+    />
+  );
+}
+
+function PaymentResultContent({
+  invoiceId,
+  clinicalOrderId,
+  invalidStatus,
+  targetKey,
+}) {
+  const hasTarget = Boolean(invoiceId || clinicalOrderId);
+  const initialView = getInitialPaymentViewState({ hasTarget, invalidStatus });
+
+  const [loading, setLoading] = useState(initialView.loading);
+  const [paymentData, setPaymentData] = useState(initialView.paymentData);
   const [retrying, setRetrying] = useState(false);
-  const [fetchError, setFetchError] = useState(null);
+  const [fetchError, setFetchError] = useState(initialView.fetchError);
+  const [pollingStopped, setPollingStopped] = useState(
+    initialView.pollingStopped,
+  );
+  const [pollCycle, setPollCycle] = useState(0);
 
   const pollIntervalRef = useRef(null);
+  const activeRef = useRef(true);
+  const activeKeyRef = useRef("");
+  const inFlightRef = useRef(null);
 
-  const checkStatus = async () => {
+  const stopPolling = useCallback(() => {
+    if (pollIntervalRef.current) {
+      window.clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+  }, []);
+
+  const checkStatus = useCallback(async () => {
+    if (!invoiceId && !clinicalOrderId) return;
+    // Không mở request mới khi giao dịch này vẫn còn request đang bay,
+    // tránh chồng lấn và tránh phản hồi cũ ghi đè kết quả mới.
+    if (inFlightRef.current?.key === targetKey) return;
+
+    const token = {};
+    inFlightRef.current = { key: targetKey, token };
+
     try {
       const res = clinicalOrderId
         ? await paymentService.getClinicalStatus(clinicalOrderId)
         : await paymentService.getStatus(invoiceId);
+      // Bỏ qua phản hồi của giao dịch khác/đã rời trang
+      if (!activeRef.current || activeKeyRef.current !== targetKey) return;
+
       setPaymentData(res);
       setFetchError(null);
       setLoading(false);
 
       // Dừng polling khi đã thanh toán thành công hoặc không thể thử lại
-      if (res.payment_status === "PAID" || !res.can_retry) {
-        if (pollIntervalRef.current) {
-          clearInterval(pollIntervalRef.current);
-          pollIntervalRef.current = null;
-        }
-      }
+      if (shouldStopPolling(res)) stopPolling();
     } catch (error) {
+      if (!activeRef.current || activeKeyRef.current !== targetKey) return;
       setFetchError(error);
       setLoading(false);
+    } finally {
+      if (inFlightRef.current?.token === token) inFlightRef.current = null;
     }
-  };
+  }, [clinicalOrderId, invoiceId, stopPolling, targetKey]);
 
   useEffect(() => {
-    if ((!invoiceId && !clinicalOrderId) || statusParam === "invalid" || statusParam === "not_found") {
-      setLoading(false);
-      return;
-    }
+    if (!hasTarget || invalidStatus) return undefined;
 
-    let elapsedSeconds = 0;
+    activeRef.current = true;
+    activeKeyRef.current = targetKey;
+    stopPolling();
 
-    // Gọi ngay khi mount
-    checkStatus();
+    // Gọi ngay sau khi commit. Dùng timeout để không gọi setState đồng bộ trong thân effect.
+    const initialCallId = window.setTimeout(checkStatus, 0);
 
-    // Polling mỗi 2 giây, tối đa 30 giây
-    pollIntervalRef.current = setInterval(() => {
-      elapsedSeconds += 2;
-      if (elapsedSeconds >= 30) {
-        if (pollIntervalRef.current) {
-          clearInterval(pollIntervalRef.current);
-          pollIntervalRef.current = null;
-        }
+    let elapsedMs = 0;
+    pollIntervalRef.current = window.setInterval(() => {
+      if (!pollIntervalRef.current) return;
+
+      elapsedMs += POLL_INTERVAL_MS;
+      if (elapsedMs >= POLL_TIMEOUT_MS) {
+        stopPolling();
+        setPollingStopped(true);
+        return;
       }
+
       checkStatus();
-    }, 2000);
+    }, POLL_INTERVAL_MS);
 
     return () => {
-      if (pollIntervalRef.current) {
-        clearInterval(pollIntervalRef.current);
-      }
+      activeRef.current = false;
+      window.clearTimeout(initialCallId);
+      stopPolling();
     };
-  }, [invoiceId, clinicalOrderId, statusParam]);
+  }, [checkStatus, hasTarget, invalidStatus, pollCycle, stopPolling, targetKey]);
+
+  const handleRecheck = () => {
+    setPollingStopped(false);
+    setPollCycle((cycle) => cycle + 1);
+  };
 
   const handleRetryPayment = async () => {
     if (!invoiceId && !clinicalOrderId) return;
@@ -92,8 +160,7 @@ function PaymentResult() {
 
   // 1. Trạng thái không hợp lệ, lỗi tham số hoặc lỗi mạng khi tải trạng thái
   if (
-    statusParam === "invalid" ||
-    statusParam === "not_found" ||
+    invalidStatus ||
     (!loading && !invoiceId && !clinicalOrderId) ||
     (!loading && fetchError && !paymentData)
   ) {
@@ -287,6 +354,12 @@ function PaymentResult() {
               Hệ thống đang chờ tín hiệu hoàn tất thanh toán từ cổng VNPAY. Nếu quý khách đã quét mã thành công, vui lòng giữ trang trong giây lát. Nếu chưa hoàn tất, quý khách có thể thực hiện thanh toán lại.
             </p>
 
+            {pollingStopped && (
+              <p className="success-message" role="status">
+                Hệ thống đã dừng tự động kiểm tra sau 30 giây. Nếu quý khách vừa hoàn tất thanh toán, hãy bấm "Kiểm tra lại" để cập nhật kết quả mới nhất.
+              </p>
+            )}
+
             {paymentData?.amount != null && (
               <div className="success-info">
                 <div className="success-row">
@@ -300,6 +373,15 @@ function PaymentResult() {
               <Link to="/patient/appointments" className="btn btn-outline">
                 Xem lịch hẹn
               </Link>
+              {pollingStopped && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={handleRecheck}
+                >
+                  Kiểm tra lại
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-primary"

@@ -1,121 +1,93 @@
 import { Link } from "react-router-dom";
 import {
-    UserRound,
+    Activity,
+    ArrowUpRight,
+    CalendarCheck,
     Hospital,
-    Stethoscope,
-    CalendarPlus,
-    Users,
     Newspaper,
+    Stethoscope,
+    Users,
+    Zap,
 } from "lucide-react";
 
+const ACTIONS = [
+    {
+        title: "Quản lý lịch hẹn",
+        path: "/admin/appointments",
+        icon: <CalendarCheck size={21} aria-hidden="true" />,
+        tone: "blue",
+    },
+    {
+        title: "Quản lý bệnh nhân",
+        path: "/admin/users",
+        icon: <Users size={21} aria-hidden="true" />,
+        tone: "teal",
+    },
+    {
+        title: "Quản lý bác sĩ",
+        path: "/admin/doctors",
+        icon: <Stethoscope size={21} aria-hidden="true" />,
+        tone: "violet",
+    },
+    {
+        title: "Quản lý phòng khám",
+        path: "/admin/clinics",
+        icon: <Hospital size={21} aria-hidden="true" />,
+        tone: "amber",
+    },
+    {
+        title: "Quản lý chuyên khoa",
+        path: "/admin/specialties",
+        icon: <Activity size={21} aria-hidden="true" />,
+        tone: "rose",
+    },
+    {
+        title: "Quản lý bài viết",
+        path: "/admin/articles",
+        icon: <Newspaper size={21} aria-hidden="true" />,
+        tone: "cyan",
+    },
+];
+
 function QuickActions() {
-
-    const actions = [
-
-        {
-            title: "Thêm bác sĩ",
-            icon: <UserRound size={28} />,
-            link: "/admin/doctors/create",
-            color: "#3b82f6",
-        },
-
-        {
-            title: "Thêm phòng khám",
-            icon: <Hospital size={28} />,
-            link: "/admin/clinics/create",
-            color: "#10b981",
-        },
-
-        {
-            title: "Thêm chuyên khoa",
-            icon: <Stethoscope size={28} />,
-            link: "/admin/specialties/create",
-            color: "#f59e0b",
-        },
-
-        {
-            title: "Quản lý lịch hẹn",
-            icon: <CalendarPlus size={28} />,
-            link: "/admin/appointments",
-            color: "#ef4444",
-        },
-
-        {
-            title: "Quản lý người dùng",
-            icon: <Users size={28} />,
-            link: "/admin/users",
-            color: "#8b5cf6",
-        },
-
-        {
-            title: "Viết bài mới",
-            icon: <Newspaper size={28} />,
-            link: "/admin/articles/create",
-            color: "#06b6d4",
-        },
-
-    ];
-
     return (
-
-        <div className="quick-actions">
-
-            <div className="dashboard-card-header">
-
-                <h3>Thao tác nhanh</h3>
-
+        <section
+            className="mda-card mda-quick-actions"
+            aria-labelledby="quick-actions-title"
+        >
+            <div className="mda-card-head">
+                <div className="mda-title-wrap">
+                    <span className="mda-title-icon mda-tone-amber">
+                        <Zap size={18} aria-hidden="true" />
+                    </span>
+                    <div>
+                        <h2 id="quick-actions-title">Thao tác nhanh</h2>
+                        <p>Truy cập nhanh các khu vực quản trị</p>
+                    </div>
+                </div>
             </div>
 
-            <div className="quick-actions-grid">
-
-                {
-
-                    actions.map((item, index) => (
-
-                        <Link
-
-                            key={index}
-
-                            to={item.link}
-
-                            className="quick-action-card"
-
-                        >
-
-                            <div
-
-                                className="quick-action-icon"
-
-                                style={{
-
-                                    backgroundColor: item.color,
-
-                                }}
-
-                            >
-
-                                {item.icon}
-
-                            </div>
-
-                            <h4>
-
-                                {item.title}
-
-                            </h4>
-
-                        </Link>
-
-                    ))
-
-                }
-
+            <div className="mda-quick-grid">
+                {ACTIONS.map((action) => (
+                    <Link
+                        key={action.path}
+                        to={action.path}
+                        className={`mda-quick-link mda-tone-${action.tone}`}
+                    >
+                        <span className="mda-quick-icon">{action.icon}</span>
+                        <span className="mda-quick-label">
+                            {action.title}
+                        </span>
+                        <ArrowUpRight
+                            size={15}
+                            aria-hidden="true"
+                            className="mda-quick-arrow"
+                        />
+                    </Link>
+                ))}
             </div>
-
-        </div>
-
+        </section>
     );
-
 }
 
 export default QuickActions;

@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import toast from "react-hot-toast";
 import { useLocation, useNavigate } from "react-router-dom";
 import PatientLayout from "../../components/patient/PatientLayout";
 import { getApiErrorMessage } from "../../api/axios";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 import authService from "../../services/auth.service";
 
 const EMPTY_PROFILE = {
@@ -22,23 +22,28 @@ function Profile() {
   const isPasswordPage = location.pathname.endsWith("/password");
   const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState(EMPTY_PROFILE);
+  const [syncedUser, setSyncedUser] = useState(null);
   const [password, setPassword] = useState({
     currentPassword: "",
     newPassword: "",
     confirmPassword: "",
   });
 
-  useEffect(() => {
-    if (!user) return;
-    setFormData({
-      first_name: user.first_name || "",
-      last_name: user.last_name || "",
-      phone: user.phone || "",
-      gender: user.gender || "",
-      date_of_birth: user.date_of_birth ? String(user.date_of_birth).slice(0, 10) : "",
-      address: user.address || "",
-    });
-  }, [user]);
+  // Đồng bộ form khi identity của user thay đổi (đăng nhập, /auth/me, lưu profile).
+  // Khi user null thì giữ nguyên form để không xoá dữ liệu ngoài ý muốn.
+  if (user !== syncedUser) {
+    setSyncedUser(user);
+    if (user) {
+      setFormData({
+        first_name: user.first_name || "",
+        last_name: user.last_name || "",
+        phone: user.phone || "",
+        gender: user.gender || "",
+        date_of_birth: user.date_of_birth ? String(user.date_of_birth).slice(0, 10) : "",
+        address: user.address || "",
+      });
+    }
+  }
 
   const handleChange = ({ target: { name, value } }) => {
     setFormData((current) => ({ ...current, [name]: value }));

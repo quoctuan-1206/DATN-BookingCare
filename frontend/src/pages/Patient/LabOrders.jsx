@@ -1,35 +1,94 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, CalendarClock, ClipboardList, Download, Eye, FileText, FlaskConical, MapPin, ReceiptText, X } from "lucide-react";
 import { Link, Navigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import PatientLayout from "../../components/patient/PatientLayout";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 import { getApiErrorMessage } from "../../api/axios";
+import clinicalService from "../../services/clinical.service";
 import labService from "../../services/lab.service";
 import paymentService from "../../services/payment.service";
+import useNow from "../../hooks/useNow";
+import { isPaymentExpired } from "../../utils/payment";
+import {
+  getMeasurementEntries,
+  hasDisplayValue,
+  hasResultContent,
+  shouldShowLegacyResultFile,
+} from "../../utils/clinical-result";
+
+function LegacyResultCard({ result }) {
+  const measurements = getMeasurementEntries(result.measurements);
+  const resultDate = result.updated_at || result.created_at;
+
+  return (
+    <article className="clinical-result-card">
+      <strong>{result.test_name || result.service_name || "Kết quả"}</strong>
+      {hasDisplayValue(result.result) && <p>{result.result}</p>}
+      {hasDisplayValue(result.unit) && (
+        <p><small>Đơn vị:</small> {result.unit}</p>
+      )}
+      {hasDisplayValue(result.reference_range) && (
+        <p><small>Khoảng tham chiếu:</small> {result.reference_range}</p>
+      )}
+      {hasDisplayValue(result.findings) && (
+        <p><small>Mô tả:</small> {result.findings}</p>
+      )}
+      {measurements.length > 0 && (
+        <div className="clinical-measurements">
+          {measurements.map((measurement) => (
+            <span key={measurement.key}>
+              <small>{measurement.label}</small>
+              <strong>{measurement.value}</strong>
+            </span>
+          ))}
+        </div>
+      )}
+      {hasDisplayValue(result.conclusion) && (
+        <p><small>Kết luận:</small> {result.conclusion}</p>
+      )}
+      {hasDisplayValue(result.note) && (
+        <p><small>Ghi chú:</small> {result.note}</p>
+      )}
+      {hasDisplayValue(resultDate) && (
+        <p><small>Cập nhật:</small> {new Date(resultDate).toLocaleString("vi-VN")}</p>
+      )}
+    </article>
+  );
+}
 
 function PatientLabOrders() {
   const { user, loading: authLoading } = useAuth();
   const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [preview, setPreview] = useState(null);
   const [previewingOrderId, setPreviewingOrderId] = useState(null);
+  const now = useNow();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await labService.getOrders({ page: 1, limit: 100 });
-      setOrders(response.data || []);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được lịch xét nghiệm"));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loading = !loaded;
 
   useEffect(() => {
-    if (user?.role?.name === "Patient") load();
-  }, [load, user?.role?.name]);
+    if (user?.role?.name !== "Patient") return undefined;
+
+    let cancelled = false;
+
+    labService
+      .getOrders({ page: 1, limit: 100 })
+      .then((response) => {
+        if (cancelled) return;
+        setOrders(response.data || []);
+        setLoaded(true);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(error, "Không tải được lịch xét nghiệm"));
+        setLoaded(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.role?.name]);
 
   useEffect(() => {
     if (!preview) return undefined;
@@ -50,6 +109,14 @@ function PatientLabOrders() {
       await labService.downloadResultFile(order);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không tải được file kết quả"));
+    }
+  };
+
+  const openAttachment = async (attachment) => {
+    try {
+      await clinicalService.openAttachment(attachment);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không mở được tệp kết quả"));
     }
   };
 
@@ -132,14 +199,38 @@ function PatientLabOrders() {
                   <ReceiptText size={18} />
                   Phí: {Number(order.payment.amount || 0).toLocaleString("vi-VN")} đ · {order.payment.status === "PAID" ? "Đã thanh toán" : order.payment.status === "EXPIRED" ? "Hết hạn thanh toán" : "Chưa thanh toán"}
                   {order.payment.status === "UNPAID" && order.status === "PENDING" &&
-                    (!order.payment.expires_at || new Date(order.payment.expires_at).getTime() > Date.now()) && (
+                    !isPaymentExpired(order.payment.expires_at, now) && (
                     <button type="button" className="btn btn-primary" onClick={() => payOrder(order)}>
                       Thanh toán lại
                     </button>
                   )}
                 </div>
               )}
-              {order.result_file ? (
+              {order.status === "COMPLETED" &&
+                (order.results || []).some(hasResultContent) && (
+                  <div className="patient-lab-results">
+                    {order.results
+                      .filter(hasResultContent)
+                      .map((result) => (
+                        <LegacyResultCard key={result.id} result={result} />
+                      ))}
+                  </div>
+                )}
+              {order.attachments?.length ? (
+                <div className="patient-lab-result-actions">
+                  {order.attachments.map((attachment) => (
+                    <button
+                      type="button"
+                      key={attachment.id}
+                      className="btn btn-outline"
+                      onClick={() => openAttachment(attachment)}
+                    >
+                      <Eye size={17} /> {attachment.name}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {shouldShowLegacyResultFile(order.result_file, order.attachments) ? (
                 <div className="patient-lab-result-actions">
                   <button type="button" className="btn btn-outline" disabled={previewingOrderId === order.id} onClick={() => previewResultFile(order)}>
                     <Eye size={17} /> {previewingOrderId === order.id ? "Đang mở..." : "Xem trước kết quả"}
@@ -148,9 +239,15 @@ function PatientLabOrders() {
                     <Download size={17} /> Tải kết quả
                   </button>
                 </div>
-              ) : (
-                <div className="patient-lab-result-pending"><FileText size={18} /> Kết quả chưa được tải lên</div>
-              )}
+              ) : !order.attachments?.length ? (
+                <div className="patient-lab-result-pending">
+                  <FileText size={18} />{" "}
+                  {order.status === "COMPLETED" &&
+                  (order.results || []).some(hasResultContent)
+                    ? "Không có tệp kết quả đính kèm"
+                    : "Kết quả chưa được tải lên"}
+                </div>
+              ) : null}
             </article>
           ))}
         </section>

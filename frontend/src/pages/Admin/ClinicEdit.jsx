@@ -1,8 +1,16 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
+import FormPage from "../../components/admin/forms/FormPage";
+import FormLoading from "../../components/admin/forms/FormLoading";
 import ClinicAdminForm from "../../components/admin/ClinicAdminForm";
+import {
+  clearFieldError,
+  focusErrorSummary,
+  isBlank,
+  isEmail,
+} from "../../components/admin/forms/form-utils";
 import clinicService from "../../services/clinic.service";
 import { getApiErrorMessage } from "../../api/axios";
 
@@ -22,6 +30,7 @@ function ClinicEdit() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState({});
   const [formData, setFormData] = useState(emptyClinic);
 
   useEffect(() => {
@@ -52,11 +61,39 @@ function ClinicEdit() {
       }
     }
     load();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [id, navigate]);
+
+  const validate = () => {
+    const nextErrors = {};
+
+    if (isBlank(formData.name)) {
+      nextErrors.name = "Vui lòng nhập tên cơ sở khám.";
+    }
+
+    if (isBlank(formData.address)) {
+      nextErrors.address = "Vui lòng nhập địa chỉ cơ sở khám.";
+    }
+
+    if (formData.email && !isEmail(formData.email)) {
+      nextErrors.email = "Email không đúng định dạng.";
+    }
+
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      focusErrorSummary();
+      return false;
+    }
+
+    return true;
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (saving || !validate()) return;
     setSaving(true);
     try {
       await clinicService.updateClinic(id, {
@@ -76,25 +113,26 @@ function ClinicEdit() {
 
   return (
     <AdminLayout title="Sửa cơ sở khám">
-      <div className="admin-page">
-        <div className="admin-page-header">
-          <div>
-            <h3>Sửa cơ sở khám</h3>
-            <p>Cập nhật thông tin và nội dung hiển thị của cơ sở khám.</p>
-          </div>
-          <div className="admin-page-actions">
-            <Link to="/admin/clinics" className="admin-btn admin-btn-secondary">Quay lại</Link>
-          </div>
-        </div>
-        <div className="dashboard-card">
-          {loading ? (
-            <p>Đang tải...</p>
-          ) : (
-            <ClinicAdminForm formData={formData} setFormData={setFormData}
-              onSubmit={handleSubmit} saving={saving} submitLabel="Lưu thay đổi" />
-          )}
-        </div>
-      </div>
+      <FormPage
+        eyebrow="Chỉnh sửa"
+        title="Sửa cơ sở khám"
+        description="Cập nhật thông tin và nội dung hiển thị của cơ sở khám."
+        backTo="/admin/clinics"
+      >
+        {loading ? (
+          <FormLoading rows={8} />
+        ) : (
+          <ClinicAdminForm
+            formData={formData}
+            setFormData={setFormData}
+            onSubmit={handleSubmit}
+            saving={saving}
+            submitLabel="Lưu thay đổi"
+            errors={errors}
+            onClearError={(name) => clearFieldError(setErrors, name)}
+          />
+        )}
+      </FormPage>
     </AdminLayout>
   );
 }

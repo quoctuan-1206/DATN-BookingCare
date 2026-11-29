@@ -1,69 +1,80 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import toast from "react-hot-toast";
-import { ChevronRight, Home } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import Header from "../../components/common/Header/Header";
 import Footer from "../../components/common/Footer/Footer";
 import DoctorProfile from "../../components/doctor/DoctorProfile";
 import DoctorBiography from "../../components/doctor/DoctorBiography";
-import DoctorSchedule from "../../components/doctor/DoctorSchedule";
+import BookingGuide from "../../components/doctor/BookingGuide";
 import DoctorReview from "../../components/doctor/DoctorReview";
 import BookingPanel from "../../components/doctor/BookingPanel";
 import doctorService from "../../services/doctor.service";
 import scheduleService from "../../services/schedule.service";
 import { getApiErrorMessage } from "../../api/axios";
 import { getMinBookingDateYMD } from "../../utils/booking";
-
-const CONTENT_LINKS = [
-  ["intro", "Giới thiệu"],
-  ["specialty", "Chuyên môn"],
-  ["experience", "Kinh nghiệm"],
-  ["education", "Học vấn"],
-  ["doctor-schedule", "Lịch khám"],
-  ["doctor-reviews", "Đánh giá"],
-];
-const INFO_TAB_IDS = new Set(["intro", "specialty", "experience", "education"]);
+import {
+  getBookableWorkplaces,
+  getScheduleDateOptions,
+  getSchedulesForWorkplace,
+  getWorkplaceSelection,
+} from "../../utils/doctor-detail";
 
 function DoctorDetail() {
   const { id } = useParams();
   const [doctor, setDoctor] = useState(null);
+  const [activeTab, setActiveTab] = useState("overview");
   const [loading, setLoading] = useState(true);
+  const [doctorError, setDoctorError] = useState("");
+  const [doctorRetry, setDoctorRetry] = useState(0);
+  const [selectedWorkplaceId, setSelectedWorkplaceId] = useState(null);
   const [dateOptions, setDateOptions] = useState([]);
   const [schedulesByDate, setSchedulesByDate] = useState({});
   const [selectedDate, setSelectedDate] = useState("");
   const [selectedSchedule, setSelectedSchedule] = useState(null);
-  const [activeTab, setActiveTab] = useState("intro");
-  const [activeNavItem, setActiveNavItem] = useState("intro");
+  const [scheduleLoading, setScheduleLoading] = useState(false);
+  const [scheduleError, setScheduleError] = useState("");
+  const [scheduleRetry, setScheduleRetry] = useState(0);
+
+  const workplaces = useMemo(
+    () => getBookableWorkplaces(doctor?.workplaces),
+    [doctor?.workplaces],
+  );
+  const selectedWorkplace = workplaces.find(
+    (workplace) => Number(workplace.id) === Number(selectedWorkplaceId),
+  );
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
       setLoading(true);
-      setActiveTab("intro");
-      setActiveNavItem("intro");
+      setDoctorError("");
+      setDoctor(null);
+      setSelectedWorkplaceId(null);
+      setDateOptions([]);
+      setSchedulesByDate({});
+      setSelectedDate("");
+      setSelectedSchedule(null);
+      setScheduleLoading(false);
+      setScheduleError("");
+      setActiveTab("overview");
       try {
-        const [doctorData, scheduleMap] = await Promise.all([
-          doctorService.getDoctorById(id),
-          scheduleService.getDoctorScheduleMap(id, {
-            from_date: getMinBookingDateYMD(),
-          }),
-        ]);
+        const doctorData = await doctorService.getDoctorById(id);
 
         if (cancelled) return;
 
         setDoctor(doctorData);
-        setDateOptions(scheduleMap.dateOptions);
-        setSchedulesByDate(scheduleMap.byDate);
-        setSelectedDate(scheduleMap.dateOptions[0]?.value || "");
-        setSelectedSchedule(null);
+        const firstWorkplace = getBookableWorkplaces(
+          doctorData?.workplaces,
+        )[0];
+        setScheduleLoading(Boolean(firstWorkplace));
+        setSelectedWorkplaceId(firstWorkplace?.id ?? null);
       } catch (error) {
         if (!cancelled) {
-          setDoctor(null);
-          setDateOptions([]);
-          setSchedulesByDate({});
-          toast.error(getApiErrorMessage(error, "Không tải được thông tin bác sĩ"));
+          setDoctorError(
+            getApiErrorMessage(error, "Không tải được thông tin bác sĩ"),
+          );
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -74,33 +85,58 @@ function DoctorDetail() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [doctorRetry, id]);
 
   useEffect(() => {
-    if (!doctor) return undefined;
+    if (!doctor || !selectedWorkplaceId) return undefined;
 
-    const sections = ["doctor-schedule", "doctor-reviews"]
-      .map((sectionId) => document.getElementById(sectionId))
-      .filter(Boolean);
-    if (!sections.length || !("IntersectionObserver" in window)) return undefined;
+    let cancelled = false;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-        if (visible) {
-          setActiveNavItem(visible.target.id);
-        } else if (entries.some((entry) => !entry.isIntersecting)) {
-          setActiveNavItem(activeTab);
+    async function loadSchedules() {
+      try {
+        const scheduleMap = await scheduleService.getDoctorScheduleMap(
+          doctor.id,
+          {
+            doctor_workplace_id: selectedWorkplaceId,
+            from_date: getMinBookingDateYMD(),
+            limit: 200,
+          },
+        );
+        if (cancelled) return;
+
+        const workplaceSchedules = getSchedulesForWorkplace(
+          scheduleMap.schedules,
+          selectedWorkplaceId,
+        );
+        const nextDateOptions = getScheduleDateOptions(
+          workplaceSchedules,
+          getMinBookingDateYMD(),
+        );
+        const nextSchedulesByDate = workplaceSchedules.reduce((byDate, slot) => {
+          if (!byDate[slot.work_date]) byDate[slot.work_date] = [];
+          byDate[slot.work_date].push(slot);
+          return byDate;
+        }, {});
+
+        setDateOptions(nextDateOptions);
+        setSchedulesByDate(nextSchedulesByDate);
+        setSelectedDate(nextDateOptions[0]?.value || "");
+      } catch (error) {
+        if (!cancelled) {
+          setScheduleError(
+            getApiErrorMessage(error, "Không tải được lịch khám"),
+          );
         }
-      },
-      { rootMargin: "-20% 0px -65% 0px", threshold: [0, 0.15, 0.4] },
-    );
+      } finally {
+        if (!cancelled) setScheduleLoading(false);
+      }
+    }
 
-    sections.forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
-  }, [doctor, activeTab]);
+    loadSchedules();
+    return () => {
+      cancelled = true;
+    };
+  }, [doctor, scheduleRetry, selectedWorkplaceId]);
 
   const slots = useMemo(() => {
     if (!selectedDate) return [];
@@ -110,34 +146,26 @@ function DoctorDetail() {
   }, [schedulesByDate, selectedDate]);
 
   const handleSelectSlot = (slot) => {
-    setSelectedSchedule({
-      id: slot.id,
-      date: slot.date_display,
-      work_date: slot.work_date,
-      start: slot.start_time,
-      end: slot.end_time,
-      consultation_type: slot.consultation_type || "IN_PERSON",
-    });
+    if (!slot?.available) return;
+    setSelectedSchedule(slot);
   };
 
   const handleDateChange = (date) => {
+    if (!dateOptions.some((option) => option.value === date)) return;
     setSelectedDate(date);
     setSelectedSchedule(null);
   };
 
-  const handleTabClick = (tabId) => {
-    setActiveNavItem(tabId);
-    if (INFO_TAB_IDS.has(tabId)) {
-      setActiveTab(tabId);
-      return;
-    }
-
-    if (tabId === "doctor-schedule" || tabId === "doctor-reviews") {
-      document.getElementById(tabId)?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }
+  const handleWorkplaceChange = (workplaceId) => {
+    const nextId = Number(workplaceId) || null;
+    const selection = getWorkplaceSelection(nextId);
+    setSelectedWorkplaceId(selection.selectedWorkplaceId);
+    setSelectedDate(selection.selectedDate);
+    setSelectedSchedule(selection.selectedSchedule);
+    setDateOptions(selection.dateOptions);
+    setSchedulesByDate(selection.schedulesByDate);
+    setScheduleError("");
+    setScheduleLoading(Boolean(nextId));
   };
 
   if (loading) {
@@ -160,8 +188,25 @@ function DoctorDetail() {
         <Header />
         <section className="doctor-detail-page">
           <div className="container doctor-detail">
-            <h1>Không tìm thấy bác sĩ</h1>
-            <Link to="/doctors" className="btn btn-primary">
+            <div className="doctor-detail-load-error" role="alert">
+              <h1>
+                {doctorError
+                  ? "Không tải được hồ sơ bác sĩ"
+                  : "Không tìm thấy bác sĩ"}
+              </h1>
+              {doctorError ? <p>{doctorError}</p> : null}
+              {doctorError ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setDoctorRetry((attempt) => attempt + 1)}
+                >
+                  Thử tải lại
+                </button>
+              ) : null}
+            </div>
+            <Link to="/doctors" className="doctor-detail-back">
+              ←
               Quay lại danh sách
             </Link>
           </div>
@@ -171,67 +216,111 @@ function DoctorDetail() {
     );
   }
 
-  const displayName =
-    [doctor.last_name, doctor.first_name].filter(Boolean).join(" ") || doctor.name;
-  const doctorView = {
-    ...doctor,
-    price:
-      doctor.price ||
-      `${Number(doctor.consultation_fee || 0).toLocaleString("vi-VN")} ₫`,
-  };
-
   return (
     <>
       <Header />
       <section className="doctor-detail-page">
         <div className="container doctor-detail">
-          <nav className="doctor-breadcrumb" aria-label="Đường dẫn">
-            <Link to="/">
-              <Home size={15} aria-hidden="true" />
-              Trang chủ
-            </Link>
-            <ChevronRight size={14} aria-hidden="true" />
-            <Link to="/doctors">Bác sĩ</Link>
-            <ChevronRight size={14} aria-hidden="true" />
-            <span>Bác sĩ {displayName}</span>
-          </nav>
-
-          <DoctorProfile doctor={doctorView} />
-
-          <nav className="doctor-section-nav" aria-label="Điều hướng hồ sơ bác sĩ">
-            {CONTENT_LINKS.map(([tabId, label]) => (
-              <button
-                key={tabId}
-                type="button"
-                className={activeNavItem === tabId ? "active" : ""}
-                aria-pressed={activeNavItem === tabId}
-                onClick={() => handleTabClick(tabId)}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
+          <Link to="/doctors" className="doctor-detail-back">
+            <ArrowLeft size={17} aria-hidden="true" />
+            Quay lại danh sách bác sĩ
+          </Link>
 
           <div className="doctor-detail-columns">
             <div className="doctor-detail-main">
-              <DoctorBiography doctor={doctorView} activeTab={activeTab} />
-              <DoctorSchedule
-                dateOptions={dateOptions}
-                slots={slots}
-                selectedDate={selectedDate}
-                selectedSchedule={selectedSchedule}
-                onDateChange={handleDateChange}
-                onSelectSlot={handleSelectSlot}
-              />
+              <DoctorProfile doctor={doctor} />
+              <div
+                className="doctor-section-nav"
+                role="tablist"
+                aria-label="Thông tin bác sĩ"
+              >
+                <button
+                  id="doctor-tab-overview"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "overview"}
+                  aria-controls="doctor-panel-overview"
+                  tabIndex={activeTab === "overview" ? 0 : -1}
+                  className={activeTab === "overview" ? "active" : ""}
+                  onClick={() => setActiveTab("overview")}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                      event.preventDefault();
+                      setActiveTab("reviews");
+                      document.getElementById("doctor-tab-reviews")?.focus();
+                    }
+                  }}
+                >
+                  Tổng quan
+                </button>
+                <button
+                  id="doctor-tab-reviews"
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "reviews"}
+                  aria-controls="doctor-panel-reviews"
+                  tabIndex={activeTab === "reviews" ? 0 : -1}
+                  className={activeTab === "reviews" ? "active" : ""}
+                  onClick={() => setActiveTab("reviews")}
+                  onKeyDown={(event) => {
+                    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                      event.preventDefault();
+                      setActiveTab("overview");
+                      document.getElementById("doctor-tab-overview")?.focus();
+                    }
+                  }}
+                >
+                  Đánh giá
+                </button>
+              </div>
+
+              <section
+                id="doctor-panel-overview"
+                className="doctor-tab-panel"
+                role="tabpanel"
+                aria-labelledby="doctor-tab-overview"
+                tabIndex={0}
+                hidden={activeTab !== "overview"}
+              >
+                <DoctorBiography doctor={doctor} />
+              </section>
+              <section
+                id="doctor-panel-reviews"
+                className="doctor-tab-panel"
+                role="tabpanel"
+                aria-labelledby="doctor-tab-reviews"
+                tabIndex={0}
+                hidden={activeTab !== "reviews"}
+              >
+                <DoctorReview doctorId={doctor.id} />
+              </section>
+              <BookingGuide />
             </div>
             <BookingPanel
-              doctor={doctorView}
+              doctor={doctor}
+              workplaces={workplaces}
+              selectedWorkplaceId={selectedWorkplaceId}
+              onWorkplaceChange={handleWorkplaceChange}
+              dateOptions={dateOptions}
               selectedDate={selectedDate}
+              onDateChange={handleDateChange}
+              slots={slots}
               selectedSchedule={selectedSchedule}
+              onSelectSlot={handleSelectSlot}
+              scheduleLoading={scheduleLoading}
+              scheduleError={scheduleError}
+              onRetry={() => {
+                setScheduleLoading(true);
+                setScheduleError("");
+                setDateOptions([]);
+                setSchedulesByDate({});
+                setSelectedDate("");
+                setSelectedSchedule(null);
+                setScheduleRetry((attempt) => attempt + 1);
+              }}
+              hasWorkplace={Boolean(selectedWorkplace)}
             />
           </div>
-
-          <DoctorReview doctorId={doctor.id} />
         </div>
       </section>
       <Footer />

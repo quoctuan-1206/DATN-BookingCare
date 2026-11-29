@@ -1,0 +1,363 @@
+/* ============================================================
+   Phase 8 — shared UI/UX, responsive and accessibility refinements.
+   Loaded last so it refines existing styles without rewriting them.
+   Keep this file small and targeted. Do not change business logic.
+   ============================================================ */
+
+/* ---------- 1. Base typography & media ---------- */
+body {
+  font-family: var(--font-sans);
+  line-height: var(--leading-normal);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+.container {
+  max-width: 100%;
+}
+
+/* ---------- 2. Visible keyboard focus ---------- */
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--focus-ring-color);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  border-color: var(--color-primary);
+  outline: 2px solid var(--color-primary);
+  outline-offset: 0;
+}
+
+/* ---------- 3. Textarea parity with input/select ---------- */
+textarea {
+  width: 100%;
+  min-height: 92px;
+  padding: 14px 18px;
+  color: var(--color-text);
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 16px;
+  line-height: var(--leading-normal);
+  resize: vertical;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.admin-user-avatar-fallback {
+  display: inline-grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: #fff;
+  border-radius: 50%;
+  background: var(--color-primary);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* ---------- 3b. Component consistency fixes ---------- */
+
+/* Clinical primary button must keep white text on teal (contrast). */
+.clinical-order-form-submit,
+.doctor-clinical-orders__header .clinical-button {
+  color: #fff;
+}
+
+/* Patient primary actions follow the green product primary, not danger red. */
+.patient-profile-save-btn {
+  background: var(--color-primary);
+}
+
+.patient-profile-save-btn:hover {
+  background: var(--color-primary-hover);
+}
+
+.patient-profile-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 10px 18px;
+  color: #fff;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.patient-profile-primary-btn:hover {
+  background: var(--color-primary-hover);
+}
+
+.patient-profile-primary-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.patient-section input[type="radio"],
+.patient-section input[type="checkbox"] {
+  accent-color: var(--color-primary);
+}
+
+/* Restore date/time in the patient dashboard appointment list. */
+.dashboard-appointment-item-side span:not(:last-child) {
+  display: inline-flex;
+}
+
+/* Payment state on clinical order cards (Staff/Doctor/Patient). */
+.clinical-order-card__payment {
+  font-weight: 700;
+}
+
+.clinical-order-card__payment.is-paid {
+  color: #14773b;
+}
+
+.clinical-order-card__payment.is-unpaid {
+  color: #9a5a00;
+}
+
+/* Sidebar logout: neutralise the legacy patient margin inside admin/staff rail. */
+.admin-sidebar .logout-btn {
+  width: 100%;
+  margin: 0;
+}
+
+/* Primary buttons in toolbars should not keep the fixed 200px form width. */
+.admin-toolbar .admin-btn-primary,
+.table-wrapper .admin-btn-primary,
+.audit-filter-actions .admin-btn-primary {
+  width: auto;
+}
+
+/* Honest empty state for pages without a data source yet. */
+.admin-empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 32px 20px;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.admin-empty-state h4 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-lg);
+}
+
+.admin-empty-state p {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-relaxed);
+}
+
+/* Clinical filters must show keyboard focus (legacy rule used outline:0). */
+.clinical-search input:focus-visible,
+.clinical-filter-bar select:focus-visible,
+.clinical-filter-bar input:focus-visible,
+.clinical-catalog-filters select:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 0;
+}
+
+/* ---------- 4. Disabled state clarity ---------- */button:disabled,
+.btn:disabled,
+.admin-btn:disabled,
+.clinical-button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* ---------- 5. Table safety ---------- */
+.table-wrapper,
+.clinical-catalog-table-wrap,
+.staff-appointments-table-wrap,
+.inventory-table-wrap,
+.health-table-wrap,
+.doctor-profile-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 576px) {
+  /* Avoid the legacy display:block table hack; let the wrapper scroll. */
+  .admin-table {
+    display: table;
+    min-width: max-content;
+    overflow-x: visible;
+    white-space: nowrap;
+  }
+}
+
+/* ---------- 6. Mobile sidebar rails (Admin / Staff / Doctor) ---------- */
+@media (max-width: 992px) {
+  /* The rail is already icon-only; the toggle has no visual effect here. */
+  .sidebar-toggle,
+  .doctor-sidebar-toggle {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-sidebar,
+  .admin-sidebar.collapsed {
+    width: 64px;
+  }
+
+  .admin-main,
+  .admin-main.collapsed {
+    margin-left: 64px;
+  }
+
+  .sidebar-top {
+    padding: 0 10px;
+  }
+
+  .sidebar-toggle {
+    width: 36px;
+    height: 36px;
+  }
+
+  .admin-content {
+    padding: 16px 12px;
+  }
+
+  .admin-header {
+    padding: 14px 12px;
+  }
+
+  .doctor-sidebar,
+  .doctor-sidebar.collapsed {
+    width: 64px;
+  }
+
+  .doctor-main,
+  .doctor-main.collapsed {
+    margin-left: 64px;
+  }
+
+  .doctor-content {
+    padding: 12px;
+  }
+
+  .doctor-header {
+    padding: 0 12px;
+  }
+}
+
+/* ---------- 7. Toolbar / filter wrapping ---------- */
+@media (max-width: 640px) {
+  .admin-toolbar,
+  .clinical-schedule-filters,
+  .staff-appointments-filters,
+  .patient-appointments-filters,
+  .audit-filter-form,
+  .health-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .admin-toolbar > *,
+  .staff-appointments-filters > * {
+    min-width: 0;
+  }
+
+  .admin-search {
+    width: 100%;
+  }
+}
+
+/* ---------- 8. Drawer / modal viewport safety ---------- */
+.clinical-drawer {
+  height: 100dvh;
+  max-height: 100dvh;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+.clinical-drawer-body {
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 640px) {
+  .clinical-drawer-header {
+    padding: 14px 16px;
+  }
+
+  .clinical-drawer-body {
+    padding: 14px;
+  }
+
+  .clinical-drawer-footer {
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0));
+  }
+}
+
+/* ---------- 9. Touch targets for compact clinical controls ---------- */
+.clinical-filter-bar > select,
+.clinical-filter-bar input,
+.clinical-drawer-header > button {
+  min-height: 42px;
+}
+
+/* ---------- 10. Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- 11. Accessibility utilities ---------- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: var(--z-toast);
+  padding: 10px 16px;
+  color: #fff;
+  background: var(--color-primary);
+  border-radius: 0 0 var(--radius-sm) 0;
+  font-weight: 700;
+}
+
+.skip-link:focus {
+  left: 0;
+  outline: 3px solid #fff;
+  outline-offset: -5px;
+}

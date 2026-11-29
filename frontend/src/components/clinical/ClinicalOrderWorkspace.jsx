@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Ban,
@@ -17,10 +17,12 @@ import {
   ScanLine,
   Search,
   Stethoscope,
+  Trash2,
   Upload,
   UserRound,
   X,
 } from "lucide-react";
+import toast from "react-hot-toast";
 import ClinicalStatusBadge from "./ClinicalStatusBadge";
 import {
   CLINICAL_STATUS_OPTIONS,
@@ -28,6 +30,15 @@ import {
   CLINICAL_TYPE_LABEL,
   formatClinicalDate,
 } from "./clinical.constants";
+import useNow from "../../hooks/useNow";
+import { isPaymentExpired } from "../../utils/payment";
+import {
+  getMeasurementEntries,
+  hasDisplayValue,
+  hasResultContent,
+  shouldShowLegacyResultFile,
+} from "../../utils/clinical-result";
+import { buildResultPayload } from "../../utils/clinical-result-entry";
 
 const PAGE_SIZE = 5;
 
@@ -77,6 +88,11 @@ function ResultEditor({ order, result, actionPending, onSaveResult }) {
     findings: result.findings || "",
     conclusion: result.conclusion || "",
     note: result.note || "",
+    unit: result.unit || "",
+    referenceRange: result.reference_range || "",
+    measurementsText: result.measurements
+      ? JSON.stringify(result.measurements, null, 2)
+      : "",
     heartRate: result.measurements?.heart_rate || "",
     rhythm: result.measurements?.rhythm || "",
   });
@@ -87,21 +103,24 @@ function ResultEditor({ order, result, actionPending, onSaveResult }) {
 
   const submit = (event) => {
     event.preventDefault();
-    onSaveResult?.(order.id, result.id, {
-      result: form.result.trim() || null,
-      findings: form.findings.trim() || null,
-      conclusion: form.conclusion.trim() || null,
-      note: form.note.trim() || null,
-      measurements:
-        order.service_type === "ECG"
-          ? form.heartRate || form.rhythm.trim()
-            ? {
-                heart_rate: form.heartRate ? Number(form.heartRate) : null,
-                rhythm: form.rhythm.trim() || null,
-              }
-            : null
-          : result.measurements || null,
+    const { payload, error } = buildResultPayload({
+      serviceType: order.service_type,
+      result: form.result,
+      findings: form.findings,
+      conclusion: form.conclusion,
+      note: form.note,
+      unit: form.unit,
+      referenceRange: form.referenceRange,
+      heartRate: form.heartRate,
+      rhythm: form.rhythm,
+      measurementsText: form.measurementsText,
+      currentMeasurements: result.measurements || null,
     });
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    onSaveResult?.(order.id, result.id, payload);
   };
 
   return (
@@ -112,15 +131,44 @@ function ResultEditor({ order, result, actionPending, onSaveResult }) {
       </div>
 
       {order.service_type === "LAB" && (
-        <label>
-          Kết quả xét nghiệm
-          <textarea
-            rows={3}
-            value={form.result}
-            onChange={(event) => update("result", event.target.value)}
-            placeholder="Nhập các chỉ số hoặc kết quả tổng hợp..."
-          />
-        </label>
+        <>
+          <label>
+            Kết quả xét nghiệm
+            <textarea
+              rows={3}
+              value={form.result}
+              onChange={(event) => update("result", event.target.value)}
+              placeholder="Nhập các chỉ số hoặc kết quả tổng hợp..."
+            />
+          </label>
+          <div className="clinical-form-grid clinical-form-grid--two">
+            <label>
+              Đơn vị
+              <input
+                value={form.unit}
+                onChange={(event) => update("unit", event.target.value)}
+                placeholder="mmol/L"
+              />
+            </label>
+            <label>
+              Khoảng tham chiếu
+              <input
+                value={form.referenceRange}
+                onChange={(event) => update("referenceRange", event.target.value)}
+                placeholder="3.9 - 5.6"
+              />
+            </label>
+          </div>
+          <label>
+            Chỉ số (JSON object, không bắt buộc)
+            <textarea
+              rows={3}
+              value={form.measurementsText}
+              onChange={(event) => update("measurementsText", event.target.value)}
+              placeholder='{"glucose": 4.5}'
+            />
+          </label>
+        </>
       )}
 
       {order.service_type === "ECG" && (
@@ -187,29 +235,45 @@ function ResultEditor({ order, result, actionPending, onSaveResult }) {
 }
 
 function ResultView({ result }) {
-  const measurements = Object.entries(result.measurements || {}).filter(
-    ([, value]) => value !== null && value !== "",
-  );
+  const measurements = getMeasurementEntries(result.measurements);
+  const resultDate = result.updated_at || result.created_at;
 
   return (
     <article className="clinical-result-card">
       <strong>{result.test_name || result.service_name || "Kết quả"}</strong>
-      {result.result && <p>{result.result}</p>}
-      {result.findings && (
+      {hasDisplayValue(result.result) && <p>{result.result}</p>}
+      {hasDisplayValue(result.unit) && (
+        <DetailLine label="Đơn vị">{result.unit}</DetailLine>
+      )}
+      {hasDisplayValue(result.reference_range) && (
+        <DetailLine label="Khoảng tham chiếu">
+          {result.reference_range}
+        </DetailLine>
+      )}
+      {hasDisplayValue(result.findings) && (
         <DetailLine label="Mô tả">{result.findings}</DetailLine>
       )}
       {measurements.length > 0 && (
         <div className="clinical-measurements">
-          {measurements.map(([key, value]) => (
-            <span key={key}>
-              <small>{key.replaceAll("_", " ")}</small>
-              <strong>{String(value)}</strong>
+          {measurements.map((measurement) => (
+            <span key={measurement.key}>
+              <small>{measurement.label}</small>
+              <strong>{measurement.value}</strong>
             </span>
           ))}
         </div>
       )}
-      <DetailLine label="Kết luận">{result.conclusion}</DetailLine>
-      {result.note && <DetailLine label="Ghi chú">{result.note}</DetailLine>}
+      {hasDisplayValue(result.conclusion) && (
+        <DetailLine label="Kết luận">{result.conclusion}</DetailLine>
+      )}
+      {hasDisplayValue(result.note) && (
+        <DetailLine label="Ghi chú">{result.note}</DetailLine>
+      )}
+      {hasDisplayValue(resultDate) && (
+        <DetailLine label="Cập nhật kết quả">
+          {formatClinicalDate(resultDate, true)}
+        </DetailLine>
+      )}
     </article>
   );
 }
@@ -222,22 +286,38 @@ function OrderDrawer({
   onSaveResult,
   onAttach,
   onOpenAttachment,
+  onDeleteAttachment,
+  onOpenLegacyResultFile,
   onPay,
   actionPending,
 }) {
+  const drawerRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+
   useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    drawerRef.current?.focus();
     const handleKeyDown = (event) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") onCloseRef.current?.();
     };
     document.addEventListener("keydown", handleKeyDown);
     document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = "";
+      previousFocus?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   const canEdit = mode === "staff" && order.status === "IN_PROGRESS";
+  const showLegacyResultFile =
+    (mode === "patient" || mode === "doctor") &&
+    shouldShowLegacyResultFile(order.result_file, order.attachments);
+  const now = useNow();
 
   return (
     <div
@@ -248,6 +328,8 @@ function OrderDrawer({
       }}
     >
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
         className="clinical-drawer"
         role="dialog"
         aria-modal="true"
@@ -281,7 +363,7 @@ function OrderDrawer({
                 {order.payment.expires_at && order.payment.status === "UNPAID" && <DetailLine label="Hạn thanh toán">{formatClinicalDate(order.payment.expires_at, true)}</DetailLine>}
               </div>
               {mode === "patient" && order.payment.status === "UNPAID" && order.status === "PENDING" &&
-                (!order.payment.expires_at || new Date(order.payment.expires_at).getTime() > Date.now()) && (
+                !isPaymentExpired(order.payment.expires_at, now) && (
                 <button type="button" className="clinical-button clinical-button--primary" onClick={() => onPay?.(order.id)}>
                   Thanh toán lại
                 </button>
@@ -328,9 +410,7 @@ function OrderDrawer({
           ) : (
             <section className="clinical-drawer-section">
               <div className="clinical-drawer-section-title">Kết quả</div>
-              {(order.results || []).some(
-                (item) => item.result || item.findings || item.conclusion || item.measurements,
-              ) ? (
+              {(order.results || []).some(hasResultContent) ? (
                 order.results.map((result) => (
                   <ResultView key={result.id} result={result} />
                 ))
@@ -345,28 +425,64 @@ function OrderDrawer({
           <section className="clinical-drawer-section">
             <div className="clinical-drawer-section-title">
               <span>Tệp đính kèm</span>
-              <small>{order.attachments?.length || 0} tệp</small>
+              <small>
+                {(order.attachments?.length || 0) +
+                  (showLegacyResultFile ? 1 : 0)}{" "}
+                tệp
+              </small>
             </div>
-            {order.attachments?.length ? (
+            {order.attachments?.length || showLegacyResultFile ? (
               <div className="clinical-file-list">
-                {order.attachments.map((attachment) => (
+                {order.attachments?.map((attachment) => (
+                  <div className="clinical-file-item" key={attachment.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpenAttachment?.(attachment)}
+                    >
+                      {attachment.kind === "IMAGE" ? (
+                        <FileImage size={19} />
+                      ) : (
+                        <FileText size={19} />
+                      )}
+                      <span>
+                        <strong>{attachment.name}</strong>
+                        <small>
+                          {formatFileSize(attachment.size)}
+                          {attachment.mime_type ? ` · ${attachment.mime_type}` : ""}
+                        </small>
+                      </span>
+                      <ChevronRight size={17} />
+                    </button>
+                    {canEdit && onDeleteAttachment && (
+                      <button
+                        type="button"
+                        className="clinical-file-delete"
+                        aria-label={`Xóa tệp ${attachment.name}`}
+                        title="Xóa tệp"
+                        disabled={actionPending}
+                        onClick={() => onDeleteAttachment(order.id, attachment)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {showLegacyResultFile && (
                   <button
                     type="button"
-                    key={attachment.id}
-                    onClick={() => onOpenAttachment?.(attachment)}
+                    onClick={() => onOpenLegacyResultFile?.(order)}
                   >
-                    {attachment.kind === "IMAGE" ? (
-                      <FileImage size={19} />
-                    ) : (
-                      <FileText size={19} />
-                    )}
+                    <FileText size={19} />
                     <span>
-                      <strong>{attachment.name}</strong>
-                      <small>{formatFileSize(attachment.size)}</small>
+                      <strong>{order.result_file.name || "File kết quả"}</strong>
+                      <small>
+                        {formatFileSize(order.result_file.size)}
+                        {order.result_file.type ? ` · ${order.result_file.type}` : ""}
+                      </small>
                     </span>
                     <ChevronRight size={17} />
                   </button>
-                ))}
+                )}
               </div>
             ) : (
               <div className="clinical-inline-empty">
@@ -448,6 +564,8 @@ function ClinicalOrderWorkspace({
   onSaveResult,
   onAttach,
   onOpenAttachment,
+  onDeleteAttachment,
+  onOpenLegacyResultFile,
   onPay,
   openedOrder = null,
   onCloseOpenedOrder,
@@ -560,20 +678,35 @@ function ClinicalOrderWorkspace({
             value={search}
             onChange={(event) => setFilter(setSearch)(event.target.value)}
             placeholder="Tìm mã phiếu, bệnh nhân, dịch vụ..."
+            aria-label="Tìm phiếu cận lâm sàng"
           />
         </label>
-        <select value={status} onChange={(event) => setFilter(setStatus)(event.target.value)}>
+        <select
+          value={status}
+          onChange={(event) => setFilter(setStatus)(event.target.value)}
+          aria-label="Lọc theo trạng thái phiếu"
+        >
           {CLINICAL_STATUS_OPTIONS.map((item) => (
             <option key={item.value} value={item.value}>{item.label}</option>
           ))}
         </select>
         <label className="clinical-date-field">
           <span>Từ</span>
-          <input type="date" value={fromDate} onChange={(event) => setFilter(setFromDate)(event.target.value)} />
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(event) => setFilter(setFromDate)(event.target.value)}
+            aria-label="Từ ngày"
+          />
         </label>
         <label className="clinical-date-field">
           <span>Đến</span>
-          <input type="date" value={toDate} onChange={(event) => setFilter(setToDate)(event.target.value)} />
+          <input
+            type="date"
+            value={toDate}
+            onChange={(event) => setFilter(setToDate)(event.target.value)}
+            aria-label="Đến ngày"
+          />
         </label>
         {(type !== "ALL" || status || search || fromDate || toDate) && (
           <button type="button" className="clinical-clear-filter" onClick={clearFilters}>
@@ -598,7 +731,13 @@ function ClinicalOrderWorkspace({
           <ClipboardList size={36} />
           <h3>Không có phiếu phù hợp</h3>
           <p>Thử thay đổi bộ lọc hoặc khoảng thời gian đang chọn.</p>
-          <button type="button" className="clinical-button clinical-button--secondary" onClick={clearFilters}>Xóa bộ lọc</button>
+          {(type !== "ALL" || status || search || fromDate || toDate) ? (
+            <button type="button" className="clinical-button clinical-button--secondary" onClick={clearFilters}>Xóa bộ lọc</button>
+          ) : remote ? (
+            <button type="button" className="clinical-button clinical-button--secondary" onClick={() => onQueryChange(query)}>Tải lại dữ liệu</button>
+          ) : onRetry ? (
+            <button type="button" className="clinical-button clinical-button--secondary" onClick={onRetry}>Tải lại dữ liệu</button>
+          ) : null}
         </div>
       ) : (
         <div className="clinical-order-grid">
@@ -623,6 +762,19 @@ function ClinicalOrderWorkspace({
               <div className="clinical-order-card__meta">
                 <span><UserRound size={16} /> {order.patient_name}</span>
                 <span><CalendarClock size={16} /> {formatClinicalDate(order.ordered_at, true)}</span>
+                {order.payment && (
+                  <span
+                    className={`clinical-order-card__payment${
+                      order.payment.status === "PAID" ? " is-paid" : " is-unpaid"
+                    }`}
+                  >
+                    {order.payment.status === "PAID"
+                      ? "Đã thanh toán"
+                      : order.payment.status === "EXPIRED"
+                        ? "Hết hạn thanh toán"
+                        : "Chưa thanh toán"}
+                  </span>
+                )}
               </div>
               <p>{order.indication || "Chưa có nội dung chỉ định."}</p>
               <div className="clinical-order-card__footer">
@@ -660,6 +812,8 @@ function ClinicalOrderWorkspace({
           onSaveResult={onSaveResult}
           onAttach={onAttach}
           onOpenAttachment={onOpenAttachment}
+          onDeleteAttachment={onDeleteAttachment}
+          onOpenLegacyResultFile={onOpenLegacyResultFile}
           onPay={onPay}
           actionPending={actionPending}
         />

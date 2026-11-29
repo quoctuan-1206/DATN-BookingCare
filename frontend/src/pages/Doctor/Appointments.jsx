@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout";
@@ -12,26 +12,39 @@ import { isExamDay } from "../../utils/booking";
 function Appointments() {
   const [status, setStatus] = useState("");
   const [appointments, setAppointments] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [error, setError] = useState("");
 
-  const fetchAppointments = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = { page: 1, limit: 50 };
-      if (status) params.status = status;
-      const result = await appointmentService.getAppointments(params);
-      setAppointments(result.data);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được lịch hẹn"));
-      setAppointments([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [status]);
+  const requestKey = `${status}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
-    fetchAppointments();
-  }, [fetchAppointments]);
+    let cancelled = false;
+    const params = { page: 1, limit: 50 };
+    if (status) params.status = status;
+
+    appointmentService
+      .getAppointments(params)
+      .then((result) => {
+        if (cancelled) return;
+        setAppointments(result.data || []);
+        setError("");
+        setAppliedKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        const message = getApiErrorMessage(error, "Không tải được lịch hẹn");
+        toast.error(message);
+        setError(message);
+        setAppointments([]);
+        setAppliedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [requestKey, status]);
 
   const handleStatus = async (item, nextStatus) => {
     const label = STATUS_LABEL[nextStatus] || nextStatus;
@@ -43,7 +56,7 @@ function Appointments() {
     try {
       await appointmentService.updateStatus(item.id, nextStatus);
       toast.success("Đã cập nhật trạng thái");
-      fetchAppointments();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không cập nhật được"));
     }
@@ -67,6 +80,7 @@ function Appointments() {
               className="admin-select"
               style={{ maxWidth: 200 }}
               value={status}
+              aria-label="Lọc theo trạng thái lịch hẹn"
               onChange={(e) => setStatus(e.target.value)}
             >
               <option value="">Tất cả trạng thái</option>
@@ -84,6 +98,17 @@ function Appointments() {
 
           {loading ? (
             <p>Đang tải...</p>
+          ) : error ? (
+            <div role="alert" style={{ padding: "16px 0" }}>
+              <p>{error}</p>
+              <button
+                type="button"
+                className="admin-btn admin-btn-secondary"
+                onClick={() => setReloadToken((token) => token + 1)}
+              >
+                Thử lại
+              </button>
+            </div>
           ) : appointments.length === 0 ? (
             <p>Chưa có lịch hẹn.</p>
           ) : (
@@ -155,7 +180,7 @@ function Appointments() {
                           <button
                             type="button"
                             className="admin-btn admin-btn-primary"
-                            onClick={() => appointmentService.performAction(item.id, "call").then(fetchAppointments).catch((error) => toast.error(getApiErrorMessage(error)))}
+                            onClick={() => appointmentService.performAction(item.id, "call").then(() => setReloadToken((token) => token + 1)).catch((error) => toast.error(getApiErrorMessage(error)))}
                           >
                             Gọi bệnh nhân
                           </button>

@@ -5,6 +5,8 @@ import {
   formatCountdown,
   canRetryPayment,
   getPaymentBadge,
+  isPaymentExpired,
+  shouldStopPolling,
 } from "./payment.js";
 
 test("computeRemainingSeconds calculates positive remaining seconds and clamps to 0", () => {
@@ -69,4 +71,33 @@ test("getPaymentBadge returns accurate label and style classes", () => {
     className: "expired",
     type: "danger",
   });
+});
+
+test("isPaymentExpired chỉ kết luận hết hạn khi biết cả hạn và mốc hiện tại", () => {
+  const now = new Date("2026-09-25T03:00:00.000Z").getTime();
+
+  assert.equal(isPaymentExpired(new Date("2026-09-25T02:59:59.000Z"), now), true);
+  assert.equal(isPaymentExpired(new Date("2026-09-25T03:00:00.000Z"), now), true);
+  assert.equal(isPaymentExpired(new Date("2026-09-25T03:00:01.000Z"), now), false);
+});
+
+test("isPaymentExpired không chặn thanh toán khi thiếu dữ liệu thời gian", () => {
+  const now = new Date("2026-09-25T03:00:00.000Z").getTime();
+
+  assert.equal(isPaymentExpired(null, now), false);
+  assert.equal(isPaymentExpired(undefined, now), false);
+  assert.equal(isPaymentExpired("", now), false);
+  assert.equal(isPaymentExpired("không phải ngày", now), false);
+  assert.equal(isPaymentExpired(new Date("2026-09-25T02:00:00.000Z"), 0), false);
+  assert.equal(isPaymentExpired(new Date("2026-09-25T02:00:00.000Z"), undefined), false);
+});
+
+test("shouldStopPolling dừng khi đã thanh toán hoặc không còn khả năng thử lại", () => {
+  assert.equal(shouldStopPolling({ payment_status: "PAID", can_retry: false }), true);
+  assert.equal(shouldStopPolling({ payment_status: "PAID", can_retry: true }), true);
+  assert.equal(shouldStopPolling({ payment_status: "UNPAID", can_retry: false }), true);
+  assert.equal(shouldStopPolling({ payment_status: "EXPIRED", can_retry: false }), true);
+  assert.equal(shouldStopPolling({ payment_status: "UNPAID", can_retry: true }), false);
+  assert.equal(shouldStopPolling(null), false);
+  assert.equal(shouldStopPolling(undefined), false);
 });

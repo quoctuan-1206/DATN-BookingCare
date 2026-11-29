@@ -20,6 +20,7 @@ import {
   queryLabOrderSchema,
   queryLabScheduleSchema,
   queryLabTestSchema,
+  queryPublicCatalogSchema,
   updateClinicalOrderStatusSchema,
   updateClinicalResultSchema,
   updateClinicalScheduleSchema,
@@ -195,12 +196,19 @@ class LabController {
 
   async getPublicServices(req, res, next) {
     try {
-      const query = queryLabTestSchema.parse(req.query);
-      const data = await labService.getTests({ ...query, is_active: true });
+      const query = queryPublicCatalogSchema.parse(req.query);
+      // Endpoint public self-booking: luôn ép active + SELF_BOOKING ở backend,
+      // không phụ thuộc filter phía client.
+      const result = await labService.getServices({
+        ...query,
+        is_active: true,
+        booking_mode: "SELF_BOOKING",
+      });
       res.json({
         success: true,
         message: "Lấy danh mục cận lâm sàng thành công",
-        data,
+        pagination: paginationOf(result),
+        data: result.data,
       });
     } catch (error) {
       next(error);

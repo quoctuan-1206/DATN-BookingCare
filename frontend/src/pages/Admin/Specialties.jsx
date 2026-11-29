@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
@@ -8,31 +8,39 @@ import { getApiErrorMessage } from "../../api/axios";
 
 function Specialties() {
   const [specialties, setSpecialties] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState("");
   const [keyword, setKeyword] = useState("");
 
-  const fetchSpecialties = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = { page: 1, limit: 100 };
-      if (keyword.trim()) params.search = keyword.trim();
-
-      const result = await specialtyService.getSpecialties(params);
-      setSpecialties(result.data);
-    } catch (error) {
-      toast.error(
-        getApiErrorMessage(error, "Không tải được danh sách chuyên khoa"),
-      );
-      setSpecialties([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [keyword]);
+  const requestKey = `${keyword.trim()}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
-    fetchSpecialties();
-  }, [fetchSpecialties]);
+    let cancelled = false;
+    const params = { page: 1, limit: 100 };
+    if (keyword.trim()) params.search = keyword.trim();
+
+    specialtyService
+      .getSpecialties(params)
+      .then((result) => {
+        if (cancelled) return;
+        setSpecialties(result.data || []);
+        setAppliedKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(
+          getApiErrorMessage(error, "Không tải được danh sách chuyên khoa"),
+        );
+        setSpecialties([]);
+        setAppliedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [keyword, requestKey]);
 
   const handleDelete = async (item) => {
     const ok = window.confirm(
@@ -43,7 +51,7 @@ function Specialties() {
     try {
       await specialtyService.deleteSpecialty(item.id);
       toast.success("Đã vô hiệu hóa chuyên khoa");
-      fetchSpecialties();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không xóa được chuyên khoa"));
     }

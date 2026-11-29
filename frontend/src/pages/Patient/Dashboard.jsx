@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Bell,
@@ -16,7 +16,7 @@ import NotificationCard from "../../components/patient/NotificationCard";
 import appointmentService from "../../services/appointment.service";
 import notificationService from "../../services/notification.service";
 import { getApiErrorMessage } from "../../api/axios";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 import { resolveMediaUrl } from "../../utils/media";
 
 const DEFAULT_AVATAR =
@@ -44,41 +44,47 @@ function Dashboard() {
     completed: 0,
     unread: 0,
   });
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [apptResult, notifResult, unread] = await Promise.all([
-        appointmentService.getAppointments({ page: 1, limit: 100 }),
-        notificationService.getNotifications({ page: 1, limit: 4 }),
-        notificationService.getUnreadCount(),
-      ]);
-
-      const list = Array.isArray(apptResult.data) ? apptResult.data : [];
-      const sortedUpcoming = sortUpcoming(list);
-
-      setUpcoming(sortedUpcoming.slice(0, 4));
-      setNotifications(notifResult.data.slice(0, 4));
-      setStats({
-        total: list.length,
-        pending: list.filter((a) => a.status === "PENDING").length,
-        completed: list.filter((a) => a.status === "COMPLETED").length,
-        unread,
-      });
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được dashboard"));
-      setUpcoming([]);
-      setNotifications([]);
-      setStats({ total: 0, pending: 0, completed: 0, unread: 0 });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loading = !loaded;
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let cancelled = false;
+
+    Promise.all([
+      appointmentService.getAppointments({ page: 1, limit: 100 }),
+      notificationService.getNotifications({ page: 1, limit: 4 }),
+      notificationService.getUnreadCount(),
+    ])
+      .then(([apptResult, notifResult, unread]) => {
+        if (cancelled) return;
+
+        const list = Array.isArray(apptResult.data) ? apptResult.data : [];
+        const sortedUpcoming = sortUpcoming(list);
+
+        setUpcoming(sortedUpcoming.slice(0, 4));
+        setNotifications(notifResult.data.slice(0, 4));
+        setStats({
+          total: list.length,
+          pending: list.filter((a) => a.status === "PENDING").length,
+          completed: list.filter((a) => a.status === "COMPLETED").length,
+          unread,
+        });
+        setLoaded(true);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(error, "Không tải được dashboard"));
+        setUpcoming([]);
+        setNotifications([]);
+        setStats({ total: 0, pending: 0, completed: 0, unread: 0 });
+        setLoaded(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const handleRealtime = (event) => {

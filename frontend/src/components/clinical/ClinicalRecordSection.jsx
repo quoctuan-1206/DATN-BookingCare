@@ -6,6 +6,7 @@ import {
   CLINICAL_TYPE_LABEL,
   formatClinicalDate,
 } from "./clinical.constants";
+import { hasDisplayValue, getMeasurementEntries } from "../../utils/clinical-result";
 
 function ClinicalRecordSection({ orders = [], onOpenAttachment }) {
   const [expandedId, setExpandedId] = useState(null);
@@ -58,15 +59,34 @@ function ClinicalRecordSection({ orders = [], onOpenAttachment }) {
                 {expanded && (
                   <div className="clinical-record-detail">
                     {order.indication && <p><strong>Chỉ định:</strong> {order.indication}</p>}
-                    {(order.results || []).map((result) => (
-                      <div key={result.id} className="clinical-record-result">
-                        <strong>{result.service_name || result.test_name}</strong>
-                        {result.result && <p>{result.result}</p>}
-                        {result.findings && <p><span>Mô tả:</span> {result.findings}</p>}
-                        {result.conclusion && <p><span>Kết luận:</span> {result.conclusion}</p>}
-                        {result.note && <p><span>Ghi chú:</span> {result.note}</p>}
-                      </div>
-                    ))}
+                    {(order.results || []).map((result) => {
+                      const measurements = getMeasurementEntries(result.measurements);
+                      return (
+                        <div key={result.id} className="clinical-record-result">
+                          <strong>{result.service_name || result.test_name}</strong>
+                          {hasDisplayValue(result.result) && <p>{result.result}</p>}
+                          {hasDisplayValue(result.unit) && (
+                            <p><span>Đơn vị:</span> {result.unit}</p>
+                          )}
+                          {hasDisplayValue(result.reference_range) && (
+                            <p><span>Khoảng tham chiếu:</span> {result.reference_range}</p>
+                          )}
+                          {measurements.length > 0 && (
+                            <div className="clinical-measurements">
+                              {measurements.map((measurement) => (
+                                <span key={measurement.key}>
+                                  <small>{measurement.label}</small>
+                                  <strong>{measurement.value}</strong>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {hasDisplayValue(result.findings) && <p><span>Mô tả:</span> {result.findings}</p>}
+                          {hasDisplayValue(result.conclusion) && <p><span>Kết luận:</span> {result.conclusion}</p>}
+                          {hasDisplayValue(result.note) && <p><span>Ghi chú:</span> {result.note}</p>}
+                        </div>
+                      );
+                    })}
                     {order.attachments?.length > 0 && (
                       <div className="clinical-record-files">
                         {order.attachments.map((attachment) => (

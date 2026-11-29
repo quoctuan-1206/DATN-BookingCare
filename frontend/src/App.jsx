@@ -1,6 +1,7 @@
-import { Navigate, Routes, Route } from "react-router-dom";
+import { Navigate, Routes, Route, useParams } from "react-router-dom";
 import ScrollToTop from "./components/common/ScrollToTop";
 import AIChatWidget from "./components/ai-chat/AIChatWidget";
+import RoleRoute from "./components/auth/RoleRoute";
 
 import Home from "./pages/Home/Home";
 import Doctors from "./pages/Doctor/Doctors";
@@ -24,7 +25,6 @@ import MedicalRecords from "./pages/Patient/MedicalRecords";
 import MedicalRecordDetail from "./pages/Patient/MedicalRecordDetail";
 import Notifications from "./pages/Patient/Notifications";
 import Profile from "./pages/Patient/Profile";
-import PatientLabOrders from "./pages/Patient/LabOrders";
 import PatientClinicalOrders from "./pages/Patient/ClinicalOrders";
 import HealthRecord from "./pages/Patient/HealthRecord";
 
@@ -72,15 +72,12 @@ import DoctorPrescriptions from "./pages/Doctor/Prescriptions";
 import DoctorReviews from "./pages/Doctor/Reviews";
 import DoctorProfile from "./pages/Doctor/Profile";
 import DoctorNotifications from "./pages/Doctor/Notifications";
-import DoctorLabOrders from "./pages/Doctor/LabOrders";
 import DoctorClinicalOrders from "./pages/Doctor/ClinicalOrders";
 import StaffClinical from "./pages/Staff/Clinical";
 import StaffClinicalSchedules from "./pages/Staff/ClinicalSchedules";
 import StaffAppointments from "./pages/Staff/Appointments";
 import StaffInventory from "./pages/Staff/Inventory";
 import StaffDashboard from "./pages/Staff/Dashboard";
-import LabTests from "./pages/Lab/LabTests";
-import LabTestDetail from "./pages/Lab/LabTestDetail";
 import LabBooking from "./pages/Lab/LabBooking";
 import ClinicalServiceCatalog from "./pages/Clinical/ClinicalServiceCatalog";
 import ClinicalServiceDetail from "./pages/Clinical/ClinicalServiceDetail";
@@ -89,10 +86,18 @@ import ConsultationRoom from "./pages/Consultation/ConsultationRoom";
 import ConsultationEnded from "./pages/Consultation/ConsultationEnded";
 import PatientGuides from "./pages/Help/PatientGuides";
 
+function LegacyLabTestRedirect() {
+    const { id } = useParams();
+    return <Navigate to={`/clinical-services/${id}`} replace />;
+}
+
 function App() {
     return (
         <>
             <ScrollToTop />
+            <a className="skip-link" href="#main-content">
+                Bỏ qua điều hướng, đến nội dung chính
+            </a>
             <Routes>
             <Route path="/" element={<Home />} />
 
@@ -110,16 +115,24 @@ function App() {
             <Route path="/help" element={<PatientGuides />} />
             <Route path="/help/:guideId" element={<PatientGuides />} />
 
-            <Route path="/lab-tests" element={<LabTests />} />
-            <Route path="/lab-tests/:id" element={<LabTestDetail />} />
+            <Route path="/lab-tests" element={<Navigate to="/clinical-services" replace />} />
+            <Route path="/lab-tests/:id" element={<LegacyLabTestRedirect />} />
             <Route path="/lab-booking" element={<LabBooking />} />
             <Route path="/clinical-services" element={<ClinicalServiceCatalog />} />
             <Route path="/clinical-services/:id" element={<ClinicalServiceDetail />} />
             <Route path="/clinical-booking" element={<ClinicalBooking />} />
 
             <Route path="/booking" element={<Booking />} />
-            <Route path="/consultations/:id" element={<ConsultationRoom />} />
-            <Route path="/consultations/:id/ended" element={<ConsultationEnded />} />
+            <Route element={<RoleRoute roles={["Patient", "Doctor"]} />}>
+                <Route
+                    path="/consultations/:id"
+                    element={<ConsultationRoom />}
+                />
+                <Route
+                    path="/consultations/:id/ended"
+                    element={<ConsultationEnded />}
+                />
+            </Route>
             <Route path="/booking/success" element={<BookingSuccess />} />
             <Route path="/payment/result" element={<PaymentResult />} />
             <Route
@@ -127,52 +140,56 @@ function App() {
                 element={<MockVnpayGateway />}
             />
 
-            <Route path="/patient" element={<Dashboard />} />
-            <Route path="/patient/profiles" element={<PatientProfiles />} />
-            <Route path="/patient/health-record" element={<HealthRecord />} />
-            <Route path="/patient/appointments" element={<Appointments />} />
-            <Route
-                path="/patient/appointments/:id"
-                element={<AppointmentDetail />}
-            />
-            <Route
-                path="/patient/medical-records"
-                element={<MedicalRecords />}
-            />
-            <Route
-                path="/patient/medical-records/:id"
-                element={<MedicalRecordDetail />}
-            />
-            <Route path="/patient/notifications" element={<Notifications />} />
-            <Route path="/patient/profile/password" element={<Profile />} />
-            <Route path="/patient/profile" element={<Profile />} />
-            <Route path="/patient/lab-orders" element={<PatientLabOrders />} />
-            <Route path="/patient/clinical" element={<PatientClinicalOrders />} />
+            <Route element={<RoleRoute roles={["Patient"]} />}>
+                <Route path="/patient" element={<Dashboard />} />
+                <Route path="/patient/profiles" element={<PatientProfiles />} />
+                <Route path="/patient/health-record" element={<HealthRecord />} />
+                <Route path="/patient/appointments" element={<Appointments />} />
+                <Route
+                    path="/patient/appointments/:id"
+                    element={<AppointmentDetail />}
+                />
+                <Route
+                    path="/patient/medical-records"
+                    element={<MedicalRecords />}
+                />
+                <Route
+                    path="/patient/medical-records/:id"
+                    element={<MedicalRecordDetail />}
+                />
+                <Route path="/patient/notifications" element={<Notifications />} />
+                <Route path="/patient/profile/password" element={<Profile />} />
+                <Route path="/patient/profile" element={<Profile />} />
+                <Route path="/patient/lab-orders" element={<Navigate to="/patient/clinical" replace />} />
+                <Route path="/patient/clinical" element={<PatientClinicalOrders />} />
+            </Route>
 
-            <Route path="/doctor" element={<DoctorDashboard />} />
-            <Route path="/doctor/schedule" element={<DoctorSchedule />} />
-            <Route path="/doctor/appointments" element={<DoctorAppointments />} />
-            <Route
-                path="/doctor/appointments/:id"
-                element={<DoctorAppointmentDetail />}
-            />
-            <Route
-                path="/doctor/medical-records"
-                element={<DoctorMedicalRecord />}
-            />
-            <Route
-                path="/doctor/working-schedule"
-                element={<DoctorWorkingSchedule />}
-            />
-            <Route
-                path="/doctor/prescriptions"
-                element={<DoctorPrescriptions />}
-            />
-            <Route path="/doctor/reviews" element={<DoctorReviews />} />
-            <Route path="/doctor/notifications" element={<DoctorNotifications />} />
-            <Route path="/doctor/profile" element={<DoctorProfile />} />
-            <Route path="/doctor/labs" element={<DoctorLabOrders />} />
-            <Route path="/doctor/clinical" element={<DoctorClinicalOrders />} />
+            <Route element={<RoleRoute roles={["Doctor"]} />}>
+                <Route path="/doctor" element={<DoctorDashboard />} />
+                <Route path="/doctor/schedule" element={<DoctorSchedule />} />
+                <Route path="/doctor/appointments" element={<DoctorAppointments />} />
+                <Route
+                    path="/doctor/appointments/:id"
+                    element={<DoctorAppointmentDetail />}
+                />
+                <Route
+                    path="/doctor/medical-records"
+                    element={<DoctorMedicalRecord />}
+                />
+                <Route
+                    path="/doctor/working-schedule"
+                    element={<DoctorWorkingSchedule />}
+                />
+                <Route
+                    path="/doctor/prescriptions"
+                    element={<DoctorPrescriptions />}
+                />
+                <Route path="/doctor/reviews" element={<DoctorReviews />} />
+                <Route path="/doctor/notifications" element={<DoctorNotifications />} />
+                <Route path="/doctor/profile" element={<DoctorProfile />} />
+                <Route path="/doctor/labs" element={<Navigate to="/doctor/clinical" replace />} />
+                <Route path="/doctor/clinical" element={<DoctorClinicalOrders />} />
+            </Route>
 
             <Route path="/staff" element={<StaffDashboard />} />
             <Route path="/staff/clinical" element={<Navigate to="/staff/clinical/orders" replace />} />

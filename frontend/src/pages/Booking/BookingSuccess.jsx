@@ -21,7 +21,8 @@ function BookingSuccess() {
                 toast.error("Không nhận được link thanh toán từ hệ thống");
             }
         } catch (error) {
-            toast.error("Không thể tạo link thanh toán, vui lòng thanh toán trong chi tiết lịch hẹn");
+            toast.error(error?.response?.data?.message
+                || "Không thể tạo link thanh toán, vui lòng thanh toán trong chi tiết lịch hẹn");
         } finally {
             setRetrying(false);
         }

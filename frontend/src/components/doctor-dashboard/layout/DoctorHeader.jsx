@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import doctorService from "../../../services/doctor.service";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../context/auth-context";
 import NotificationBell from "../../common/NotificationBell/NotificationBell";
 
 function getDisplayName(user, doctor) {
@@ -65,8 +65,12 @@ function DoctorHeader({ title }) {
 
       <div className="doctor-header-right">
         <div className="doctor-search">
-          <Search size={16} />
-          <input type="text" placeholder="Tìm bệnh nhân, lịch hẹn..." />
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="text"
+            placeholder="Tìm bệnh nhân, lịch hẹn..."
+            aria-label="Tìm bệnh nhân, lịch hẹn"
+          />
         </div>
 
         <NotificationBell
@@ -78,6 +82,8 @@ function DoctorHeader({ title }) {
           <button
             type="button"
             className="doctor-user-btn"
+            aria-haspopup="menu"
+            aria-expanded={showMenu}
             onClick={() => setShowMenu(!showMenu)}
           >
             {avatar ? (

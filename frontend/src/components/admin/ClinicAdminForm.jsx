@@ -1,75 +1,150 @@
-import { Link } from "react-router-dom";
+import FormSection from "./forms/FormSection";
+import FormField from "./forms/FormField";
+import FormActions from "./forms/FormActions";
+import FormErrorSummary from "./forms/FormErrorSummary";
 import ImageUploadField from "./ImageUploadField";
 import RichTextEditor from "./RichTextEditor";
 
-function ClinicAdminForm({ formData, setFormData, onSubmit, saving, submitLabel }) {
+function ClinicAdminForm({
+  formData,
+  setFormData,
+  onSubmit,
+  saving,
+  submitLabel,
+  errors = {},
+  onClearError,
+}) {
   const handleChange = (event) => {
     const { name, value } = event.target;
     setFormData((previous) => ({ ...previous, [name]: value }));
+    onClearError?.(name);
   };
 
   const setContent = (name) => (value) => {
     setFormData((previous) => ({ ...previous, [name]: value }));
+    onClearError?.(name);
   };
 
   return (
-    <form className="admin-form admin-clinic-form" onSubmit={onSubmit}>
-      <div className="admin-form-section">
-        <div className="admin-form-section__heading">
-          <h4>Thông tin cơ bản</h4>
-          <p>Thông tin nhận diện và liên hệ của cơ sở khám.</p>
-        </div>
-        <div className="admin-clinic-form__grid">
-          <div className="admin-form-group admin-clinic-form__wide">
-            <label htmlFor="name">Tên cơ sở khám</label>
-            <input id="name" name="name" className="admin-input" type="text"
-              placeholder="Nhập tên cơ sở khám" value={formData.name} onChange={handleChange} required />
-          </div>
-          <div className="admin-form-group admin-clinic-form__wide">
-            <label htmlFor="address">Địa chỉ</label>
-            <input id="address" name="address" className="admin-input" type="text"
-              placeholder="Nhập địa chỉ" value={formData.address} onChange={handleChange} required />
-          </div>
-          <div className="admin-form-group">
-            <label htmlFor="phone">Số điện thoại</label>
-            <input id="phone" name="phone" className="admin-input" type="text"
-              placeholder="0281234567" value={formData.phone} onChange={handleChange} />
-          </div>
-          <div className="admin-form-group">
-            <label htmlFor="email">Email</label>
-            <input id="email" name="email" className="admin-input" type="email"
-              placeholder="info@clinic.vn" value={formData.email} onChange={handleChange} />
-          </div>
-          <div className="admin-clinic-form__wide">
-            <ImageUploadField label="Ảnh đại diện" inputId="image" aspect={3 / 2}
-              value={formData.image}
-              onChange={(url) => setFormData((previous) => ({ ...previous, image: url }))} />
-          </div>
-        </div>
-      </div>
+    <form className="af-form" onSubmit={onSubmit} noValidate>
+      <FormErrorSummary errors={errors} />
 
-      <div className="admin-form-section">
-        <div className="admin-form-section__heading">
-          <h4>Nội dung trang cơ sở khám</h4>
-          <p>Soạn và định dạng nội dung giống trình soạn thảo văn bản.</p>
-        </div>
-        <RichTextEditor id="description" label="Giới thiệu"
+      <FormSection
+        title="Thông tin cơ bản"
+        description="Thông tin nhận diện và liên hệ của cơ sở khám."
+      >
+        <FormField
+          id="name"
+          label="Tên cơ sở khám"
+          required
+          error={errors.name}
+          className="af-col-span-2"
+        >
+          <input
+            className="af-input"
+            name="name"
+            type="text"
+            placeholder="Ví dụ: Phòng khám Đa khoa MediUTE"
+            value={formData.name}
+            onChange={handleChange}
+          />
+        </FormField>
+
+        <FormField
+          id="address"
+          label="Địa chỉ"
+          required
+          error={errors.address}
+          className="af-col-span-2"
+        >
+          <input
+            className="af-input"
+            name="address"
+            type="text"
+            placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành"
+            value={formData.address}
+            onChange={handleChange}
+            autoComplete="street-address"
+          />
+        </FormField>
+
+        <FormField id="phone" label="Số điện thoại">
+          <input
+            className="af-input"
+            name="phone"
+            type="tel"
+            inputMode="tel"
+            placeholder="028 1234 5678"
+            value={formData.phone}
+            onChange={handleChange}
+            autoComplete="tel"
+          />
+        </FormField>
+
+        <FormField
+          id="email"
+          label="Email"
+          error={errors.email}
+          hint="Email liên hệ hiển thị công khai trên trang cơ sở khám."
+        >
+          <input
+            className="af-input"
+            name="email"
+            type="email"
+            placeholder="info@clinic.vn"
+            value={formData.email}
+            onChange={handleChange}
+            autoComplete="email"
+          />
+        </FormField>
+      </FormSection>
+
+      <FormSection
+        title="Hình ảnh & giới thiệu"
+        description="Hình ảnh và nội dung mô tả hiển thị trên trang cơ sở khám."
+        columns={1}
+      >
+        <ImageUploadField
+          label="Ảnh đại diện cơ sở khám"
+          inputId="image"
+          aspect={3 / 2}
+          value={formData.image}
+          onChange={(url) =>
+            setFormData((previous) => ({ ...previous, image: url }))
+          }
+        />
+
+        <RichTextEditor
+          id="description"
+          label="Giới thiệu"
           placeholder="Nhập nội dung giới thiệu tổng quan về cơ sở khám..."
-          value={formData.description} onChange={setContent("description")} />
-        <RichTextEditor id="specialties_content" label="Thế mạnh chuyên môn"
-          placeholder="Mô tả các chuyên khoa, kỹ thuật hoặc dịch vụ nổi bật..."
-          value={formData.specialties_content} onChange={setContent("specialties_content")} />
-        <RichTextEditor id="equipment_content" label="Trang thiết bị"
-          placeholder="Mô tả máy móc, công nghệ và cơ sở vật chất..."
-          value={formData.equipment_content} onChange={setContent("equipment_content")} />
-      </div>
+          value={formData.description}
+          onChange={setContent("description")}
+        />
 
-      <div className="admin-form-actions">
-        <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>
-          {saving ? "Đang lưu..." : submitLabel}
-        </button>
-        <Link to="/admin/clinics" className="admin-btn admin-btn-secondary">Hủy</Link>
-      </div>
+        <RichTextEditor
+          id="specialties_content"
+          label="Thế mạnh chuyên môn"
+          placeholder="Mô tả các chuyên khoa, kỹ thuật hoặc dịch vụ nổi bật..."
+          value={formData.specialties_content}
+          onChange={setContent("specialties_content")}
+        />
+
+        <RichTextEditor
+          id="equipment_content"
+          label="Trang thiết bị"
+          placeholder="Mô tả máy móc, công nghệ và cơ sở vật chất..."
+          value={formData.equipment_content}
+          onChange={setContent("equipment_content")}
+        />
+      </FormSection>
+
+      <FormActions
+        cancelTo="/admin/clinics"
+        submitLabel={submitLabel}
+        loading={saving}
+        loadingLabel="Đang lưu cơ sở khám..."
+      />
     </form>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
@@ -8,29 +8,37 @@ import { getApiErrorMessage } from "../../api/axios";
 
 function Doctors() {
   const [doctors, setDoctors] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState("");
   const [keyword, setKeyword] = useState("");
 
-  const fetchDoctors = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = { page: 1, limit: 100 };
-      if (keyword.trim()) params.search = keyword.trim();
-
-      const result = await doctorService.getDoctors(params);
-      setDoctors(result.data);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được danh sách bác sĩ"));
-      setDoctors([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [keyword]);
+  const requestKey = `${keyword.trim()}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
-    fetchDoctors();
-  }, [fetchDoctors]);
+    let cancelled = false;
+    const params = { page: 1, limit: 100 };
+    if (keyword.trim()) params.search = keyword.trim();
+
+    doctorService
+      .getDoctors(params)
+      .then((result) => {
+        if (cancelled) return;
+        setDoctors(result.data || []);
+        setAppliedKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(error, "Không tải được danh sách bác sĩ"));
+        setDoctors([]);
+        setAppliedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [keyword, requestKey]);
 
   const handleDelete = async (doctor) => {
     const ok = window.confirm(
@@ -41,7 +49,7 @@ function Doctors() {
     try {
       await doctorService.deleteDoctor(doctor.id);
       toast.success("Đã vô hiệu hóa bác sĩ");
-      fetchDoctors();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không xóa được bác sĩ"));
     }

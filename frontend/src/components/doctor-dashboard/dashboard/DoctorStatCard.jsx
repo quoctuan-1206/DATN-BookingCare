@@ -1,24 +1,28 @@
-function DoctorStatCard({ title, value, icon, color = "#0d9488", note }) {
-    return (
-        <div className="doctor-stat-card">
-            <div
-                className="doctor-stat-icon"
-                style={{ backgroundColor: color }}
-            >
-                {icon}
-            </div>
+const TONE_BY_COLOR = {
+  "#0d9488": "teal",
+  "#2563eb": "blue",
+  "#f59e0b": "amber",
+  "#ef4444": "rose",
+};
 
-            <div className="doctor-stat-content">
-                <h4>{title}</h4>
-                <h2>
-                    {typeof value === "number"
-                        ? value.toLocaleString("vi-VN")
-                        : value}
-                </h2>
-                {note && <p className="doctor-stat-note">{note}</p>}
-            </div>
-        </div>
-    );
+function DoctorStatCard({ title, value, icon, color = "#0d9488", note }) {
+  const tone = TONE_BY_COLOR[color] || "teal";
+
+  return (
+    <div className="doctor-stat-card">
+      <div className={`doctor-stat-icon doctor-stat-icon--${tone}`}>
+        {icon}
+      </div>
+
+      <div className="doctor-stat-content">
+        <h2 className="doctor-stat-title">{title}</h2>
+        <p className="doctor-stat-value">
+          {typeof value === "number" ? value.toLocaleString("vi-VN") : value}
+        </p>
+        {note && <p className="doctor-stat-note">{note}</p>}
+      </div>
+    </div>
+  );
 }
 
 export default DoctorStatCard;

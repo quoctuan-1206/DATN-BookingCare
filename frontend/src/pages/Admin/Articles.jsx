@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
@@ -17,7 +17,8 @@ function formatDate(value) {
 
 function Articles() {
   const [articles, setArticles] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState("");
   const [articleType, setArticleType] = useState("");
   const [status, setStatus] = useState("");
@@ -27,30 +28,37 @@ function Articles() {
     status: "",
   });
 
-  const fetchArticles = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = { page: 1, limit: 100 };
-      if (filters.search.trim()) params.search = filters.search.trim();
-      if (filters.article_type) params.article_type = filters.article_type;
-      if (filters.status === "published") params.is_published = "true";
-      if (filters.status === "draft") params.is_published = "false";
-
-      const result = await articleService.getArticles(params);
-      setArticles(result.data.filter((a) => a.is_active !== false));
-    } catch (error) {
-      toast.error(
-        getApiErrorMessage(error, "Không tải được danh sách bài viết"),
-      );
-      setArticles([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [filters]);
+  const requestKey = `${JSON.stringify(filters)}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
-    fetchArticles();
-  }, [fetchArticles]);
+    let cancelled = false;
+    const params = { page: 1, limit: 100 };
+    if (filters.search.trim()) params.search = filters.search.trim();
+    if (filters.article_type) params.article_type = filters.article_type;
+    if (filters.status === "published") params.is_published = "true";
+    if (filters.status === "draft") params.is_published = "false";
+
+    articleService
+      .getArticles(params)
+      .then((result) => {
+        if (cancelled) return;
+        setArticles(result.data.filter((a) => a.is_active !== false));
+        setAppliedKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(
+          getApiErrorMessage(error, "Không tải được danh sách bài viết"),
+        );
+        setArticles([]);
+        setAppliedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filters, requestKey]);
 
   const applyFilters = () => {
     setFilters({
@@ -67,7 +75,7 @@ function Articles() {
     try {
       await articleService.deleteArticle(article.id);
       toast.success("Đã xóa bài viết");
-      fetchArticles();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không xóa được bài viết"));
     }

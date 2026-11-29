@@ -1,8 +1,22 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
+import { CircleAlert } from "lucide-react";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
+import FormPage from "../../components/admin/forms/FormPage";
+import FormSection from "../../components/admin/forms/FormSection";
+import FormField from "../../components/admin/forms/FormField";
+import FormActions from "../../components/admin/forms/FormActions";
+import FormErrorSummary from "../../components/admin/forms/FormErrorSummary";
+import FormLoading from "../../components/admin/forms/FormLoading";
+import PasswordField from "../../components/admin/forms/PasswordField";
 import ImageUploadField from "../../components/admin/ImageUploadField";
+import {
+  clearFieldError,
+  focusErrorSummary,
+  isBlank,
+  isEmail,
+} from "../../components/admin/forms/form-utils";
 import doctorService from "../../services/doctor.service";
 import clinicService from "../../services/clinic.service";
 import specialtyService from "../../services/specialty.service";
@@ -14,6 +28,7 @@ function DoctorCreate() {
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [clinics, setClinics] = useState([]);
   const [specialties, setSpecialties] = useState([]);
+  const [errors, setErrors] = useState({});
   const [formData, setFormData] = useState({
     last_name: "",
     first_name: "",
@@ -63,18 +78,56 @@ function DoctorCreate() {
     };
   }, []);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((previous) => ({ ...previous, [name]: value }));
+    clearFieldError(setErrors, name);
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const validate = () => {
+    const nextErrors = {};
 
-    if (!formData.clinic_id || !formData.specialty_id) {
-      toast.error("Vui lòng chọn phòng khám và chuyên khoa");
-      return;
+    if (isBlank(formData.last_name)) {
+      nextErrors.last_name = "Vui lòng nhập họ của bác sĩ.";
     }
+
+    if (isBlank(formData.first_name)) {
+      nextErrors.first_name = "Vui lòng nhập tên của bác sĩ.";
+    }
+
+    if (isBlank(formData.email)) {
+      nextErrors.email = "Vui lòng nhập email đăng nhập.";
+    } else if (!isEmail(formData.email)) {
+      nextErrors.email = "Email không đúng định dạng.";
+    }
+
+    if (isBlank(formData.password)) {
+      nextErrors.password = "Vui lòng nhập mật khẩu tạm.";
+    } else if (formData.password.length < 6) {
+      nextErrors.password = "Mật khẩu phải có ít nhất 6 ký tự.";
+    }
+
+    if (!formData.specialty_id) {
+      nextErrors.specialty_id = "Vui lòng chọn chuyên khoa.";
+    }
+
+    if (!formData.clinic_id) {
+      nextErrors.clinic_id = "Vui lòng chọn cơ sở y tế.";
+    }
+
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      focusErrorSummary();
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (loading || !validate()) return;
 
     setLoading(true);
 
@@ -107,157 +160,190 @@ function DoctorCreate() {
 
   return (
     <AdminLayout title="Thêm bác sĩ">
-      <div className="admin-page">
-        <div className="admin-page-header">
-          <div>
-            <h3>Cấp tài khoản bác sĩ</h3>
-            <p>Admin tạo tài khoản đăng nhập và hồ sơ bác sĩ</p>
-          </div>
-          <div className="admin-page-actions">
-            <Link
-              to="/admin/doctors"
-              className="admin-btn admin-btn-secondary"
-            >
-              Quay lại
-            </Link>
-          </div>
-        </div>
-
-        <div className="dashboard-card">
-          {loadingOptions ? (
-            <p>Đang tải phòng khám / chuyên khoa...</p>
-          ) : !hasOptions ? (
-            <div>
-              <p style={{ marginBottom: 12 }}>
-                Cần có ít nhất 1 phòng khám và 1 chuyên khoa đang hoạt động
-                trước khi tạo bác sĩ.
-              </p>
-              <div style={{ display: "flex", gap: 8 }}>
-                {clinics.length === 0 && (
-                  <Link
-                    to="/admin/clinics/create"
-                    className="admin-btn admin-btn-primary"
-                  >
-                    Thêm phòng khám
-                  </Link>
-                )}
-                {specialties.length === 0 && (
-                  <Link
-                    to="/admin/specialties/create"
-                    className="admin-btn admin-btn-primary"
-                  >
-                    Thêm chuyên khoa
-                  </Link>
-                )}
-              </div>
+      <FormPage
+        eyebrow="Tạo mới"
+        title="Cấp tài khoản bác sĩ"
+        description="Tạo tài khoản đăng nhập và hồ sơ hành nghề cho bác sĩ mới."
+        backTo="/admin/doctors"
+      >
+        {loadingOptions ? (
+          <FormLoading rows={7} />
+        ) : !hasOptions ? (
+          <div className="af-empty">
+            <span className="af-empty-icon">
+              <CircleAlert size={23} aria-hidden="true" />
+            </span>
+            <h3>Cần thêm dữ liệu nền</h3>
+            <p>
+              Cần có ít nhất một phòng khám và một chuyên khoa đang hoạt động
+              trước khi tạo tài khoản bác sĩ.
+            </p>
+            <div className="af-empty-actions">
+              {clinics.length === 0 && (
+                <Link
+                  to="/admin/clinics/create"
+                  className="af-btn af-btn--primary"
+                >
+                  Thêm phòng khám
+                </Link>
+              )}
+              {specialties.length === 0 && (
+                <Link
+                  to="/admin/specialties/create"
+                  className="af-btn af-btn--primary"
+                >
+                  Thêm chuyên khoa
+                </Link>
+              )}
             </div>
-          ) : (
-            <form className="admin-form" onSubmit={handleSubmit}>
-              <div className="admin-form-group">
-                <label htmlFor="last_name">Họ</label>
+          </div>
+        ) : (
+          <form className="af-form" onSubmit={handleSubmit} noValidate>
+            <FormErrorSummary errors={errors} />
+
+            <FormSection
+              title="Thông tin cá nhân"
+              description="Thông tin nhận diện và tài khoản đăng nhập của bác sĩ."
+            >
+              <FormField
+                id="last_name"
+                label="Họ"
+                required
+                error={errors.last_name}
+              >
                 <input
-                  id="last_name"
+                  className="af-input"
                   name="last_name"
-                  className="admin-input"
                   type="text"
-                  placeholder="Nguyễn"
+                  placeholder="Ví dụ: Nguyễn"
                   value={formData.last_name}
                   onChange={handleChange}
-                  required
+                  autoComplete="family-name"
                 />
-              </div>
+              </FormField>
 
-              <div className="admin-form-group">
-                <label htmlFor="first_name">Tên</label>
+              <FormField
+                id="first_name"
+                label="Tên"
+                required
+                error={errors.first_name}
+              >
                 <input
-                  id="first_name"
+                  className="af-input"
                   name="first_name"
-                  className="admin-input"
                   type="text"
-                  placeholder="Văn A"
+                  placeholder="Ví dụ: Văn An"
                   value={formData.first_name}
                   onChange={handleChange}
-                  required
+                  autoComplete="given-name"
                 />
-              </div>
+              </FormField>
 
-              <div className="admin-form-group">
-                <label htmlFor="email">Email đăng nhập</label>
+              <FormField
+                id="email"
+                label="Email đăng nhập"
+                required
+                error={errors.email}
+                hint="Email này được dùng làm tên đăng nhập của bác sĩ."
+              >
                 <input
-                  id="email"
+                  className="af-input"
                   name="email"
-                  className="admin-input"
                   type="email"
-                  placeholder="bs.moi@gmail.com"
+                  placeholder="bs.nguyenvanan@mediute.vn"
                   value={formData.email}
                   onChange={handleChange}
-                  required
+                  autoComplete="email"
                 />
-              </div>
+              </FormField>
 
-              <div className="admin-form-group">
-                <label htmlFor="password">Mật khẩu tạm</label>
+              <FormField
+                id="phone"
+                label="Số điện thoại"
+                error={errors.phone}
+                hint="Không bắt buộc. Dùng để liên hệ khi cần thiết."
+              >
                 <input
-                  id="password"
-                  name="password"
-                  className="admin-input"
-                  type="text"
-                  placeholder="123456"
-                  value={formData.password}
-                  onChange={handleChange}
-                  required
-                  minLength={6}
-                />
-              </div>
-
-              <div className="admin-form-group">
-                <label htmlFor="phone">Số điện thoại</label>
-                <input
-                  id="phone"
+                  className="af-input"
                   name="phone"
-                  className="admin-input"
-                  type="text"
-                  placeholder="0901234567"
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="0901 234 567"
                   value={formData.phone}
                   onChange={handleChange}
+                  autoComplete="tel"
+                />
+              </FormField>
+
+              <FormField
+                id="password"
+                label="Mật khẩu tạm"
+                required
+                error={errors.password}
+                hint="Tối thiểu 6 ký tự. Bác sĩ nên đổi mật khẩu sau lần đăng nhập đầu tiên."
+              >
+                <PasswordField
+                  id="password"
+                  name="password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  placeholder="Nhập mật khẩu tạm"
+                  required
+                  autoComplete="new-password"
+                />
+              </FormField>
+
+              <div className="af-col-span-2">
+                <ImageUploadField
+                  label="Ảnh đại diện"
+                  inputId="avatar"
+                  aspect={1}
+                  shape="circle"
+                  value={formData.avatar}
+                  onChange={(url) =>
+                    setFormData((previous) => ({ ...previous, avatar: url }))
+                  }
                 />
               </div>
+            </FormSection>
 
-              <div className="admin-form-group">
-                <label htmlFor="degree">Học vị</label>
+            <FormSection
+              title="Thông tin chuyên môn"
+              description="Học vị, chức danh và chuyên khoa hành nghề."
+            >
+              <FormField id="degree" label="Học vị">
                 <input
-                  id="degree"
+                  className="af-input"
                   name="degree"
-                  className="admin-input"
                   type="text"
-                  placeholder="TS.BS"
+                  placeholder="Ví dụ: TS.BS"
                   value={formData.degree}
                   onChange={handleChange}
                 />
-              </div>
+              </FormField>
 
-              <div className="admin-form-group">
-                <label htmlFor="position">Chức vụ</label>
+              <FormField id="position" label="Chức vụ">
                 <input
-                  id="position"
+                  className="af-input"
                   name="position"
-                  className="admin-input"
                   type="text"
-                  placeholder="Bác sĩ điều trị"
+                  placeholder="Ví dụ: Bác sĩ điều trị"
                   value={formData.position}
                   onChange={handleChange}
                 />
-              </div>
+              </FormField>
 
-              <div className="admin-form-group">
-                <label htmlFor="specialty_id">Chuyên khoa</label>
+              <FormField
+                id="specialty_id"
+                label="Chuyên khoa"
+                required
+                error={errors.specialty_id}
+              >
                 <select
-                  id="specialty_id"
+                  className="af-select"
                   name="specialty_id"
-                  className="admin-select"
                   value={formData.specialty_id}
                   onChange={handleChange}
-                  required
                 >
                   <option value="">Chọn chuyên khoa</option>
                   {specialties.map((item) => (
@@ -266,17 +352,24 @@ function DoctorCreate() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </FormField>
+            </FormSection>
 
-              <div className="admin-form-group">
-                <label htmlFor="clinic_id">Cơ sở y tế</label>
+            <FormSection
+              title="Thông tin làm việc"
+              description="Cơ sở tiếp nhận và phòng khám của bác sĩ."
+            >
+              <FormField
+                id="clinic_id"
+                label="Cơ sở y tế"
+                required
+                error={errors.clinic_id}
+              >
                 <select
-                  id="clinic_id"
+                  className="af-select"
                   name="clinic_id"
-                  className="admin-select"
                   value={formData.clinic_id}
                   onChange={handleChange}
-                  required
                 >
                   <option value="">Chọn phòng khám</option>
                   {clinics.map((item) => (
@@ -285,51 +378,29 @@ function DoctorCreate() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </FormField>
 
-              <ImageUploadField
-                label="Ảnh đại diện"
-                inputId="avatar"
-                aspect={1}
-                shape="circle"
-                value={formData.avatar}
-                onChange={(url) =>
-                  setFormData((prev) => ({ ...prev, avatar: url }))
-                }
-              />
-
-              <div className="admin-form-group">
-                <label htmlFor="room">Phòng / số phòng</label>
+              <FormField id="room" label="Phòng / số phòng">
                 <input
-                  id="room"
+                  className="af-input"
                   name="room"
-                  className="admin-input"
                   type="text"
-                  placeholder="P.201"
+                  placeholder="Ví dụ: P.201"
                   value={formData.room}
                   onChange={handleChange}
                 />
-              </div>
+              </FormField>
+            </FormSection>
 
-              <div className="admin-form-actions">
-                <button
-                  type="submit"
-                  className="admin-btn admin-btn-primary"
-                  disabled={loading}
-                >
-                  {loading ? "Đang tạo..." : "Cấp tài khoản bác sĩ"}
-                </button>
-                <Link
-                  to="/admin/doctors"
-                  className="admin-btn admin-btn-secondary"
-                >
-                  Hủy
-                </Link>
-              </div>
-            </form>
-          )}
-        </div>
-      </div>
+            <FormActions
+              cancelTo="/admin/doctors"
+              submitLabel="Cấp tài khoản bác sĩ"
+              loading={loading}
+              loadingLabel="Đang tạo tài khoản..."
+            />
+          </form>
+        )}
+      </FormPage>
     </AdminLayout>
   );
 }

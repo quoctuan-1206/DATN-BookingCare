@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, ClipboardClock, Layers3, PlayCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { Navigate } from "react-router-dom";
@@ -6,7 +6,7 @@ import ClinicalOrderWorkspace from "../../components/clinical/ClinicalOrderWorks
 import StaffLayout from "../../components/staff/StaffLayout";
 import { getApiErrorMessage } from "../../api/axios";
 import clinicalService from "../../services/clinical.service";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 const ALLOWED_FILE_TYPES = [
   "image/jpeg",
@@ -32,20 +32,25 @@ function StaffClinical() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionPending, setActionPending] = useState(false);
+  const ordersRequestRef = useRef(0);
 
   const loadOrders = useCallback(async (query) => {
+    const requestId = ordersRequestRef.current + 1;
+    ordersRequestRef.current = requestId;
     setLoading(true);
     setError("");
     try {
       const response = await clinicalService.getOrders(query);
+      if (requestId !== ordersRequestRef.current) return;
       setOrders(response.data || []);
       setPagination(response.pagination || { total: 0, page: query.page, total_pages: 1 });
     } catch (loadError) {
+      if (requestId !== ordersRequestRef.current) return;
       const message = getApiErrorMessage(loadError, "Không tải được danh sách phiếu cận lâm sàng");
       setError(message);
       toast.error(message);
     } finally {
-      setLoading(false);
+      if (requestId === ordersRequestRef.current) setLoading(false);
     }
   }, []);
 
@@ -57,12 +62,30 @@ function StaffClinical() {
     }
   }, []);
 
+  const canLoadStats = user?.role?.name === "STAFF" || user?.role?.name === "Admin";
+
   useEffect(() => {
-    if (["STAFF", "Admin"].includes(user?.role?.name)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      loadStats();
-    }
-  }, [loadStats, user?.role?.name]);
+    if (!canLoadStats) return undefined;
+
+    let cancelled = false;
+
+    clinicalService
+      .getOrderStats()
+      .then((data) => {
+        if (!cancelled) setStats(data);
+      })
+      .catch((statsError) => {
+        if (!cancelled) {
+          toast.error(
+            getApiErrorMessage(statsError, "Không tải được thống kê phiếu"),
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canLoadStats]);
 
   const changeStatus = async (orderId, status) => {
     let cancellationReason;
@@ -134,6 +157,41 @@ function StaffClinical() {
     }
   };
 
+  const deleteAttachment = async (orderId, attachment) => {
+    const confirmed = window.confirm(`Xóa tệp "${attachment.name}"?`);
+    if (!confirmed) return;
+
+    setActionPending(true);
+    try {
+      await clinicalService.deleteAttachment(attachment.id);
+      let refreshedOrder = null;
+      try {
+        refreshedOrder = await clinicalService.getOrder(orderId);
+      } catch {
+        refreshedOrder = null;
+      }
+      setOrders((current) => current.map((order) => {
+        if (order.id !== orderId) return order;
+        if (refreshedOrder) return refreshedOrder;
+        return {
+          ...order,
+          attachments: (order.attachments || []).filter(
+            (item) => item.id !== attachment.id,
+          ),
+          result_file:
+            order.result_file?.attachment_id === attachment.id
+              ? null
+              : order.result_file,
+        };
+      }));
+      toast.success("Đã xóa tệp kết quả");
+    } catch (deleteError) {
+      toast.error(getApiErrorMessage(deleteError, "Không xóa được tệp kết quả"));
+    } finally {
+      setActionPending(false);
+    }
+  };
+
   if (authLoading) return null;
   if (!user) return <Navigate to="/login" replace />;
   if (!["STAFF", "Admin"].includes(user.role?.name)) {
@@ -175,6 +233,7 @@ function StaffClinical() {
           onSaveResult={saveResult}
           onAttach={attachFile}
           onOpenAttachment={openAttachment}
+          onDeleteAttachment={deleteAttachment}
         />
       </div>
     </StaffLayout>

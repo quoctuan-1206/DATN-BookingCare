@@ -8,7 +8,6 @@ function ClinicalStatusBadge({ status }) {
 
   return (
     <span className={`clinical-status clinical-status--${item.tone}`}>
-      <span aria-hidden="true" />
       {item.label}
     </span>
   );

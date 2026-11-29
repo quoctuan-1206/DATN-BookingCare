@@ -65,6 +65,10 @@ export const queryClinicalServiceSchema = queryLabTestSchema.extend({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const queryPublicCatalogSchema = queryClinicalServiceSchema.extend({
+  sort: z.enum(["default", "price_asc", "price_desc", "name"]).optional(),
+});
+
 export const createClinicalServiceSchema = createLabTestSchema.extend({
   service_type: z.enum(CLINICAL_SERVICE_TYPES),
 });

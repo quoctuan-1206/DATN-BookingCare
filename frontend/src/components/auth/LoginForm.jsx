@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import PasswordInput from "./PasswordInput";
 import SocialLogin from "./SocialLogin";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 function LoginForm() {
   const navigate = useNavigate();
@@ -46,24 +46,28 @@ function LoginForm() {
   return (
     <form className="auth-form" onSubmit={handleSubmit}>
       <div className="form-group">
-        <label>Email</label>
+        <label htmlFor="login-email">Email</label>
         <input
+          id="login-email"
           type="email"
           name="email"
           placeholder="Nhập email"
           value={formData.email}
           onChange={handleChange}
+          autoComplete="email"
           required
         />
       </div>
 
       <div className="form-group">
-        <label>Mật khẩu</label>
+        <label htmlFor="login-password">Mật khẩu</label>
         <PasswordInput
+          id="login-password"
           name="password"
           value={formData.password}
           onChange={handleChange}
           placeholder="Nhập mật khẩu"
+          autoComplete="current-password"
         />
       </div>
 

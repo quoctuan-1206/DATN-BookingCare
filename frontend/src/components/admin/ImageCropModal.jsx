@@ -47,8 +47,22 @@ function ImageCropModal({
   const offsetRef = useRef(offset);
   const zoomRef = useRef(zoom);
 
-  offsetRef.current = offset;
-  zoomRef.current = zoom;
+  // Đồng bộ "giá trị mới nhất" vào ref sau khi commit, không ghi ref trong render
+  useEffect(() => {
+    offsetRef.current = offset;
+  }, [offset]);
+
+  useEffect(() => {
+    const handleEscape = (event) => {
+      if (event.key === "Escape" && !applying) onCancel?.();
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [applying, onCancel]);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
 
   const frame = useMemo(() => {
     let w = FRAME_MAX_W;
@@ -200,9 +214,17 @@ function ImageCropModal({
   };
 
   return createPortal(
-    <div className="image-crop-overlay" role="dialog" aria-modal="true">
+    <div
+      className="image-crop-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="image-crop-title"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !applying) onCancel?.();
+      }}
+    >
       <div className="image-crop-modal">
-        <h3>Điều chỉnh ảnh</h3>
+        <h3 id="image-crop-title">Điều chỉnh ảnh</h3>
         <p className="image-crop-hint">
           Kéo ảnh để chọn phần hiển thị, dùng thanh zoom để phóng to / thu nhỏ.
         </p>
@@ -253,6 +275,7 @@ function ImageCropModal({
             step={0.01}
             value={zoom}
             disabled={!ready}
+            aria-label="Mức phóng to ảnh"
             onChange={(e) => changeZoom(Number(e.target.value))}
           />
           <button

@@ -11,7 +11,7 @@ function PatientLayout({ children }) {
                 <div className="container patient-page">
                     <div className="patient-layout">
                         <PatientSidebar />
-                        <main className="patient-content">{children}</main>
+                        <main className="patient-content" id="main-content">{children}</main>
                     </div>
                 </div>
             </section>

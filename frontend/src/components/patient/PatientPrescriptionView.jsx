@@ -5,39 +5,33 @@ import { getApiErrorMessage } from "../../api/axios";
 
 function PatientPrescriptionView({ medicalRecordId, hasPrescription = false }) {
   const [prescription, setPrescription] = useState(null);
-  const [loading, setLoading] = useState(Boolean(hasPrescription));
+  const [loading, setLoading] = useState(Boolean(hasPrescription && medicalRecordId));
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!medicalRecordId || !hasPrescription) {
-      setLoading(false);
-      setPrescription(null);
-      return;
-    }
+    if (!medicalRecordId || !hasPrescription) return undefined;
 
     let cancelled = false;
 
-    async function load() {
-      setLoading(true);
-      setError("");
-      try {
-        const data = await prescriptionService.getByMedicalRecordId(
-          medicalRecordId,
-        );
-        if (!cancelled) setPrescription(data);
-      } catch (err) {
+    prescriptionService
+      .getByMedicalRecordId(medicalRecordId)
+      .then((data) => {
+        if (!cancelled) {
+          setPrescription(data);
+          setError("");
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
         if (!cancelled) {
           setPrescription(null);
           if (err?.response?.status !== 404) {
             setError(getApiErrorMessage(err, "Không tải được đơn thuốc"));
           }
+          setLoading(false);
         }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
+      });
 
-    load();
     return () => {
       cancelled = true;
     };

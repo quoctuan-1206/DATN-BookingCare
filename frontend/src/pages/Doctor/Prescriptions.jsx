@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout";
@@ -8,30 +8,34 @@ import { getApiErrorMessage } from "../../api/axios";
 
 function Prescriptions() {
   const [records, setRecords] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState("pending");
 
-  const loadRecords = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await medicalRecordService.getRecords({
-        page: 1,
-        limit: 100,
-      });
-      setRecords(result.data || []);
-    } catch (error) {
-      toast.error(
-        getApiErrorMessage(error, "Không tải được danh sách đơn thuốc"),
-      );
-      setRecords([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loading = !loaded;
 
   useEffect(() => {
-    loadRecords();
-  }, [loadRecords]);
+    let cancelled = false;
+
+    medicalRecordService
+      .getRecords({ page: 1, limit: 100 })
+      .then((result) => {
+        if (cancelled) return;
+        setRecords(result.data || []);
+        setLoaded(true);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(
+          getApiErrorMessage(error, "Không tải được danh sách đơn thuốc"),
+        );
+        setRecords([]);
+        setLoaded(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const pendingRecords = useMemo(
     () => records.filter((item) => !item.has_prescription),

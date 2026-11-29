@@ -27,12 +27,14 @@ function ForgotPasswordForm() {
   return (
     <form className="auth-form" onSubmit={handleSubmit}>
       <div className="form-group">
-        <label>Email</label>
+        <label htmlFor="forgot-email">Email</label>
         <input
+          id="forgot-email"
           type="email"
           placeholder="Nhập email đã đăng ký"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
           required
         />
       </div>

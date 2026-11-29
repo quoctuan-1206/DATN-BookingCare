@@ -8,6 +8,10 @@ import {
   formatTimeOnly,
   parseDateOnly,
 } from "../utils/datetime.js";
+import {
+  isOrderCompleteForServiceType,
+  isPaymentSettled,
+} from "../utils/lab-result-policy.js";
 
 export const CLINICAL_SERVICE_LABELS = {
   LAB: "Xét nghiệm",
@@ -24,6 +28,23 @@ export const CLINICAL_BOOKING_MODE_LABELS = {
 
 function httpError(message, statusCode) {
   return Object.assign(new Error(message), { statusCode });
+}
+
+function assertPaymentSettled(order, message = "Chưa thể xử lý phiếu khi bệnh nhân chưa thanh toán") {
+  if (!isPaymentSettled(order)) {
+    throw httpError(message, 409);
+  }
+}
+
+function assertOrderCompletionCriteria(order) {
+  if (!isOrderCompleteForServiceType(order.service_type, order.lab_results)) {
+    const serviceLabel =
+      CLINICAL_SERVICE_LABELS[order.service_type] || "cận lâm sàng";
+    throw httpError(
+      `Chưa đủ kết quả bắt buộc để hoàn thành phiếu ${serviceLabel}`,
+      400,
+    );
+  }
 }
 
 function assertUserRole(currentUser, allowedRoles, message = "Bạn không có quyền thực hiện thao tác này") {
@@ -229,6 +250,12 @@ function formatOrder(order, currentUser = null) {
   const hideUnreleased =
     currentUser?.role?.name === "Patient" && order.status !== "COMPLETED";
   const results = (order.lab_results || []).map(formatResult);
+  const legacyResultAttachment =
+    !hideUnreleased && order.result_file_path
+      ? (order.clinical_attachments || []).find(
+          (attachment) => attachment.storage_path === order.result_file_path,
+        )
+      : null;
   return {
     id: order.id,
     service_type: serviceType,
@@ -250,6 +277,7 @@ function formatOrder(order, currentUser = null) {
           type: order.result_file_type,
           size: order.result_file_size,
           uploaded_at: order.result_uploaded_at,
+          attachment_id: legacyResultAttachment?.id ?? null,
         }
       : null,
     patient_id: order.patient_id,
@@ -674,7 +702,15 @@ class LabService {
   }
 
   async createSchedule(data, forcedServiceType = "LAB", currentUser = null) {
-    const clinicId = getStaffClinicId(currentUser) || data.clinic_id;
+    const assignedClinicId = getStaffClinicId(currentUser);
+    if (
+      assignedClinicId &&
+      data.clinic_id !== undefined &&
+      Number(data.clinic_id) !== assignedClinicId
+    ) {
+      throw httpError("STAFF không thể tạo lịch cho cơ sở khác", 403);
+    }
+    const clinicId = assignedClinicId || data.clinic_id;
     const clinic = await labRepository.findClinic(clinicId);
     if (!clinic) throw httpError("Không tìm thấy cơ sở cận lâm sàng", 404);
     if (!isUpcomingSchedule(data.work_date, data.start_time)) {
@@ -907,12 +943,16 @@ class LabService {
         400,
       );
     }
-    if (
-      status === "IN_PROGRESS" &&
-      order.payment_amount != null &&
-      order.payment_status !== "PAID"
-    ) {
-      throw httpError("Chưa thể tiếp nhận phiếu khi bệnh nhân chưa thanh toán", 409);
+    if (status === "IN_PROGRESS" || status === "COMPLETED") {
+      assertPaymentSettled(
+        order,
+        status === "IN_PROGRESS"
+          ? "Chưa thể tiếp nhận phiếu khi bệnh nhân chưa thanh toán"
+          : "Chưa thể hoàn thành phiếu khi bệnh nhân chưa thanh toán",
+      );
+    }
+    if (status === "COMPLETED") {
+      assertOrderCompletionCriteria(order);
     }
     const updated = await labRepository.updateOrderStatus(
       order.id,
@@ -954,6 +994,7 @@ class LabService {
     );
     const order = await this.getOrderEntity(orderId, currentUser);
     this.assertOrderCanBeEdited(order);
+    assertPaymentSettled(order);
     const test = await labRepository.findTestById(data.test_id);
     if (!test || test.service_type !== order.service_type) {
       throw httpError("Dịch vụ kết quả không thuộc loại của phiếu chỉ định", 400);
@@ -1034,6 +1075,7 @@ class LabService {
       forcedServiceType,
     );
     this.assertOrderCanBeEdited(order);
+    assertPaymentSettled(order);
     const parsedResultId = parseId(resultId, "ID kết quả");
     const previousResult = order.lab_results.find(
       (item) => Number(item.id) === parsedResultId,
@@ -1077,6 +1119,7 @@ class LabService {
     );
     const order = await this.getOrderEntity(id, currentUser, "LAB");
     this.assertOrderCanBeEdited(order);
+    assertPaymentSettled(order);
     const updated = await labRepository.replaceLegacyResultFile(
       order.id,
       { ...file, kind: getAttachmentKind(file.mimeType) },
@@ -1142,6 +1185,7 @@ class LabService {
     );
     const order = await this.getOrderEntity(orderId, currentUser);
     this.assertOrderCanBeEdited(order);
+    assertPaymentSettled(order);
     const updated = await labRepository.createAttachment(
       order.id,
       { ...file, kind: getAttachmentKind(file.mimeType) },

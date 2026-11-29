@@ -107,6 +107,7 @@ function ClinicalOrderFormModal({
                 <button
                   type="button"
                   className={type === item.value ? "active" : ""}
+                  aria-pressed={type === item.value}
                   key={item.value}
                   onClick={() => changeType(item.value)}
                 >
@@ -128,6 +129,7 @@ function ClinicalOrderFormModal({
                     <button
                       type="button"
                       className={checked ? "selected" : ""}
+                      aria-pressed={checked}
                       key={service.id}
                       onClick={() => toggleService(service.id)}
                     >

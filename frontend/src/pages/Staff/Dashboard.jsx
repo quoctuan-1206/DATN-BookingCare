@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Activity,
@@ -16,7 +16,7 @@ import api, { getApiErrorMessage } from "../../api/axios";
 import StaffLayout from "../../components/staff/StaffLayout";
 import clinicalService from "../../services/clinical.service";
 import { CLINICAL_STATUS } from "../../components/clinical/clinical.constants";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 const quickLinks = [
   {
@@ -67,36 +67,44 @@ function Dashboard() {
   const [orderTotal, setOrderTotal] = useState(null);
   const [scheduleTotal, setScheduleTotal] = useState(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
-  const loadDashboard = useCallback(async () => {
-    if (!user || (user?.role?.name === "STAFF" && !user?.clinic_id)) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-    try {
-      const [orderData, scheduleData, inventoryResponse] = await Promise.all([
-        clinicalService.getOrders({ page: 1, limit: 6 }),
-        clinicalService.getSchedules({ page: 1, limit: 6 }),
-        api.get("/inventory/summary"),
-      ]);
-      setOrders(orderData.data || []);
-      setSchedules(scheduleData.data || []);
-      setOrderTotal(orderData.pagination?.total ?? orderData.data?.length ?? 0);
-      setScheduleTotal(scheduleData.pagination?.total ?? scheduleData.data?.length ?? 0);
-      setInventory(inventoryResponse.data?.data || null);
-    } catch (loadError) {
-      setError(getApiErrorMessage(loadError, "Không tải được dữ liệu tổng quan"));
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.role?.name, user?.clinic_id]);
+  const canLoad = Boolean(user)
+    && !(user?.role?.name === "STAFF" && !user?.clinic_id);
+  const requestKey = `${user?.role?.name ?? ""}|${user?.clinic_id ?? ""}|${reloadToken}`;
+  const loading = canLoad ? loadedKey !== requestKey : false;
 
   useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+    if (!canLoad) return undefined;
+
+    let cancelled = false;
+
+    Promise.all([
+      clinicalService.getOrders({ page: 1, limit: 6 }),
+      clinicalService.getSchedules({ page: 1, limit: 6 }),
+      api.get("/inventory/summary"),
+    ])
+      .then(([orderData, scheduleData, inventoryResponse]) => {
+        if (cancelled) return;
+        setOrders(orderData.data || []);
+        setSchedules(scheduleData.data || []);
+        setOrderTotal(orderData.pagination?.total ?? orderData.data?.length ?? 0);
+        setScheduleTotal(scheduleData.pagination?.total ?? scheduleData.data?.length ?? 0);
+        setInventory(inventoryResponse.data?.data || null);
+        setError("");
+        setLoadedKey(requestKey);
+      })
+      .catch((loadError) => {
+        if (cancelled) return;
+        setError(getApiErrorMessage(loadError, "Không tải được dữ liệu tổng quan"));
+        setLoadedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canLoad, requestKey]);
 
   const resultCount = orders.reduce((count, order) => count + (order.results?.length || 0), 0);
   const staffName = getPersonName(user);
@@ -121,12 +129,12 @@ function Dashboard() {
           <div className="staff-dashboard-hero-icon" aria-hidden="true"><Activity size={38} /></div>
         </section>
 
-        {error && <div className="staff-dashboard-error" role="alert"><span>{error}</span><button type="button" onClick={loadDashboard}><RefreshCw size={15} /> Thử lại</button></div>}
+        {error && <div className="staff-dashboard-error" role="alert"><span>{error}</span><button type="button" onClick={() => setReloadToken((token) => token + 1)}><RefreshCw size={15} /> Thử lại</button></div>}
 
         <section className="staff-dashboard-stats" aria-label="Chỉ số hoạt động">
           {stats.map(({ label, value, detail, icon: Icon, tone }) => <article className="staff-dashboard-stat" key={label}>
             <span className={`staff-dashboard-stat-icon staff-dashboard-stat-icon--${tone}`}><Icon size={20} /></span>
-            <div><small>{label}</small><strong>{loading ? <i className="staff-dashboard-skeleton-value" /> : Number(value ?? 0).toLocaleString("vi-VN")}</strong><span>{detail}</span></div>
+            <div><small>{label}</small><strong>{loading ? <i className="staff-dashboard-skeleton-value" /> : error ? "—" : Number(value ?? 0).toLocaleString("vi-VN")}</strong><span>{detail}</span></div>
           </article>)}
         </section>
 
@@ -144,7 +152,7 @@ function Dashboard() {
         <div className="staff-dashboard-data-grid">
           <section className="staff-dashboard-data-card" aria-labelledby="staff-dashboard-orders-title">
             <div className="staff-dashboard-card-heading"><div><span>HOẠT ĐỘNG GẦN ĐÂY</span><h2 id="staff-dashboard-orders-title">Phiếu gần đây</h2></div><Link to="/staff/clinical/orders">Xem tất cả <ArrowUpRight size={15} /></Link></div>
-            {loading ? <DashboardListSkeleton /> : error ? <DashboardInlineError onRetry={loadDashboard} /> : orders.length === 0 ? <DashboardEmpty icon={ClipboardList} text="Chưa có phiếu tại cơ sở này." /> : <div className="staff-dashboard-order-list">{orders.map((order) => {
+            {loading ? <DashboardListSkeleton /> : error ? <DashboardInlineError onRetry={() => setReloadToken((token) => token + 1)} /> : orders.length === 0 ? <DashboardEmpty icon={ClipboardList} text="Chưa có phiếu tại cơ sở này." /> : <div className="staff-dashboard-order-list">{orders.map((order) => {
               const status = CLINICAL_STATUS[order.status] || { label: order.status || "Chưa rõ", tone: "pending" };
               return <article className="staff-dashboard-order" key={order.id}>
                 <span className="staff-dashboard-order-icon"><FlaskConical size={18} /></span>
@@ -156,7 +164,7 @@ function Dashboard() {
 
           <section className="staff-dashboard-data-card" aria-labelledby="staff-dashboard-schedules-title">
             <div className="staff-dashboard-card-heading"><div><span>ĐIỀU PHỐI</span><h2 id="staff-dashboard-schedules-title">Lịch cận lâm sàng</h2></div><Link to="/staff/clinical/schedules">Xem lịch <ArrowUpRight size={15} /></Link></div>
-            {loading ? <DashboardListSkeleton /> : error ? <DashboardInlineError onRetry={loadDashboard} /> : schedules.length === 0 ? <DashboardEmpty icon={CalendarDays} text="Chưa có lịch tại cơ sở này." /> : <div className="staff-dashboard-schedule-list">{schedules.map((schedule) => {
+            {loading ? <DashboardListSkeleton /> : error ? <DashboardInlineError onRetry={() => setReloadToken((token) => token + 1)} /> : schedules.length === 0 ? <DashboardEmpty icon={CalendarDays} text="Chưa có lịch tại cơ sở này." /> : <div className="staff-dashboard-schedule-list">{schedules.map((schedule) => {
               const booked = Number(schedule.booked_orders || 0);
               const capacity = Number(schedule.max_orders || 0);
               const progress = capacity > 0 ? Math.min(100, booked / capacity * 100) : 0;

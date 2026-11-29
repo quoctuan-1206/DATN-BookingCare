@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
 import NotificationCard from "../../components/patient/NotificationCard";
@@ -7,37 +7,46 @@ import { getApiErrorMessage } from "../../api/axios";
 
 function AdminNotifications() {
   const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [showUnread, setShowUnread] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
-  const fetchNotifications = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await notificationService.getNotifications({
+  const requestKey = `${showUnread ? "unread" : "all"}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    notificationService
+      .getNotifications({
         unread_only: showUnread ? "true" : "false",
         page: 1,
         limit: 50,
+      })
+      .then((result) => {
+        if (cancelled) return;
+        setItems(result.data);
+        setUnreadCount(result.unread_count);
+        setAppliedKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(error, "Không tải được thông báo"));
+        setItems([]);
+        setAppliedKey(requestKey);
       });
-      setItems(result.data);
-      setUnreadCount(result.unread_count);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được thông báo"));
-      setItems([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [showUnread]);
 
-  useEffect(() => {
-    fetchNotifications();
-  }, [fetchNotifications]);
+    return () => {
+      cancelled = true;
+    };
+  }, [requestKey, showUnread]);
 
   useEffect(() => {
     const handleRealtime = (event) => {
       const notification = event.detail;
       if (!notification) {
-        void fetchNotifications();
+        setReloadToken((token) => token + 1);
         return;
       }
       setItems((current) => {
@@ -48,7 +57,7 @@ function AdminNotifications() {
     };
     window.addEventListener("notification:new", handleRealtime);
     return () => window.removeEventListener("notification:new", handleRealtime);
-  }, [fetchNotifications]);
+  }, []);
 
   const markRead = async (id) => {
     try {

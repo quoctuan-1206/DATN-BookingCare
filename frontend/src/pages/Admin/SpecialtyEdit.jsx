@@ -1,9 +1,20 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
-import specialtyService from "../../services/specialty.service";
+import FormPage from "../../components/admin/forms/FormPage";
+import FormSection from "../../components/admin/forms/FormSection";
+import FormField from "../../components/admin/forms/FormField";
+import FormActions from "../../components/admin/forms/FormActions";
+import FormErrorSummary from "../../components/admin/forms/FormErrorSummary";
+import FormLoading from "../../components/admin/forms/FormLoading";
 import ImageUploadField from "../../components/admin/ImageUploadField";
+import {
+  clearFieldError,
+  focusErrorSummary,
+  isBlank,
+} from "../../components/admin/forms/form-utils";
+import specialtyService from "../../services/specialty.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function SpecialtyEdit() {
@@ -11,6 +22,7 @@ function SpecialtyEdit() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState({});
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -48,13 +60,32 @@ function SpecialtyEdit() {
     };
   }, [id, navigate]);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((previous) => ({ ...previous, [name]: value }));
+    clearFieldError(setErrors, name);
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const validate = () => {
+    const nextErrors = {};
+
+    if (isBlank(formData.name)) {
+      nextErrors.name = "Vui lòng nhập tên chuyên khoa.";
+    }
+
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      focusErrorSummary();
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (saving || !validate()) return;
     setSaving(true);
 
     try {
@@ -74,80 +105,72 @@ function SpecialtyEdit() {
 
   return (
     <AdminLayout title="Sửa chuyên khoa">
-      <div className="admin-page">
-        <div className="admin-page-header">
-          <div>
-            <h3>Sửa chuyên khoa</h3>
-            <p>Cập nhật thông tin chuyên khoa</p>
-          </div>
-          <div className="admin-page-actions">
-            <Link
-              to="/admin/specialties"
-              className="admin-btn admin-btn-secondary"
-            >
-              Quay lại
-            </Link>
-          </div>
-        </div>
+      <FormPage
+        eyebrow="Chỉnh sửa"
+        title="Sửa chuyên khoa"
+        description="Cập nhật tên, hình ảnh và mô tả của chuyên khoa."
+        backTo="/admin/specialties"
+      >
+        {loading ? (
+          <FormLoading rows={4} />
+        ) : (
+          <form className="af-form" onSubmit={handleSubmit} noValidate>
+            <FormErrorSummary errors={errors} />
 
-        <div className="dashboard-card">
-          {loading ? (
-            <p>Đang tải...</p>
-          ) : (
-            <form className="admin-form" onSubmit={handleSubmit}>
-              <div className="admin-form-group">
-                <label htmlFor="name">Tên chuyên khoa</label>
+            <FormSection
+              title="Thông tin chuyên khoa"
+              description="Tên, hình ảnh và mô tả hiển thị trên trang chuyên khoa."
+            >
+              <FormField
+                id="name"
+                label="Tên chuyên khoa"
+                required
+                error={errors.name}
+                className="af-col-span-2"
+              >
                 <input
-                  id="name"
+                  className="af-input"
                   name="name"
-                  className="admin-input"
                   type="text"
                   value={formData.name}
                   onChange={handleChange}
-                  required
                 />
-              </div>
+              </FormField>
 
               <ImageUploadField
-                label="Ảnh"
+                label="Ảnh chuyên khoa"
                 inputId="image"
                 aspect={3 / 2}
                 value={formData.image}
                 onChange={(url) =>
-                  setFormData((prev) => ({ ...prev, image: url }))
+                  setFormData((previous) => ({ ...previous, image: url }))
                 }
               />
 
-              <div className="admin-form-group">
-                <label htmlFor="description">Mô tả</label>
+              <FormField
+                id="description"
+                label="Mô tả"
+                hint="Mô tả ngắn giúp bệnh nhân hiểu phạm vi điều trị của chuyên khoa."
+              >
                 <textarea
-                  id="description"
+                  className="af-textarea"
                   name="description"
-                  className="admin-textarea"
+                  rows={6}
                   value={formData.description}
                   onChange={handleChange}
                 />
-              </div>
+              </FormField>
+            </FormSection>
 
-              <div className="admin-form-actions">
-                <button
-                  type="submit"
-                  className="admin-btn admin-btn-primary"
-                  disabled={saving}
-                >
-                  {saving ? "Đang lưu..." : "Lưu thay đổi"}
-                </button>
-                <Link
-                  to="/admin/specialties"
-                  className="admin-btn admin-btn-secondary"
-                >
-                  Hủy
-                </Link>
-              </div>
-            </form>
-          )}
-        </div>
-      </div>
+            <FormActions
+              cancelTo="/admin/specialties"
+              submitLabel="Lưu thay đổi"
+              loading={saving}
+              loadingLabel="Đang lưu thay đổi..."
+            />
+          </form>
+        )}
+      </FormPage>
     </AdminLayout>
   );
 }

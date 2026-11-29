@@ -1,27 +1,57 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
-import specialtyService from "../../services/specialty.service";
+import FormPage from "../../components/admin/forms/FormPage";
+import FormSection from "../../components/admin/forms/FormSection";
+import FormField from "../../components/admin/forms/FormField";
+import FormActions from "../../components/admin/forms/FormActions";
+import FormErrorSummary from "../../components/admin/forms/FormErrorSummary";
 import ImageUploadField from "../../components/admin/ImageUploadField";
+import {
+  clearFieldError,
+  focusErrorSummary,
+  isBlank,
+} from "../../components/admin/forms/form-utils";
+import specialtyService from "../../services/specialty.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function SpecialtyCreate() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
   const [formData, setFormData] = useState({
     name: "",
     description: "",
     image: "",
   });
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((previous) => ({ ...previous, [name]: value }));
+    clearFieldError(setErrors, name);
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const validate = () => {
+    const nextErrors = {};
+
+    if (isBlank(formData.name)) {
+      nextErrors.name = "Vui lòng nhập tên chuyên khoa.";
+    }
+
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      focusErrorSummary();
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (loading || !validate()) return;
     setLoading(true);
 
     try {
@@ -41,78 +71,70 @@ function SpecialtyCreate() {
 
   return (
     <AdminLayout title="Thêm chuyên khoa">
-      <div className="admin-page">
-        <div className="admin-page-header">
-          <div>
-            <h3>Thêm chuyên khoa mới</h3>
-            <p>Nhập thông tin chuyên khoa</p>
-          </div>
-          <div className="admin-page-actions">
-            <Link
-              to="/admin/specialties"
-              className="admin-btn admin-btn-secondary"
-            >
-              Quay lại
-            </Link>
-          </div>
-        </div>
+      <FormPage
+        eyebrow="Tạo mới"
+        title="Thêm chuyên khoa mới"
+        description="Tạo chuyên khoa để phân loại bác sĩ, dịch vụ và bài viết trên hệ thống."
+        backTo="/admin/specialties"
+      >
+        <form className="af-form" onSubmit={handleSubmit} noValidate>
+          <FormErrorSummary errors={errors} />
 
-        <div className="dashboard-card">
-          <form className="admin-form" onSubmit={handleSubmit}>
-            <div className="admin-form-group">
-              <label htmlFor="name">Tên chuyên khoa</label>
+          <FormSection
+            title="Thông tin chuyên khoa"
+            description="Tên, hình ảnh và mô tả hiển thị trên trang chuyên khoa."
+          >
+            <FormField
+              id="name"
+              label="Tên chuyên khoa"
+              required
+              error={errors.name}
+              className="af-col-span-2"
+            >
               <input
-                id="name"
+                className="af-input"
                 name="name"
-                className="admin-input"
                 type="text"
                 placeholder="Ví dụ: Tim mạch"
                 value={formData.name}
                 onChange={handleChange}
-                required
               />
-            </div>
+            </FormField>
 
             <ImageUploadField
-              label="Ảnh"
+              label="Ảnh chuyên khoa"
               inputId="image"
               aspect={3 / 2}
               value={formData.image}
               onChange={(url) =>
-                setFormData((prev) => ({ ...prev, image: url }))
+                setFormData((previous) => ({ ...previous, image: url }))
               }
             />
 
-            <div className="admin-form-group">
-              <label htmlFor="description">Mô tả</label>
+            <FormField
+              id="description"
+              label="Mô tả"
+              hint="Mô tả ngắn giúp bệnh nhân hiểu phạm vi điều trị của chuyên khoa."
+            >
               <textarea
-                id="description"
+                className="af-textarea"
                 name="description"
-                className="admin-textarea"
-                placeholder="Mô tả chuyên khoa"
+                rows={6}
+                placeholder="Mô tả chuyên khoa..."
                 value={formData.description}
                 onChange={handleChange}
               />
-            </div>
+            </FormField>
+          </FormSection>
 
-            <div className="admin-form-actions">
-              <button
-                type="submit"
-                className="admin-btn admin-btn-primary"
-                disabled={loading}
-              >
-                {loading ? "Đang lưu..." : "Lưu chuyên khoa"}
-              </button>
-              <Link
-                to="/admin/specialties"
-                className="admin-btn admin-btn-secondary"
-              >
-                Hủy
-              </Link>
-            </div>
-          </form>
-        </div>
-      </div>
+          <FormActions
+            cancelTo="/admin/specialties"
+            submitLabel="Lưu chuyên khoa"
+            loading={loading}
+            loadingLabel="Đang lưu chuyên khoa..."
+          />
+        </form>
+      </FormPage>
     </AdminLayout>
   );
 }

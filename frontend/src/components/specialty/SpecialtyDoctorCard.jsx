@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { CalendarDays, Heart, MapPin } from "lucide-react";
 import { isBookableDate } from "../../utils/booking";
@@ -23,13 +23,10 @@ function SpecialtyDoctorCard({ doctor, schedules = [] }) {
       .map((value) => ({ value, label: map[value] }));
   }, [bookableSchedules]);
 
-  const [selectedDate, setSelectedDate] = useState(dateOptions[0]?.value || "");
-
-  useEffect(() => {
-    if (!dateOptions.some((d) => d.value === selectedDate)) {
-      setSelectedDate(dateOptions[0]?.value || "");
-    }
-  }, [dateOptions, selectedDate]);
+  const [pickedDate, setPickedDate] = useState("");
+  const selectedDate = dateOptions.some((d) => d.value === pickedDate)
+    ? pickedDate
+    : dateOptions[0]?.value || "";
 
   const slots = useMemo(
     () =>
@@ -117,7 +114,7 @@ function SpecialtyDoctorCard({ doctor, schedules = [] }) {
           <select
             className="specialty-booking-date"
             value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
+            onChange={(e) => setPickedDate(e.target.value)}
           >
             {dateOptions.map((d) => (
               <option key={d.value} value={d.value}>

@@ -1,13 +1,24 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
+import FormPage from "../../components/admin/forms/FormPage";
+import FormSection from "../../components/admin/forms/FormSection";
+import FormField from "../../components/admin/forms/FormField";
+import FormActions from "../../components/admin/forms/FormActions";
+import FormErrorSummary from "../../components/admin/forms/FormErrorSummary";
+import {
+  clearFieldError,
+  focusErrorSummary,
+  isBlank,
+} from "../../components/admin/forms/form-utils";
 import medicineService from "../../services/medicine.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function MedicineCreate() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState({});
   const [formData, setFormData] = useState({
     name: "",
     unit: "",
@@ -15,13 +26,36 @@ function MedicineCreate() {
     description: "",
   });
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((previous) => ({ ...previous, [name]: value }));
+    clearFieldError(setErrors, name);
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const validate = () => {
+    const nextErrors = {};
+
+    if (isBlank(formData.name)) {
+      nextErrors.name = "Vui lòng nhập tên thuốc.";
+    }
+
+    if (formData.price !== "" && Number(formData.price) < 0) {
+      nextErrors.price = "Giá thuốc không được âm.";
+    }
+
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      focusErrorSummary();
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (loading || !validate()) return;
     setLoading(true);
 
     try {
@@ -42,96 +76,94 @@ function MedicineCreate() {
 
   return (
     <AdminLayout title="Thêm thuốc">
-      <div className="admin-page">
-        <div className="admin-page-header">
-          <div>
-            <h3>Thêm thuốc mới</h3>
-            <p>Thuốc sẽ hiển thị trong danh sách kê đơn của bác sĩ</p>
-          </div>
-          <div className="admin-page-actions">
-            <Link
-              to="/admin/medicines"
-              className="admin-btn admin-btn-secondary"
-            >
-              Quay lại
-            </Link>
-          </div>
-        </div>
+      <FormPage
+        eyebrow="Tạo mới"
+        title="Thêm thuốc mới"
+        description="Thuốc sẽ xuất hiện trong danh mục kê đơn của bác sĩ."
+        backTo="/admin/medicines"
+      >
+        <form className="af-form" onSubmit={handleSubmit} noValidate>
+          <FormErrorSummary errors={errors} />
 
-        <div className="dashboard-card">
-          <form className="admin-form" onSubmit={handleSubmit}>
-            <div className="admin-form-group">
-              <label htmlFor="name">Tên thuốc</label>
+          <FormSection
+            title="Thông tin thuốc"
+            description="Tên, đơn vị tính và giá tham khảo của thuốc."
+          >
+            <FormField
+              id="name"
+              label="Tên thuốc"
+              required
+              error={errors.name}
+              className="af-col-span-2"
+              hint="Ghi rõ hàm lượng nếu có, ví dụ: Paracetamol 500mg."
+            >
               <input
-                id="name"
+                className="af-input"
                 name="name"
-                className="admin-input"
                 type="text"
                 placeholder="Ví dụ: Paracetamol 500mg"
                 value={formData.name}
                 onChange={handleChange}
-                required
               />
-            </div>
+            </FormField>
 
-            <div className="admin-form-group">
-              <label htmlFor="unit">Đơn vị</label>
+            <FormField id="unit" label="Đơn vị">
               <input
-                id="unit"
+                className="af-input"
                 name="unit"
-                className="admin-input"
                 type="text"
                 placeholder="Ví dụ: viên, chai, gói"
                 value={formData.unit}
                 onChange={handleChange}
               />
-            </div>
+            </FormField>
 
-            <div className="admin-form-group">
-              <label htmlFor="price">Giá (VNĐ)</label>
-              <input
-                id="price"
-                name="price"
-                className="admin-input"
-                type="number"
-                min={0}
-                step={100}
-                placeholder="1500"
-                value={formData.price}
-                onChange={handleChange}
-              />
-            </div>
+            <FormField
+              id="price"
+              label="Giá tham khảo"
+              error={errors.price}
+              hint="Đơn vị tính bằng đồng Việt Nam."
+            >
+              <div className="af-input-affix">
+                <input
+                  id="price"
+                  className="af-input"
+                  name="price"
+                  type="number"
+                  min={0}
+                  step={100}
+                  placeholder="1500"
+                  value={formData.price}
+                  onChange={handleChange}
+                />
+                <span>VNĐ</span>
+              </div>
+            </FormField>
 
-            <div className="admin-form-group">
-              <label htmlFor="description">Mô tả / công dụng</label>
+            <FormField
+              id="description"
+              label="Mô tả / công dụng"
+              className="af-col-span-2"
+            >
               <textarea
-                id="description"
+                className="af-textarea"
                 name="description"
-                className="admin-textarea"
-                placeholder="Ví dụ: Hạ sốt, giảm đau"
+                rows={5}
+                placeholder="Ví dụ: Hạ sốt, giảm đau..."
                 value={formData.description}
                 onChange={handleChange}
               />
-            </div>
+            </FormField>
+          </FormSection>
 
-            <div className="admin-form-actions">
-              <button
-                type="submit"
-                className="admin-btn admin-btn-primary"
-                disabled={loading}
-              >
-                {loading ? "Đang lưu..." : "Lưu thuốc"}
-              </button>
-              <Link
-                to="/admin/medicines"
-                className="admin-btn admin-btn-secondary"
-              >
-                Hủy
-              </Link>
-            </div>
-          </form>
-        </div>
-      </div>
+          <FormActions
+            cancelTo="/admin/medicines"
+            submitLabel="Lưu thuốc"
+            loading={loading}
+            loadingLabel="Đang lưu thuốc..."
+          />
+        </form>
+      </FormPage>
     </AdminLayout>
   );
 }

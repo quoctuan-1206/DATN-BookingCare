@@ -1,40 +1,6 @@
+import { Link } from "react-router-dom";
+import { Banknote } from "lucide-react";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
-
-const payments = [
-    {
-        id: "PAY001",
-        patient: "Nguyễn Văn A",
-        appointment: "BK0001",
-        amount: "350.000đ",
-        method: "VNPay",
-        date: "18/08/2026",
-        status: "success",
-    },
-    {
-        id: "PAY002",
-        patient: "Trần Thị B",
-        appointment: "BK0002",
-        amount: "280.000đ",
-        method: "MoMo",
-        date: "17/08/2026",
-        status: "pending",
-    },
-    {
-        id: "PAY003",
-        patient: "Phạm Văn C",
-        appointment: "BK0003",
-        amount: "420.000đ",
-        method: "Tiền mặt",
-        date: "15/08/2026",
-        status: "failed",
-    },
-];
-
-const statusMap = {
-    success: { className: "confirmed", label: "Thành công" },
-    pending: { className: "pending", label: "Đang xử lý" },
-    failed: { className: "cancelled", label: "Thất bại" },
-};
 
 function Payments() {
     return (
@@ -48,44 +14,20 @@ function Payments() {
                 </div>
 
                 <div className="dashboard-card">
-                    <div className="table-wrapper">
-                        <table className="admin-table">
-                            <thead>
-                                <tr>
-                                    <th>Mã GD</th>
-                                    <th>Bệnh nhân</th>
-                                    <th>Lịch hẹn</th>
-                                    <th>Số tiền</th>
-                                    <th>Phương thức</th>
-                                    <th>Ngày</th>
-                                    <th>Trạng thái</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {payments.map((payment) => (
-                                    <tr key={payment.id}>
-                                        <td>
-                                            <strong>{payment.id}</strong>
-                                        </td>
-                                        <td>{payment.patient}</td>
-                                        <td>{payment.appointment}</td>
-                                        <td>{payment.amount}</td>
-                                        <td>{payment.method}</td>
-                                        <td>{payment.date}</td>
-                                        <td>
-                                            <span
-                                                className={`status ${
-                                                    statusMap[payment.status]
-                                                        .className
-                                                }`}
-                                            >
-                                                {statusMap[payment.status].label}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                    <div className="admin-empty-state" role="status">
+                        <Banknote size={38} aria-hidden="true" />
+                        <h4>Chưa có dữ liệu giao dịch</h4>
+                        <p>
+                            Hệ thống chưa có API danh sách giao dịch thanh toán dành
+                            cho quản trị viên. Trang này không hiển thị dữ liệu mẫu để
+                            tránh gây hiểu nhầm.
+                        </p>
+                        <Link
+                            to="/admin/appointments"
+                            className="admin-btn admin-btn-primary"
+                        >
+                            Xem lịch hẹn
+                        </Link>
                     </div>
                 </div>
             </div>

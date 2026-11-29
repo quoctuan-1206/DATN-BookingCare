@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ClipboardList, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
 import PatientLayout from "../../components/patient/PatientLayout";
@@ -13,43 +13,45 @@ function MedicalRecords() {
   const [records, setRecords] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [previewOpen, setPreviewOpen] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [error, setError] = useState("");
 
-  const fetchRecords = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const params = { page: 1, limit: 50 };
-      if (search.trim()) params.search = search.trim();
-      const result = await medicalRecordService.getRecords(params);
-      setRecords(result.data || []);
-    } catch (requestError) {
-      const message = getApiErrorMessage(requestError, "Không tải được bệnh án");
-      setError(message);
-      setRecords([]);
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [search]);
+  const requestKey = `${search.trim()}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
-    fetchRecords();
-  }, [fetchRecords]);
+    let cancelled = false;
+    const params = { page: 1, limit: 50 };
+    if (search.trim()) params.search = search.trim();
 
-  useEffect(() => {
-    if (!records.length) {
-      setSelectedId(null);
-      return;
-    }
-    if (!records.some((record) => record.id === selectedId)) {
-      setSelectedId(records[0].id);
-      setPreviewOpen(true);
-    }
-  }, [records, selectedId]);
+    medicalRecordService
+      .getRecords(params)
+      .then((result) => {
+        if (cancelled) return;
+        setRecords(result.data || []);
+        setError("");
+        setAppliedKey(requestKey);
+      })
+      .catch((requestError) => {
+        if (cancelled) return;
+        const message = getApiErrorMessage(requestError, "Không tải được bệnh án");
+        setError(message);
+        setRecords([]);
+        toast.error(message);
+        setAppliedKey(requestKey);
+      });
 
-  const selectedRecord = records.find((record) => record.id === selectedId) || null;
+    return () => {
+      cancelled = true;
+    };
+  }, [requestKey, search]);
+
+  const selectedRecord =
+    records.find((record) => record.id === selectedId) || records[0] || null;
+  // ID hiệu lực dùng chung cho cả preview và highlight: nếu lựa chọn cũ
+  // không còn trong danh sách thì fallback về phần tử đầu tiên.
+  const activeRecordId = selectedRecord?.id ?? null;
   const hasPreview = previewOpen && (selectedRecord || loading);
   const runSearch = () => setSearch(keyword);
   const clearSearch = () => {
@@ -119,7 +121,7 @@ function MedicalRecords() {
               <ClipboardList size={42} aria-hidden="true" />
               <h2>Không tải được lịch sử khám</h2>
               <p>{error}</p>
-              <button type="button" className="medical-records-retry" onClick={fetchRecords}>Thử tải lại</button>
+              <button type="button" className="medical-records-retry" onClick={() => setReloadToken((token) => token + 1)}>Thử tải lại</button>
             </div>
           ) : records.length ? (
             <div className="medical-record-list">
@@ -127,7 +129,7 @@ function MedicalRecords() {
                 <MedicalRecordCard
                   key={record.id}
                   record={record}
-                  selected={record.id === selectedId}
+                  selected={record.id === activeRecordId}
                   onSelect={() => {
                     setSelectedId(record.id);
                     setPreviewOpen(true);

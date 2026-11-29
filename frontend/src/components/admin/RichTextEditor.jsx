@@ -62,25 +62,33 @@ function RichTextEditor({ id, label, value = "", onChange, placeholder }) {
   };
 
   return (
-    <div className="admin-form-group admin-rich-text-group">
-      <label htmlFor={id}>{label}</label>
-      <div className="admin-rich-editor">
-        <div className="admin-rich-editor__toolbar" role="toolbar" aria-label={`Định dạng ${label}`}>
-          {toolbar.map(({ command, value: commandValue, label: title, icon: Icon, text }) => (
-            <button
-              key={`${command}-${commandValue || ""}`}
-              type="button"
-              title={title}
-              aria-label={title}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                runCommand(command, commandValue);
-              }}
-            >
-              {Icon ? <Icon size={17} /> : <strong>{text}</strong>}
-            </button>
-          ))}
-          <span className="admin-rich-editor__separator" />
+    <div className="af-field af-rich-text">
+      <label className="af-label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="af-rich-editor">
+        <div
+          className="af-rich-toolbar"
+          role="toolbar"
+          aria-label={`Định dạng ${label}`}
+        >
+          {toolbar.map(
+            ({ command, value: commandValue, label: title, icon: Icon, text }) => (
+              <button
+                key={`${command}-${commandValue || ""}`}
+                type="button"
+                title={title}
+                aria-label={title}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  runCommand(command, commandValue);
+                }}
+              >
+                {Icon ? <Icon size={17} aria-hidden="true" /> : <strong>{text}</strong>}
+              </button>
+            ),
+          )}
+          <span className="af-rich-separator" />
           <button
             type="button"
             title="Chèn liên kết"
@@ -90,13 +98,13 @@ function RichTextEditor({ id, label, value = "", onChange, placeholder }) {
               addLink();
             }}
           >
-            <Link2 size={17} />
+            <Link2 size={17} aria-hidden="true" />
           </button>
         </div>
         <div
           ref={editorRef}
           id={id}
-          className="admin-rich-editor__content"
+          className="af-rich-content"
           contentEditable
           role="textbox"
           aria-multiline="true"
@@ -108,9 +116,10 @@ function RichTextEditor({ id, label, value = "", onChange, placeholder }) {
           suppressContentEditableWarning
         />
       </div>
-      <small className="admin-rich-editor__hint">
-        Bôi đen nội dung rồi chọn công cụ định dạng. Nội dung được hiển thị trực tiếp trên trang cơ sở khám.
-      </small>
+      <p className="af-hint">
+        Bôi đen nội dung rồi chọn công cụ định dạng. Nội dung được hiển thị trực
+        tiếp trên trang.
+      </p>
     </div>
   );
 }

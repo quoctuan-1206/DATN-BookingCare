@@ -1,9 +1,24 @@
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
+import {
+  Crop,
+  RefreshCw,
+  Trash2,
+  UploadCloud,
+} from "lucide-react";
 import uploadService from "../../services/upload.service";
 import { getApiErrorMessage } from "../../api/axios";
 import { resolveMediaUrl } from "../../utils/media";
 import ImageCropModal from "./ImageCropModal";
+
+const ACCEPTED_TYPES = [
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+];
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 function ImageUploadField({
   label = "Ảnh",
@@ -12,23 +27,52 @@ function ImageUploadField({
   inputId = "image-upload",
   aspect = 1.5,
   shape = "rect",
-  allowRemove = false,
+  allowRemove = true,
 }) {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [cropSrc, setCropSrc] = useState("");
 
   const openPicker = () => inputRef.current?.click();
 
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+  const processFile = (file) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Vui lòng chọn file ảnh");
+
+    if (!ACCEPTED_TYPES.includes(file.type)) {
+      toast.error("Chỉ chấp nhận ảnh JPG, PNG, WEBP hoặc GIF");
       return;
     }
+
+    if (file.size > MAX_FILE_SIZE) {
+      toast.error("Ảnh không được vượt quá 5MB");
+      return;
+    }
+
     setCropSrc(URL.createObjectURL(file));
+  };
+
+  const handleFileChange = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    processFile(file);
+  };
+
+  const handleDragOver = (event) => {
+    event.preventDefault();
+    if (!uploading) setDragging(true);
+  };
+
+  const handleDragLeave = (event) => {
+    if (event.currentTarget.contains(event.relatedTarget)) return;
+    setDragging(false);
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setDragging(false);
+    if (uploading) return;
+    processFile(event.dataTransfer.files?.[0]);
   };
 
   const closeCrop = () => {
@@ -52,76 +96,99 @@ function ImageUploadField({
     }
   };
 
-  const previewStyle = {
-    aspectRatio: String(aspect),
-    width: shape === "circle" ? 140 : 220,
-    height: "auto",
-    borderRadius: shape === "circle" ? "50%" : 10,
-  };
-
   return (
-    <div className="admin-form-group">
-      <label htmlFor={inputId}>{label}</label>
+    <div className="af-field af-upload-field">
+      {label && (
+        <label className="af-label" htmlFor={inputId}>
+          {label}
+        </label>
+      )}
+
       <input
         ref={inputRef}
         id={inputId}
         type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif"
+        accept={ACCEPTED_TYPES.join(",")}
         onChange={handleFileChange}
         disabled={uploading}
         hidden
       />
-      {!value ? (
-        <button
-          type="button"
-          className="admin-btn admin-btn-secondary"
-          onClick={openPicker}
-          disabled={uploading}
-        >
-          Chọn ảnh
-        </button>
-      ) : null}
-      <small className="admin-upload-hint">
-        {uploading
-          ? "Đang tải ảnh..."
-          : "Chọn ảnh rồi kéo / zoom để lấy khung hiển thị (giống Facebook)"}
-      </small>
 
-      {value ? (
-        <div className="admin-upload-preview-wrap">
-          <div className="admin-upload-preview" style={previewStyle}>
-            <img src={resolveMediaUrl(value)} alt="Xem trước" />
-          </div>
-          <div className="admin-upload-preview-actions">
-            <button
-              type="button"
-              className="admin-btn admin-btn-secondary"
-              onClick={() => setCropSrc(resolveMediaUrl(value))}
-              disabled={uploading}
+      <div
+        className={`af-upload${dragging ? " is-dragging" : ""}`}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        {!value ? (
+          <button
+            type="button"
+            className="af-upload-zone"
+            onClick={openPicker}
+            disabled={uploading}
+            aria-describedby={`${inputId}-hint`}
+          >
+            <span className="af-upload-icon">
+              <UploadCloud size={21} aria-hidden="true" />
+            </span>
+            <strong>Kéo thả ảnh hoặc chọn từ máy</strong>
+            <span>JPG, PNG, WEBP, GIF · tối đa 5MB</span>
+          </button>
+        ) : (
+          <div className="af-upload-preview">
+            <div
+              className={`af-upload-thumb af-upload-thumb--${shape}`}
+              style={{ aspectRatio: String(aspect) }}
             >
-              Điều chỉnh
-            </button>
-            <button
-              type="button"
-              className="admin-btn admin-btn-secondary"
-              onClick={openPicker}
-              disabled={uploading}
-            >
-              Đổi ảnh
-            </button>
-            {allowRemove ? (
+              <img src={resolveMediaUrl(value)} alt="Xem trước ảnh" />
+            </div>
+
+            <div className="af-upload-actions">
               <button
                 type="button"
-                className="admin-btn admin-btn-secondary"
-                onClick={() => onChange?.("")}
+                className="af-btn af-btn--ghost"
+                onClick={openPicker}
                 disabled={uploading}
               >
-                Xóa ảnh
+                <RefreshCw size={14} aria-hidden="true" />
+                Đổi ảnh
               </button>
-            ) : null}
+              <button
+                type="button"
+                className="af-btn af-btn--ghost"
+                onClick={() => setCropSrc(resolveMediaUrl(value))}
+                disabled={uploading}
+              >
+                <Crop size={14} aria-hidden="true" />
+                Điều chỉnh
+              </button>
+              {allowRemove && (
+                <button
+                  type="button"
+                  className="af-btn af-btn--danger"
+                  onClick={() => onChange?.("")}
+                  disabled={uploading}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  Xóa ảnh
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      ) : null}
+        )}
+      </div>
+
+      {uploading && (
+        <span className="af-upload-uploading" aria-live="polite">
+          <span className="af-spinner" aria-hidden="true" />
+          Đang tải ảnh lên...
+        </span>
+      )}
+
+      <p className="af-upload-note" id={`${inputId}-hint`}>
+        Định dạng JPG, PNG, WEBP hoặc GIF. Dung lượng tối đa 5MB. Ảnh sẽ được
+        cắt theo khung hiển thị.
+      </p>
 
       {cropSrc ? (
         <ImageCropModal

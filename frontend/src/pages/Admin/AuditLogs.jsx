@@ -6,7 +6,7 @@ import AdminLayout from "../../components/admin/layout/AdminLayout";
 import AuditLogDetailDrawer from "../../components/admin/AuditLogDetailDrawer";
 import auditLogService from "../../services/audit-log.service";
 import { getApiErrorMessage } from "../../api/axios";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 import {
   AUDIT_ACTIONS,
   AUDIT_ACTION_LABELS,
@@ -63,11 +63,11 @@ function AuditLogs() {
     limit: 20,
     total_pages: 0,
   });
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [listAppliedKey, setListAppliedKey] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailAppliedKey, setDetailAppliedKey] = useState(null);
   const [detailError, setDetailError] = useState("");
   const [detailReloadKey, setDetailReloadKey] = useState(0);
 
@@ -76,53 +76,56 @@ function AuditLogs() {
     [filters, page, limit],
   );
 
+  const listKey = JSON.stringify(params);
+  const loading = isAdmin && listAppliedKey !== listKey;
+  const detailKey = `${selectedId ?? ""}|${detailReloadKey}`;
+  const detailLoading = Boolean(selectedId) && isAdmin && detailAppliedKey !== detailKey;
+
   useEffect(() => {
     if (!isAdmin) return undefined;
     const controller = new AbortController();
-    setLoading(true);
-    setError("");
 
     auditLogService
       .getAuditLogs(params, { signal: controller.signal })
       .then((result) => {
+        if (controller.signal.aborted) return;
         setLogs(result.data);
         setPagination(result.pagination);
+        setError("");
+        setListAppliedKey(listKey);
       })
       .catch((requestError) => {
-        if (isCanceledRequest(requestError)) return;
+        if (controller.signal.aborted || isCanceledRequest(requestError)) return;
         setLogs([]);
         setError(getApiErrorMessage(requestError, "Không tải được Audit Log"));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        setListAppliedKey(listKey);
       });
 
     return () => controller.abort();
-  }, [isAdmin, params]);
+  }, [isAdmin, listKey, params]);
 
   useEffect(() => {
     if (!selectedId || !isAdmin) return undefined;
     const controller = new AbortController();
-    setDetail(null);
-    setDetailError("");
-    setDetailLoading(true);
 
     auditLogService
       .getAuditLogById(selectedId, { signal: controller.signal })
-      .then(setDetail)
-      .catch((requestError) => {
-        if (!isCanceledRequest(requestError)) {
-          setDetailError(
-            getApiErrorMessage(requestError, "Không tải được chi tiết Audit Log"),
-          );
-        }
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setDetail(data);
+        setDetailError("");
+        setDetailAppliedKey(detailKey);
       })
-      .finally(() => {
-        if (!controller.signal.aborted) setDetailLoading(false);
+      .catch((requestError) => {
+        if (controller.signal.aborted || isCanceledRequest(requestError)) return;
+        setDetailError(
+          getApiErrorMessage(requestError, "Không tải được chi tiết Audit Log"),
+        );
+        setDetailAppliedKey(detailKey);
       });
 
     return () => controller.abort();
-  }, [detailReloadKey, isAdmin, selectedId]);
+  }, [detailKey, isAdmin, selectedId]);
 
   const updateDraft = useCallback((key, value) => {
     setDraftFilters((current) => ({ ...current, [key]: value }));
@@ -388,6 +391,7 @@ function AuditLogs() {
             setSelectedId(null);
             setDetail(null);
             setDetailError("");
+            setDetailAppliedKey(null);
           }}
         />
       )}

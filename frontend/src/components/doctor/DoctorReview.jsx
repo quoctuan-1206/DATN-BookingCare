@@ -18,7 +18,7 @@ function initialOf(name) {
 
 function DoctorReview({ doctorId }) {
   const [expanded, setExpanded] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loadedFor, setLoadedFor] = useState(null);
   const [error, setError] = useState("");
   const [reviews, setReviews] = useState([]);
   const [stats, setStats] = useState({
@@ -28,16 +28,11 @@ function DoctorReview({ doctorId }) {
   });
 
   useEffect(() => {
-    if (!doctorId) {
-      setLoading(false);
-      return;
-    }
+    if (!doctorId) return undefined;
 
     let cancelled = false;
 
     async function load() {
-      setLoading(true);
-      setError("");
       try {
         const [statsData, listData] = await Promise.all([
           reviewService.getDoctorStats(doctorId),
@@ -57,13 +52,14 @@ function DoctorReview({ doctorId }) {
           },
         });
         setReviews(listData.data || []);
+        setError("");
+        setLoadedFor(doctorId);
       } catch (err) {
         if (!cancelled) {
           setError(getApiErrorMessage(err, "Không tải được đánh giá"));
           setReviews([]);
+          setLoadedFor(doctorId);
         }
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     }
 
@@ -72,6 +68,9 @@ function DoctorReview({ doctorId }) {
       cancelled = true;
     };
   }, [doctorId]);
+
+  // Chỉ hiện trạng thái tải khi đang chờ dữ liệu của đúng bác sĩ hiện tại
+  const showLoading = Boolean(doctorId) && loadedFor !== doctorId;
 
   const count = stats.total_reviews;
   const average = stats.average_rating;
@@ -124,7 +123,7 @@ function DoctorReview({ doctorId }) {
         </div>
 
         <div className="review-list">
-          {loading ? (
+          {showLoading ? (
             <p className="schedule-empty">Đang tải đánh giá...</p>
           ) : error ? (
             <p className="schedule-empty">{error}</p>
@@ -167,7 +166,7 @@ function DoctorReview({ doctorId }) {
             ))
           )}
 
-          {!loading && reviews.length > 2 ? (
+          {!showLoading && reviews.length > 2 ? (
             <button
               type="button"
               className="review-more"

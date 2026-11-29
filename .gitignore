@@ -39,3 +39,6 @@ coverage
 
 
 .codex/
+
+# AI skill (UI UX Pro Max) - local only
+.opencode/

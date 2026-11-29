@@ -18,7 +18,7 @@ import toast from "react-hot-toast";
 import Header from "../../components/common/Header/Header";
 import Footer from "../../components/common/Footer/Footer";
 import PatientSelector from "../../components/booking/PatientSelector";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 import patientProfileService from "../../services/patient-profile.service";
 import labService from "../../services/lab.service";
 import paymentService from "../../services/payment.service";
@@ -61,7 +61,7 @@ function LabBooking() {
     const roleName = user.role?.name || user.role;
     if (roleName !== "Patient") {
       toast.error("Chỉ tài khoản bệnh nhân mới có thể đặt lịch xét nghiệm");
-      navigate("/lab-tests");
+      navigate("/clinical-services?service_type=LAB");
     }
   }, [authLoading, navigate, searchParams, user]);
 
@@ -270,10 +270,10 @@ function LabBooking() {
               </div>
               <div className="success-actions">
                 {completedOrder.payment?.status === "UNPAID" && <button className="btn btn-primary" type="button" onClick={retryPayment}>Thanh toán ngay</button>}
-                <Link className="btn btn-outline" to="/lab-tests">
+                <Link className="btn btn-outline" to="/clinical-services?service_type=LAB">
                   Xem gói khác
                 </Link>
-                <Link className="btn btn-primary" to="/patient/lab-orders">
+                <Link className="btn btn-primary" to="/patient/clinical">
                   Xem lịch của tôi
                 </Link>
               </div>
@@ -285,6 +285,17 @@ function LabBooking() {
                   <span className="lab-spinner" />
                   Đang chuẩn bị lịch xét nghiệm...
                 </div>
+              ) : selectedTests.length === 0 ? (
+                <section className="lab-state" role="status">
+                  <FlaskConical size={40} aria-hidden="true" />
+                  <h1>Chưa chọn gói xét nghiệm</h1>
+                  <p>
+                    Vui lòng chọn dịch vụ cận lâm sàng trước khi đặt lịch xét nghiệm.
+                  </p>
+                  <Link className="btn btn-primary" to="/clinical-services?service_type=LAB">
+                    Chọn gói xét nghiệm
+                  </Link>
+                </section>
               ) : (
                 <div className="booking-board lab-booking-board">
                   <aside className="booking-sidebar">
@@ -327,7 +338,7 @@ function LabBooking() {
                       )}
                       <Link
                         className="btn btn-outline booking-change-doctor"
-                        to="/lab-tests"
+                        to="/clinical-services?service_type=LAB"
                       >
                         <Pencil size={14} />
                         Đổi gói xét nghiệm

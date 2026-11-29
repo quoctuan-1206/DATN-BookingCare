@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -52,8 +52,10 @@ function Appointments() {
   const [currentCalling, setCurrentCalling] = useState([]);
   const [waitingQueue, setWaitingQueue] = useState([]);
   const [filteredTotal, setFilteredTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [queueLoading, setQueueLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [queueAppliedKey, setQueueAppliedKey] = useState(null);
+  const [queueToken, setQueueToken] = useState(0);
   const [busyId, setBusyId] = useState(null);
   const [searchValue, setSearchValue] = useState("");
   const [search, setSearch] = useState("");
@@ -62,66 +64,88 @@ function Appointments() {
   const [error, setError] = useState("");
   const [queueError, setQueueError] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const params = { page: 1, limit: 100 };
-      if (search.trim()) params.search = search.trim();
-      if (status) params.status = status;
-      const result = date === today
-        ? await appointmentService.getToday(params)
-        : await appointmentService.getAppointments({ ...params, date });
-      setAppointments(result.data || []);
-      setFilteredTotal(result.pagination?.total ?? result.data?.length ?? 0);
-    } catch (loadError) {
-      setError(getApiErrorMessage(loadError, "Không tải được danh sách lịch khám"));
-      setAppointments([]);
-      setFilteredTotal(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [search, status, date]);
+  const requestKey = `${search.trim()}|${status}|${date}|${reloadToken}`;
+  const loading = loadedKey !== requestKey;
+  const queueKey = `${date}|${queueToken}`;
+  const queueLoading = queueAppliedKey !== queueKey;
 
-  const loadDayAppointments = useCallback(async () => {
-    setQueueLoading(true);
-    setQueueError("");
-    try {
-      const fetchByStatus = (status, limit = 1) => {
-        const params = { page: 1, limit, ...(status ? { status } : {}) };
-        return date === today
-          ? appointmentService.getToday(params)
-          : appointmentService.getAppointments({ ...params, date });
-      };
-      const [all, confirmed, waiting, called, inProgress, completed] = await Promise.all([
-        fetchByStatus("", 1),
-        fetchByStatus("CONFIRMED", 100),
-        fetchByStatus("WAITING", 100),
-        fetchByStatus("CALLED", 100),
-        fetchByStatus("IN_PROGRESS"),
-        fetchByStatus("COMPLETED"),
-      ]);
-      setDayStats({
-        total: all.pagination?.total ?? 0,
-        checkIn: (confirmed.data || []).filter((item) => item.consultation_type !== "ONLINE").length,
-        waiting: waiting.pagination?.total ?? waiting.data?.length ?? 0,
-        inProgress: inProgress.pagination?.total ?? inProgress.data?.length ?? 0,
-        completed: completed.pagination?.total ?? completed.data?.length ?? 0,
+  useEffect(() => {
+    let cancelled = false;
+
+    const params = { page: 1, limit: 100 };
+    if (search.trim()) params.search = search.trim();
+    if (status) params.status = status;
+
+    const request = date === today
+      ? appointmentService.getToday(params)
+      : appointmentService.getAppointments({ ...params, date });
+
+    request
+      .then((result) => {
+        if (cancelled) return;
+        setAppointments(result.data || []);
+        setFilteredTotal(result.pagination?.total ?? result.data?.length ?? 0);
+        setError("");
+        setLoadedKey(requestKey);
+      })
+      .catch((loadError) => {
+        if (cancelled) return;
+        setError(getApiErrorMessage(loadError, "Không tải được danh sách lịch khám"));
+        setAppointments([]);
+        setFilteredTotal(0);
+        setLoadedKey(requestKey);
       });
-      setWaitingQueue((waiting.data || []).filter((item) => item.queue_number != null));
-      setCurrentCalling(called.data || []);
-    } catch (loadError) {
-      setQueueError(getApiErrorMessage(loadError, "Không tải được thông tin hàng đợi"));
-      setDayStats({ total: 0, checkIn: 0, waiting: 0, inProgress: 0, completed: 0 });
-      setWaitingQueue([]);
-      setCurrentCalling([]);
-    } finally {
-      setQueueLoading(false);
-    }
-  }, [date]);
 
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => { loadDayAppointments(); }, [loadDayAppointments]);
+    return () => {
+      cancelled = true;
+    };
+  }, [date, reloadToken, requestKey, search, status]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchByStatus = (status, limit = 1) => {
+      const params = { page: 1, limit, ...(status ? { status } : {}) };
+      return date === today
+        ? appointmentService.getToday(params)
+        : appointmentService.getAppointments({ ...params, date });
+    };
+
+    Promise.all([
+      fetchByStatus("", 1),
+      fetchByStatus("CONFIRMED", 100),
+      fetchByStatus("WAITING", 100),
+      fetchByStatus("CALLED", 100),
+      fetchByStatus("IN_PROGRESS"),
+      fetchByStatus("COMPLETED"),
+    ])
+      .then(([all, confirmed, waiting, called, inProgress, completed]) => {
+        if (cancelled) return;
+        setDayStats({
+          total: all.pagination?.total ?? 0,
+          checkIn: (confirmed.data || []).filter((item) => item.consultation_type !== "ONLINE").length,
+          waiting: waiting.pagination?.total ?? waiting.data?.length ?? 0,
+          inProgress: inProgress.pagination?.total ?? inProgress.data?.length ?? 0,
+          completed: completed.pagination?.total ?? completed.data?.length ?? 0,
+        });
+        setWaitingQueue((waiting.data || []).filter((item) => item.queue_number != null));
+        setCurrentCalling(called.data || []);
+        setQueueError("");
+        setQueueAppliedKey(queueKey);
+      })
+      .catch((loadError) => {
+        if (cancelled) return;
+        setQueueError(getApiErrorMessage(loadError, "Không tải được thông tin hàng đợi"));
+        setDayStats({ total: 0, checkIn: 0, waiting: 0, inProgress: 0, completed: 0 });
+        setWaitingQueue([]);
+        setCurrentCalling([]);
+        setQueueAppliedKey(queueKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [date, queueKey]);
 
   const stats = dayStats;
   const orderedWaitingQueue = useMemo(() => [...waitingQueue]
@@ -150,7 +174,8 @@ function Appointments() {
         call: "Đã gọi bệnh nhân",
       }[action] || "Đã cập nhật lượt khám";
       toast.success(successMessage);
-      await Promise.all([load(), loadDayAppointments()]);
+      setReloadToken((token) => token + 1);
+      setQueueToken((token) => token + 1);
     } catch (actionError) {
       toast.error(getApiErrorMessage(actionError, "Không thể cập nhật lượt khám"));
     } finally {
@@ -197,8 +222,8 @@ function Appointments() {
 
         <div className="staff-appointments-workspace">
           <main className="staff-appointments-list-card">
-            <div className="staff-appointments-card-heading"><div><span>DANH SÁCH</span><h2>Danh sách lịch khám</h2><p>{date === today ? "Lịch khám hôm nay" : `Lịch khám ngày ${date}`} · {filteredTotal.toLocaleString("vi-VN")} lịch</p></div><button type="button" aria-label="Tải lại danh sách" onClick={() => { load(); loadDayAppointments(); }} disabled={loading || queueLoading}><RefreshCw size={16} /></button></div>
-            {loading ? <AppointmentTableSkeleton /> : error ? <AppointmentError message={error} onRetry={load} /> : appointments.length === 0 ? <AppointmentEmpty filtered={Boolean(search || status)} date={date} onClear={clearFilters} /> : <>
+            <div className="staff-appointments-card-heading"><div><span>DANH SÁCH</span><h2>Danh sách lịch khám</h2><p>{date === today ? "Lịch khám hôm nay" : `Lịch khám ngày ${date}`} · {filteredTotal.toLocaleString("vi-VN")} lịch</p></div><button type="button" aria-label="Tải lại danh sách" onClick={() => { setReloadToken((token) => token + 1); setQueueToken((token) => token + 1); }} disabled={loading || queueLoading}><RefreshCw size={16} /></button></div>
+            {loading ? <AppointmentTableSkeleton /> : error ? <AppointmentError message={error} onRetry={() => setReloadToken((token) => token + 1)} /> : appointments.length === 0 ? <AppointmentEmpty filtered={Boolean(search || status)} date={date} onClear={clearFilters} /> : <>
               <div className="staff-appointments-table-wrap"><table className="staff-appointments-table"><thead><tr><th>STT</th><th>Bệnh nhân</th><th>Bác sĩ</th><th>Giờ khám</th><th>Phòng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
                 {appointments.map((item) => {
                   const actions = (actionsByStatus[item.status] || []).filter((action) => item.consultation_type !== "ONLINE" || !["check-in", "enqueue"].includes(action.action));
@@ -218,12 +243,12 @@ function Appointments() {
           <aside className="staff-appointments-queue-column">
             <section className="staff-appointments-queue-card staff-appointments-calling-card">
               <div className="staff-appointments-card-heading"><div><span>ĐIỀU PHỐI</span><h2>Đang gọi bệnh nhân</h2></div><span className="staff-appointments-live-dot" title="Trạng thái hiện tại từ dữ liệu lịch khám" /></div>
-              {queueLoading ? <AppointmentQueueSkeleton /> : queueError ? <AppointmentError message={queueError} onRetry={loadDayAppointments} /> : currentCalling.length === 0 ? <div className="staff-appointments-calling-empty"><PhoneCall size={23} /><strong>Chưa có bệnh nhân đang được gọi</strong></div> : <div className="staff-appointments-current-list">{currentCalling.map((item) => <article className="staff-appointments-current" key={item.id}><span className="staff-appointments-current-number">{item.queue_number ? `#${String(item.queue_number).padStart(2, "0")}` : "—"}</span><div><strong>{item.patient_name || "—"}</strong><small>{item.doctor_name || "Chưa có bác sĩ"}</small><small><DoorOpen size={13} /> {item.room || "Chưa có phòng"}</small><AppointmentStatus status={item.status} /></div></article>)}</div>}
+              {queueLoading ? <AppointmentQueueSkeleton /> : queueError ? <AppointmentError message={queueError} onRetry={() => setQueueToken((token) => token + 1)} /> : currentCalling.length === 0 ? <div className="staff-appointments-calling-empty"><PhoneCall size={23} /><strong>Chưa có bệnh nhân đang được gọi</strong></div> : <div className="staff-appointments-current-list">{currentCalling.map((item) => <article className="staff-appointments-current" key={item.id}><span className="staff-appointments-current-number">{item.queue_number ? `#${String(item.queue_number).padStart(2, "0")}` : "—"}</span><div><strong>{item.patient_name || "—"}</strong><small>{item.doctor_name || "Chưa có bác sĩ"}</small><small><DoorOpen size={13} /> {item.room || "Chưa có phòng"}</small><AppointmentStatus status={item.status} /></div></article>)}</div>}
             </section>
 
             <section className="staff-appointments-queue-card">
               <div className="staff-appointments-card-heading"><div><span>{date === today ? "HÔM NAY" : date}</span><h2>Hàng đợi khám</h2></div><span className="staff-appointments-queue-count">{queueLoading ? "—" : stats.waiting}</span></div>
-              {queueLoading ? <AppointmentQueueSkeleton /> : queueError ? <AppointmentError message={queueError} onRetry={loadDayAppointments} /> : waitingQueueGroups.length === 0 ? <div className="staff-appointments-queue-empty"><UsersRound size={21} /><span>Chưa có bệnh nhân trong hàng đợi.</span></div> : <div className="staff-appointments-queue-groups">{waitingQueueGroups.map((group) => <section className="staff-appointments-queue-group" key={group.key}><h3><Stethoscope size={13} />{group.doctorName}{group.room ? ` · ${group.room}` : ""}</h3><ol className="staff-appointments-queue-list">{group.items.map((item) => <li key={item.id}><span className="staff-appointments-queue-list-number">#{String(item.queue_number).padStart(2, "0")}</span><div><strong>{item.patient_name || "—"}</strong><small><Clock3 size={12} /> {item.start_time || item.time || "—"} · {item.room || "Chưa có phòng"}</small></div><AppointmentStatus status={item.status} /></li>)}</ol></section>)}</div>}
+              {queueLoading ? <AppointmentQueueSkeleton /> : queueError ? <AppointmentError message={queueError} onRetry={() => setQueueToken((token) => token + 1)} /> : waitingQueueGroups.length === 0 ? <div className="staff-appointments-queue-empty"><UsersRound size={21} /><span>Chưa có bệnh nhân trong hàng đợi.</span></div> : <div className="staff-appointments-queue-groups">{waitingQueueGroups.map((group) => <section className="staff-appointments-queue-group" key={group.key}><h3><Stethoscope size={13} />{group.doctorName}{group.room ? ` · ${group.room}` : ""}</h3><ol className="staff-appointments-queue-list">{group.items.map((item) => <li key={item.id}><span className="staff-appointments-queue-list-number">#{String(item.queue_number).padStart(2, "0")}</span><div><strong>{item.patient_name || "—"}</strong><small><Clock3 size={12} /> {item.start_time || item.time || "—"} · {item.room || "Chưa có phòng"}</small></div><AppointmentStatus status={item.status} /></li>)}</ol></section>)}</div>}
             </section>
 
             <section className="staff-appointments-guidance"><h2>Lưu ý</h2><ul><li>Chỉ thao tác với lịch khám hôm nay.</li><li>Bệnh nhân cần check-in và được cấp số trước khi vào hàng đợi.</li><li>Gọi bệnh nhân theo số thứ tự do hệ thống cấp.</li></ul></section>

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import PasswordInput from "./PasswordInput";
 import SocialLogin from "./SocialLogin";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 function RegisterForm() {
   const navigate = useNavigate();
@@ -64,71 +64,83 @@ function RegisterForm() {
     <form className="auth-form" onSubmit={handleSubmit}>
       <div className="auth-grid">
         <div className="form-group">
-          <label>Họ</label>
+          <label htmlFor="reg-last-name">Họ</label>
           <input
+            id="reg-last-name"
             type="text"
             name="lastName"
             placeholder="Nhập họ"
             value={formData.lastName}
             onChange={handleChange}
+            autoComplete="family-name"
             required
           />
         </div>
 
         <div className="form-group">
-          <label>Tên</label>
+          <label htmlFor="reg-first-name">Tên</label>
           <input
+            id="reg-first-name"
             type="text"
             name="firstName"
             placeholder="Nhập tên"
             value={formData.firstName}
             onChange={handleChange}
+            autoComplete="given-name"
             required
           />
         </div>
       </div>
 
       <div className="form-group">
-        <label>Email</label>
+        <label htmlFor="reg-email">Email</label>
         <input
+          id="reg-email"
           type="email"
           name="email"
           placeholder="Nhập email"
           value={formData.email}
           onChange={handleChange}
+          autoComplete="email"
           required
         />
       </div>
 
       <div className="form-group">
-        <label>Số điện thoại</label>
+        <label htmlFor="reg-phone">Số điện thoại</label>
         <input
+          id="reg-phone"
           type="tel"
           name="phone"
           placeholder="Nhập số điện thoại"
           value={formData.phone}
           onChange={handleChange}
+          autoComplete="tel"
           required
         />
       </div>
 
       <div className="form-group">
-        <label>Mật khẩu</label>
+        <label htmlFor="reg-password">Mật khẩu</label>
         <PasswordInput
+          id="reg-password"
           name="password"
           value={formData.password}
           onChange={handleChange}
           placeholder="Nhập mật khẩu"
+          autoComplete="new-password"
         />
       </div>
 
       <div className="form-group">
-        <label>Xác nhận mật khẩu</label>
+        <label htmlFor="reg-confirm-password">Xác nhận mật khẩu</label>
         <PasswordInput
+          id="reg-confirm-password"
           name="confirmPassword"
           value={formData.confirmPassword}
           onChange={handleChange}
           placeholder="Nhập lại mật khẩu"
+          autoComplete="new-password"
         />
       </div>
 

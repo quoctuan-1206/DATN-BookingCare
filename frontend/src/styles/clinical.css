@@ -1002,6 +1002,8 @@
 
 .clinical-file-list { display: grid; gap: 8px; }
 
+.clinical-file-item { display: flex; align-items: stretch; gap: 8px; }
+
 .clinical-file-list button {
   display: flex;
   align-items: center;
@@ -1019,6 +1021,17 @@
 .clinical-file-list button > span { display: grid; flex: 1; min-width: 0; gap: 2px; }
 .clinical-file-list button strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .clinical-file-list button small { color: #80908f; font-size: 10px; }
+
+.clinical-file-item .clinical-file-delete {
+  width: auto;
+  flex: 0 0 auto;
+  padding: 0 10px;
+  color: #b0413e;
+  border-color: #efd3d1;
+  background: #fdf4f3;
+}
+
+.clinical-file-item .clinical-file-delete:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .clinical-upload-button {
   display: inline-flex;

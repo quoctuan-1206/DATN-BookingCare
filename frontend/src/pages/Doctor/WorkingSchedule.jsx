@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout";
 import scheduleService from "../../services/schedule.service";
 import doctorService from "../../services/doctor.service";
 import { getApiErrorMessage } from "../../api/axios";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 function WorkingSchedule() {
   const { user } = useAuth();
+  const userId = user?.id;
   const [schedules, setSchedules] = useState([]);
   const [workplaces, setWorkplaces] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [saving, setSaving] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({
@@ -22,38 +24,44 @@ function WorkingSchedule() {
     consultation_type: "IN_PERSON",
   });
 
-  const loadData = useCallback(async () => {
-    if (!user?.id) return;
-
-    setLoading(true);
-    try {
-      const [doctor, scheduleResult] = await Promise.all([
-        doctorService.getDoctorById(user.id),
-        scheduleService.getSchedules({
-          doctor_id: user.id,
-          from_date: new Date().toISOString().slice(0, 10),
-          limit: 100,
-        }),
-      ]);
-
-      const wps = doctor?.workplaces || [];
-      setWorkplaces(wps);
-      setSchedules(scheduleResult.data);
-      setForm((prev) => ({
-        ...prev,
-        doctor_workplace_id: prev.doctor_workplace_id || String(wps[0]?.id || ""),
-      }));
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được lịch làm việc"));
-      setSchedules([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.id]);
+  const requestKey = `${userId ?? ""}|${reloadToken}`;
+  const loading = loadedKey !== requestKey;
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (!userId) return undefined;
+
+    let cancelled = false;
+
+    Promise.all([
+      doctorService.getDoctorById(userId),
+      scheduleService.getSchedules({
+        doctor_id: userId,
+        from_date: new Date().toISOString().slice(0, 10),
+        limit: 100,
+      }),
+    ])
+      .then(([doctor, scheduleResult]) => {
+        if (cancelled) return;
+        const wps = doctor?.workplaces || [];
+        setWorkplaces(wps);
+        setSchedules(scheduleResult.data);
+        setForm((prev) => ({
+          ...prev,
+          doctor_workplace_id: prev.doctor_workplace_id || String(wps[0]?.id || ""),
+        }));
+        setLoadedKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(error, "Không tải được lịch làm việc"));
+        setSchedules([]);
+        setLoadedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [requestKey, userId]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -113,7 +121,7 @@ function WorkingSchedule() {
         toast.success("Đã thêm khung giờ");
       }
       resetForm();
-      await loadData();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không tạo được lịch"));
     } finally {
@@ -130,7 +138,7 @@ function WorkingSchedule() {
     try {
       await scheduleService.deleteSchedule(item.id);
       toast.success("Đã xóa khung giờ");
-      loadData();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không xóa được lịch"));
     }

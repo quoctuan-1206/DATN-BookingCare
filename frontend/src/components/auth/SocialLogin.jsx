@@ -1,29 +1,29 @@
+import toast from "react-hot-toast";
+
+const providers = [
+    { id: "google", label: "Google" },
+    { id: "facebook", label: "Facebook" },
+    { id: "x", label: "X" },
+];
+
 function SocialLogin() {
+    const handleProvider = (label) => {
+        toast(`${label}: tính năng đăng nhập đang được phát triển.`);
+    };
+
     return (
         <div className="social-login">
-            <button
-                type="button"
-                className="social-btn google"
-                onClick={() => alert("Đăng nhập Google (UI tạm).")}
-            >
-                Google
-            </button>
-
-            <button
-                type="button"
-                className="social-btn facebook"
-                onClick={() => alert("Đăng nhập Facebook (UI tạm).")}
-            >
-                Facebook
-            </button>
-
-            <button
-                type="button"
-                className="social-btn x"
-                onClick={() => alert("Đăng nhập X (UI tạm).")}
-            >
-                X
-            </button>
+            {providers.map((provider) => (
+                <button
+                    key={provider.id}
+                    type="button"
+                    className={`social-btn ${provider.id}`}
+                    aria-label={`Đăng nhập bằng ${provider.label} (sắp ra mắt)`}
+                    onClick={() => handleProvider(provider.label)}
+                >
+                    {provider.label}
+                </button>
+            ))}
         </div>
     );
 }

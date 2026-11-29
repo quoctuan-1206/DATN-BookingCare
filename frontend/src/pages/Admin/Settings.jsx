@@ -1,73 +1,80 @@
 import AdminLayout from "../../components/admin/layout/AdminLayout";
+import FormPage from "../../components/admin/forms/FormPage";
+import FormSection from "../../components/admin/forms/FormSection";
+import FormField from "../../components/admin/forms/FormField";
 
 function Settings() {
-    return (
-        <AdminLayout title="Cài đặt">
-            <div className="admin-page">
-                <div className="admin-page-header">
-                    <div>
-                        <h3>Cài đặt hệ thống</h3>
-                        <p>Cấu hình thông tin chung của MediUTE</p>
-                    </div>
-                </div>
+  return (
+    <AdminLayout title="Cài đặt">
+      <FormPage
+        eyebrow="Hệ thống"
+        title="Cài đặt hệ thống"
+        description="Thông tin chung hiển thị trên các trang công khai của MediUTE."
+        backTo="/admin"
+        backLabel="Về tổng quan"
+      >
+        <form className="af-form" onSubmit={(event) => event.preventDefault()}>
+          <FormSection
+            title="Thông tin chung"
+            description="Các giá trị mặc định của hệ thống."
+          >
+            <FormField id="siteName" label="Tên hệ thống">
+              <input
+                id="siteName"
+                className="af-input"
+                type="text"
+                defaultValue="MediUTE"
+                readOnly
+              />
+            </FormField>
 
-                <div className="dashboard-card">
-                    <form
-                        className="admin-form"
-                        onSubmit={(e) => e.preventDefault()}
-                    >
-                        <div className="admin-form-group">
-                            <label htmlFor="siteName">Tên hệ thống</label>
-                            <input
-                                id="siteName"
-                                className="admin-input"
-                                type="text"
-                                defaultValue="MediUTE"
-                            />
-                        </div>
+            <FormField id="supportEmail" label="Email hỗ trợ">
+              <input
+                id="supportEmail"
+                className="af-input"
+                type="email"
+                defaultValue="support@mediute.vn"
+                readOnly
+              />
+            </FormField>
 
-                        <div className="admin-form-group">
-                            <label htmlFor="supportEmail">Email hỗ trợ</label>
-                            <input
-                                id="supportEmail"
-                                className="admin-input"
-                                type="email"
-                                defaultValue="support@mediute.vn"
-                            />
-                        </div>
+            <FormField id="hotline" label="Hotline">
+              <input
+                id="hotline"
+                className="af-input"
+                type="text"
+                defaultValue="1900 1234"
+                readOnly
+              />
+            </FormField>
 
-                        <div className="admin-form-group">
-                            <label htmlFor="hotline">Hotline</label>
-                            <input
-                                id="hotline"
-                                className="admin-input"
-                                type="text"
-                                defaultValue="1900 1234"
-                            />
-                        </div>
+            <FormField id="address" label="Địa chỉ" className="af-col-span-2">
+              <textarea
+                id="address"
+                className="af-textarea"
+                defaultValue="TP. Hồ Chí Minh, Việt Nam"
+                readOnly
+              />
+            </FormField>
+          </FormSection>
 
-                        <div className="admin-form-group">
-                            <label htmlFor="address">Địa chỉ</label>
-                            <textarea
-                                id="address"
-                                className="admin-textarea"
-                                defaultValue="TP. Hồ Chí Minh, Việt Nam"
-                            />
-                        </div>
+          <p className="af-hint">
+            Chức năng lưu cài đặt hệ thống đang được hoàn thiện và sẽ được kết
+            nối với API cấu hình ở giai đoạn tiếp theo.
+          </p>
 
-                        <div className="admin-form-actions">
-                            <button
-                                type="submit"
-                                className="admin-btn admin-btn-primary"
-                            >
-                                Lưu cài đặt
-                            </button>
-                        </div>
-                    </form>
-                </div>
+          <div className="af-actions">
+            <div className="af-actions-left" />
+            <div className="af-actions-right">
+              <button type="submit" className="af-btn af-btn--primary" disabled>
+                Lưu cài đặt
+              </button>
             </div>
-        </AdminLayout>
-    );
+          </div>
+        </form>
+      </FormPage>
+    </AdminLayout>
+  );
 }
 
 export default Settings;

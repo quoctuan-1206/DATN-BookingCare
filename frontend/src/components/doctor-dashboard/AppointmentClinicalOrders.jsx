@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarClock, ClipboardPlus, ExternalLink, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -20,52 +20,70 @@ function serviceNames(order) {
     .join(", ");
 }
 
-function AppointmentClinicalOrders({ appointment, onOrdersChange }) {
+function AppointmentClinicalOrders({
+  appointment,
+  onOrdersChange,
+  highlightOrderIds = [],
+}) {
   const appointmentId = appointment?.id;
+  const highlightedOrderIds = new Set(
+    (Array.isArray(highlightOrderIds) ? highlightOrderIds : []).map(Number),
+  );
   const [orders, setOrders] = useState([]);
   const [services, setServices] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [error, setError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [expanded, setExpanded] = useState(true);
 
-  const loadData = useCallback(async () => {
-    if (!appointmentId) return;
-    setLoading(true);
-    setError("");
-    try {
-      const [serviceResult, orderResult] = await Promise.all([
-        clinicalService.getServices({ page: 1, limit: 100, is_active: true }),
-        clinicalService.getOrders({
-          appointment_id: appointmentId,
-          page: 1,
-          limit: 100,
-        }),
-      ]);
-      const loadedOrders = orderResult.data || [];
-      setServices(serviceResult.data || []);
-      setOrders(loadedOrders);
-      onOrdersChange?.({ appointmentId, orders: loadedOrders });
-    } catch (loadError) {
-      setError(
-        getApiErrorMessage(loadError, "Không tải được chỉ định cận lâm sàng"),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [appointmentId, onOrdersChange]);
+  const requestKey = appointmentId ? `${appointmentId}|${reloadToken}` : null;
+  // Chỉ loading khi có appointment và dữ liệu của key hiện tại chưa được áp dụng.
+  const loading = Boolean(appointmentId) && loadedKey !== requestKey;
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadData();
-  }, [loadData]);
+    if (!appointmentId) return undefined;
+
+    let cancelled = false;
+
+    Promise.all([
+      clinicalService.getServices({ page: 1, limit: 100, is_active: true }),
+      clinicalService.getOrders({
+        appointment_id: appointmentId,
+        page: 1,
+        limit: 100,
+      }),
+    ])
+      .then(([serviceResult, orderResult]) => {
+        if (cancelled) return;
+        const loadedOrders = orderResult.data || [];
+        setServices(serviceResult.data || []);
+        setOrders(loadedOrders);
+        setError("");
+        onOrdersChange?.({ appointmentId, orders: loadedOrders });
+        setLoadedKey(requestKey);
+      })
+      .catch((loadError) => {
+        if (cancelled) return;
+        setError(
+          getApiErrorMessage(loadError, "Không tải được chỉ định cận lâm sàng"),
+        );
+        setLoadedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [appointmentId, onOrdersChange, requestKey]);
+
+  const reload = () => setReloadToken((token) => token + 1);
 
   const createOrder = async (payload) => {
     setSubmitting(true);
     try {
       await clinicalService.createOrder(payload);
-      await loadData();
+      setReloadToken((token) => token + 1);
       setShowForm(false);
       toast.success("Đã tạo chỉ định cận lâm sàng");
     } catch (createError) {
@@ -112,10 +130,16 @@ function AppointmentClinicalOrders({ appointment, onOrdersChange }) {
         </div>
 
         <div className="doctor-collapsible-content" hidden={!expanded}>
+          {highlightedOrderIds.size > 0 &&
+            orders.some((order) => highlightedOrderIds.has(Number(order.id))) && (
+              <p className="doctor-appointment-action-note" role="status">
+                Kết quả cận lâm sàng đã sẵn sàng. Các phiếu được đánh dấu bên dưới.
+              </p>
+            )}
           {incompleteOrderCount > 0 && (
             <p className="doctor-appointment-action-note" role="status">
               Đang chờ kết quả cận lâm sàng. Còn {incompleteOrderCount} phiếu chưa hoàn tất.{" "}
-              <button type="button" onClick={loadData} disabled={loading}>
+              <button type="button" onClick={reload} disabled={loading}>
                 Làm mới trạng thái
               </button>
             </p>
@@ -125,7 +149,7 @@ function AppointmentClinicalOrders({ appointment, onOrdersChange }) {
         ) : error ? (
           <div className="doctor-clinical-orders__state doctor-clinical-orders__state--error">
             <span>{error}</span>
-            <button type="button" onClick={loadData}>Thử lại</button>
+            <button type="button" onClick={reload}>Thử lại</button>
           </div>
         ) : orders.length === 0 ? (
           <div className="doctor-clinical-orders__empty">
@@ -145,6 +169,11 @@ function AppointmentClinicalOrders({ appointment, onOrdersChange }) {
               <Link
                 className="doctor-clinical-order"
                 key={order.id}
+                style={
+                  highlightedOrderIds.has(Number(order.id))
+                    ? { outline: "2px solid #2E8B57", outlineOffset: "2px" }
+                    : undefined
+                }
                 to={`/doctor/clinical?orderId=${order.id}`}
                 aria-label={`Xem chi tiết phiếu chỉ định ${serviceNames(order) || `#${order.id}`}`}
               >

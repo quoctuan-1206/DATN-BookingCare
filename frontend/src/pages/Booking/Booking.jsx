@@ -19,13 +19,14 @@ import toast from "react-hot-toast";
 import Header from "../../components/common/Header/Header";
 import Footer from "../../components/common/Footer/Footer";
 import PatientSelector from "../../components/booking/PatientSelector";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 import patientProfileService from "../../services/patient-profile.service";
 import appointmentService from "../../services/appointment.service";
 import paymentService from "../../services/payment.service";
 import { doctorService } from "../../services/doctor.service";
 import { getApiErrorMessage } from "../../api/axios";
 import { isBookableDate } from "../../utils/booking";
+import { mergeBookingDoctorDetails } from "../../utils/doctor-detail";
 
 const REASON_MAX = 500;
 const NOTE_MAX = 300;
@@ -42,28 +43,32 @@ function Booking() {
   const incoming = location.state;
   const initialDoctor = incoming?.doctor;
   const schedule = incoming?.schedule;
-  const [doctor, setDoctor] = useState(initialDoctor);
+  const docId = initialDoctor?.id ?? initialDoctor?.doctor_id ?? null;
+  const [freshDoctor, setFreshDoctor] = useState(null);
+
+  // Bác sĩ hiển thị = dữ liệu route state của đúng bác sĩ đó + dữ liệu tươi từ API
+  // (chỉ merge khi `id` khớp để không lẫn dữ liệu của bác sĩ trước).
+  const doctor = useMemo(() => {
+    if (!freshDoctor || Number(freshDoctor.id) !== Number(docId)) {
+      return initialDoctor;
+    }
+    return mergeBookingDoctorDetails(initialDoctor, freshDoctor.data);
+  }, [docId, freshDoctor, initialDoctor]);
 
   useEffect(() => {
-    setDoctor(incoming?.doctor);
-  }, [incoming?.doctor]);
-
-  useEffect(() => {
-    const docId = initialDoctor?.id || initialDoctor?.doctor_id;
-    if (!docId) return;
+    if (!docId) return undefined;
     let cancelled = false;
-    doctorService.getDoctorById(docId).then((fresh) => {
-      if (cancelled || !fresh) return;
-      setDoctor((prev) => ({
-        ...prev,
-        ...fresh,
-        consultationFee: fresh.consultation_fee ?? fresh.consultationFee ?? prev?.consultationFee,
-      }));
-    }).catch(() => {});
+    doctorService
+      .getDoctorById(docId)
+      .then((fresh) => {
+        if (cancelled || !fresh) return;
+        setFreshDoctor({ id: docId, data: fresh });
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [initialDoctor?.id, initialDoctor?.doctor_id]);
+  }, [docId]);
 
   const [patients, setPatients] = useState([]);
   const [loadingPatients, setLoadingPatients] = useState(true);
@@ -174,7 +179,8 @@ function Booking() {
           }
         } catch (paymentErr) {
           toast.error(
-            "Không thể tạo link thanh toán tự động, vui lòng thanh toán trong chi tiết lịch hẹn",
+            paymentErr?.response?.data?.message ||
+              "Không thể tạo link thanh toán tự động, vui lòng thanh toán trong chi tiết lịch hẹn",
           );
         }
       }

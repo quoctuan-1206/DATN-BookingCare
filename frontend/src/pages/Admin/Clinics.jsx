@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
@@ -8,31 +8,39 @@ import { getApiErrorMessage } from "../../api/axios";
 
 function Clinics() {
   const [clinics, setClinics] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState("");
   const [keyword, setKeyword] = useState("");
 
-  const fetchClinics = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = { page: 1, limit: 100 };
-      if (keyword.trim()) params.search = keyword.trim();
-
-      const result = await clinicService.getClinics(params);
-      setClinics(result.data);
-    } catch (error) {
-      toast.error(
-        getApiErrorMessage(error, "Không tải được danh sách phòng khám"),
-      );
-      setClinics([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [keyword]);
+  const requestKey = `${keyword.trim()}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
-    fetchClinics();
-  }, [fetchClinics]);
+    let cancelled = false;
+    const params = { page: 1, limit: 100 };
+    if (keyword.trim()) params.search = keyword.trim();
+
+    clinicService
+      .getClinics(params)
+      .then((result) => {
+        if (cancelled) return;
+        setClinics(result.data || []);
+        setAppliedKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(
+          getApiErrorMessage(error, "Không tải được danh sách phòng khám"),
+        );
+        setClinics([]);
+        setAppliedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [keyword, requestKey]);
 
   const handleDelete = async (clinic) => {
     const ok = window.confirm(
@@ -43,7 +51,7 @@ function Clinics() {
     try {
       await clinicService.deleteClinic(clinic.id);
       toast.success("Đã vô hiệu hóa phòng khám");
-      fetchClinics();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không xóa được phòng khám"));
     }

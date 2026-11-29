@@ -1,6 +1,17 @@
 import prisma from "../config/prisma.js";
 import { Prisma } from "@prisma/client";
-import { parseDateOnly, parseTimeOnly } from "../utils/datetime.js";
+import {
+  formatDateOnly,
+  formatTimeOnly,
+  parseDateOnly,
+  parseTimeOnly,
+} from "../utils/datetime.js";
+import {
+  getNextStatusAfterResultFile,
+  getNextStatusAfterResultUpdate,
+  isOrderCompleteForServiceType,
+  isPaymentSettled,
+} from "../utils/lab-result-policy.js";
 
 const userSummarySelect = {
   id: true,
@@ -82,6 +93,15 @@ function assertEditableOrder(order) {
   }
 }
 
+function assertPaymentSettledForProcessing(order) {
+  if (!isPaymentSettled(order)) {
+    throw transactionError(
+      "Chưa thể xử lý phiếu khi bệnh nhân chưa thanh toán",
+      409,
+    );
+  }
+}
+
 const MAX_ATTACHMENTS_PER_ORDER = 20;
 const MAX_ATTACHMENT_BYTES_PER_ORDER = 100 * 1024 * 1024;
 
@@ -94,16 +114,50 @@ async function findLockedOrder(tx, id) {
   return tx.lab_orders.findUnique({ where: { id: orderId } });
 }
 
-function hasStoredResultContent(result) {
-  const hasText = [result.result, result.findings, result.conclusion]
-    .some((value) => typeof value === "string" && value.trim().length > 0);
-  const measurements = result.measurements;
-  const hasMeasurements = Boolean(
-    measurements &&
-      typeof measurements === "object" &&
-      Object.keys(measurements).length > 0,
+const SCHEDULE_OVERLAP_MESSAGE =
+  "Khung giờ này bị trùng với lịch khác trong cùng cơ sở, loại dịch vụ và ngày";
+
+function scheduleOverlapWhere({
+  clinicId,
+  serviceType,
+  workDate,
+  startTime,
+  endTime,
+  excludeId = null,
+}) {
+  return {
+    clinic_id: Number(clinicId),
+    service_type: serviceType,
+    work_date: parseDateOnly(workDate),
+    start_time: { lt: parseTimeOnly(endTime) },
+    end_time: { gt: parseTimeOnly(startTime) },
+    ...(excludeId != null ? { id: { not: Number(excludeId) } } : {}),
+  };
+}
+
+async function lockClinicRow(tx, clinicId) {
+  const rows = await tx.$queryRaw(
+    Prisma.sql`SELECT id FROM clinics WHERE id = ${Number(clinicId)} FOR UPDATE`,
   );
-  return hasText || hasMeasurements;
+  if (!rows.length) {
+    throw transactionError("Không tìm thấy cơ sở cận lâm sàng", 404);
+  }
+}
+
+async function lockScheduleRow(tx, scheduleId) {
+  const rows = await tx.$queryRaw(
+    Prisma.sql`SELECT id FROM lab_schedules WHERE id = ${Number(scheduleId)} FOR UPDATE`,
+  );
+  if (!rows.length) {
+    throw transactionError("Không tìm thấy khung giờ cận lâm sàng", 404);
+  }
+}
+
+async function findOverlappingScheduleInTx(tx, params) {
+  return tx.lab_schedules.findFirst({
+    where: scheduleOverlapWhere(params),
+    select: { id: true, start_time: true, end_time: true },
+  });
 }
 
 async function assertAttachmentQuota(
@@ -141,15 +195,23 @@ class LabRepository {
     return prisma.lab_tests.findMany({ where, orderBy: { name: "asc" } });
   }
 
-  async findServices(where, { page, limit }) {
+  async findServices(where, { page, limit, sort = "default" }) {
     const skip = (page - 1) * limit;
+    const orderBy =
+      sort === "price_asc"
+        ? [{ price: "asc" }, { name: "asc" }]
+        : sort === "price_desc"
+          ? [{ price: "desc" }, { name: "asc" }]
+          : sort === "name"
+            ? [{ name: "asc" }]
+            : [{ service_type: "asc" }, { name: "asc" }];
     const [total, services] = await prisma.$transaction([
       prisma.lab_tests.count({ where }),
       prisma.lab_tests.findMany({
         where,
         skip,
         take: limit,
-        orderBy: [{ service_type: "asc" }, { name: "asc" }],
+        orderBy,
       }),
     ]);
     return { total, services, page, limit };
@@ -232,28 +294,98 @@ class LabRepository {
   }
 
   createSchedule(data) {
-    return prisma.lab_schedules.create({
-      data: {
-        service_type: data.service_type || "LAB",
-        clinic_id: data.clinic_id,
-        work_date: parseDateOnly(data.work_date),
-        start_time: parseTimeOnly(data.start_time),
-        end_time: parseTimeOnly(data.end_time),
-        max_orders: data.max_orders,
-      },
-      include: scheduleInclude,
+    const serviceType = data.service_type || "LAB";
+    return prisma.$transaction(async (tx) => {
+      // Khóa clinic để các request tạo schedule cùng clinic không vượt qua
+      // overlap check đồng thời.
+      await lockClinicRow(tx, data.clinic_id);
+      const overlap = await findOverlappingScheduleInTx(tx, {
+        clinicId: data.clinic_id,
+        serviceType,
+        workDate: data.work_date,
+        startTime: data.start_time,
+        endTime: data.end_time,
+      });
+      if (overlap) {
+        throw transactionError(SCHEDULE_OVERLAP_MESSAGE, 409);
+      }
+
+      return tx.lab_schedules.create({
+        data: {
+          service_type: serviceType,
+          clinic_id: data.clinic_id,
+          work_date: parseDateOnly(data.work_date),
+          start_time: parseTimeOnly(data.start_time),
+          end_time: parseTimeOnly(data.end_time),
+          max_orders: data.max_orders,
+        },
+        include: scheduleInclude,
+      });
     });
   }
 
   updateSchedule(id, data) {
-    const payload = { ...data, updated_at: new Date() };
-    if (data.work_date) payload.work_date = parseDateOnly(data.work_date);
-    if (data.start_time) payload.start_time = parseTimeOnly(data.start_time);
-    if (data.end_time) payload.end_time = parseTimeOnly(data.end_time);
-    return prisma.lab_schedules.update({
-      where: { id: Number(id) },
-      data: payload,
-      include: scheduleInclude,
+    const scheduleId = Number(id);
+    return prisma.$transaction(async (tx) => {
+      // Khóa schedule hiện tại trước, sau đó khóa các clinic liên quan theo thứ tự
+      // tăng dần để tránh deadlock khi đổi clinic.
+      await lockScheduleRow(tx, scheduleId);
+      const current = await tx.lab_schedules.findUnique({
+        where: { id: scheduleId },
+      });
+      if (!current) {
+        throw transactionError("Không tìm thấy khung giờ cận lâm sàng", 404);
+      }
+
+      const targetClinicId =
+        data.clinic_id !== undefined
+          ? Number(data.clinic_id)
+          : current.clinic_id;
+      const clinicIds = [...new Set([current.clinic_id, targetClinicId])].sort(
+        (left, right) => left - right,
+      );
+      for (const clinicId of clinicIds) {
+        await lockClinicRow(tx, clinicId);
+      }
+
+      const serviceType =
+        data.service_type !== undefined
+          ? data.service_type
+          : current.service_type;
+      const workDate =
+        data.work_date !== undefined
+          ? data.work_date
+          : formatDateOnly(current.work_date);
+      const startTime =
+        data.start_time !== undefined
+          ? data.start_time
+          : formatTimeOnly(current.start_time);
+      const endTime =
+        data.end_time !== undefined
+          ? data.end_time
+          : formatTimeOnly(current.end_time);
+
+      const overlap = await findOverlappingScheduleInTx(tx, {
+        clinicId: targetClinicId,
+        serviceType,
+        workDate,
+        startTime,
+        endTime,
+        excludeId: scheduleId,
+      });
+      if (overlap) {
+        throw transactionError(SCHEDULE_OVERLAP_MESSAGE, 409);
+      }
+
+      const payload = { ...data, updated_at: new Date() };
+      if (data.work_date) payload.work_date = parseDateOnly(data.work_date);
+      if (data.start_time) payload.start_time = parseTimeOnly(data.start_time);
+      if (data.end_time) payload.end_time = parseTimeOnly(data.end_time);
+      return tx.lab_schedules.update({
+        where: { id: scheduleId },
+        data: payload,
+        include: scheduleInclude,
+      });
     });
   }
 
@@ -443,12 +575,8 @@ class LabRepository {
       if (!allowedTransitions[current.status]?.includes(status)) {
         throw transactionError("Trạng thái phiếu đã thay đổi, vui lòng tải lại");
       }
-      if (
-        status === "IN_PROGRESS" &&
-        current.payment_amount != null &&
-        current.payment_status !== "PAID"
-      ) {
-        throw transactionError("Chưa thể tiếp nhận phiếu khi bệnh nhân chưa thanh toán", 409);
+      if (status === "IN_PROGRESS" || status === "COMPLETED") {
+        assertPaymentSettledForProcessing(current);
       }
       if (status === "COMPLETED") {
         const results = await tx.lab_results.findMany({
@@ -460,9 +588,9 @@ class LabRepository {
             measurements: true,
           },
         });
-        if (!results.length || results.some((result) => !hasStoredResultContent(result))) {
+        if (!isOrderCompleteForServiceType(current.service_type, results)) {
           throw transactionError(
-            "Cần nhập đầy đủ kết quả trước khi hoàn thành phiếu",
+            "Chưa đủ kết quả bắt buộc để hoàn thành phiếu",
             400,
           );
         }
@@ -517,6 +645,7 @@ class LabRepository {
       const current = await findLockedOrder(tx, id);
       if (!current) throw transactionError("Không tìm thấy phiếu xét nghiệm", 404);
       assertEditableOrder(current);
+      assertPaymentSettledForProcessing(current);
       await assertAttachmentQuota(
         tx,
         current.id,
@@ -546,6 +675,9 @@ class LabRepository {
         },
       });
 
+      // Upload tệp chỉ bắt đầu xử lý, không tự hoàn thành phiếu.
+      // Hoàn thành phải qua API trạng thái để kiểm tra đầy đủ kết quả.
+      const nextStatus = getNextStatusAfterResultFile(current.status);
       await tx.lab_orders.update({
         where: { id: current.id },
         data: {
@@ -554,11 +686,8 @@ class LabRepository {
           result_file_type: file.mimeType,
           result_file_size: file.size,
           result_uploaded_at: now,
-          status: "COMPLETED",
+          status: nextStatus,
           ...activeWorkData(current, actorId, now),
-          performed_by: current.performed_by ?? Number(actorId),
-          performed_at: current.performed_at ?? now,
-          completed_at: now,
         },
       });
 
@@ -570,13 +699,13 @@ class LabRepository {
           metadata: { storage_path: file.filename, legacy_endpoint: true },
         },
       });
-      if (current.status !== "COMPLETED") {
+      if (nextStatus !== current.status) {
         await tx.clinical_order_events.create({
           data: {
             lab_order_id: current.id,
             event_type: "STATUS_CHANGED",
             from_status: current.status,
-            to_status: "COMPLETED",
+            to_status: nextStatus,
             actor_id: Number(actorId),
             metadata: { legacy_endpoint: true },
           },
@@ -594,6 +723,7 @@ class LabRepository {
     return prisma.$transaction(async (tx) => {
       const currentOrder = await findLockedOrder(tx, orderId);
       assertEditableOrder(currentOrder);
+      assertPaymentSettledForProcessing(currentOrder);
       const existing = await tx.lab_results.findFirst({
         where: { id: Number(resultId), lab_order_id: Number(orderId) },
       });
@@ -608,16 +738,24 @@ class LabRepository {
         },
       });
 
-      const incomplete = autoComplete
-        ? await tx.lab_results.count({
-            where: { lab_order_id: Number(orderId), result: null },
-          })
-        : 1;
-      const nextStatus = autoComplete && incomplete === 0
-        ? "COMPLETED"
-        : currentOrder.status === "PENDING"
-          ? "IN_PROGRESS"
-          : currentOrder.status;
+      const completionResults =
+        currentOrder.status === "IN_PROGRESS" && autoComplete
+          ? await tx.lab_results.findMany({
+              where: { lab_order_id: Number(orderId) },
+              select: {
+                result: true,
+                findings: true,
+                conclusion: true,
+                measurements: true,
+              },
+            })
+          : [];
+      const nextStatus = getNextStatusAfterResultUpdate({
+        currentStatus: currentOrder.status,
+        serviceType: currentOrder.service_type,
+        results: completionResults,
+        autoComplete,
+      });
       const orderData = {};
 
       if (nextStatus === "COMPLETED") {
@@ -672,6 +810,7 @@ class LabRepository {
     return prisma.$transaction(async (tx) => {
       const currentOrder = await findLockedOrder(tx, orderId);
       assertEditableOrder(currentOrder);
+      assertPaymentSettledForProcessing(currentOrder);
       const existing = await tx.lab_results.findFirst({
         where: { lab_order_id: Number(orderId), test_id: Number(test.id) },
       });
@@ -737,6 +876,7 @@ class LabRepository {
     return prisma.$transaction(async (tx) => {
       const currentOrder = await findLockedOrder(tx, orderId);
       assertEditableOrder(currentOrder);
+      assertPaymentSettledForProcessing(currentOrder);
       await assertAttachmentQuota(tx, currentOrder.id, file.size);
       const attachment = await tx.clinical_attachments.create({
         data: {

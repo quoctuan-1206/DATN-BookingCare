@@ -11,7 +11,7 @@ import {
     FlaskConical,
     HeartPulse,
 } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 import { resolveMediaUrl } from "../../utils/media";
 
 const DEFAULT_AVATAR =
@@ -57,7 +57,7 @@ function PatientSidebar() {
                 <p>Bệnh nhân</p>
             </div>
 
-            <nav className="patient-nav">
+            <nav className="patient-nav" aria-label="Điều hướng bệnh nhân">
                 <div className="patient-menu-group">
                     <button
                         type="button"

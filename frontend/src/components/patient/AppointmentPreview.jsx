@@ -36,7 +36,9 @@ function formatCreatedAt(value) {
 
 function AppointmentPreview({ appointment, cancelling, onClose, onCancel }) {
   const [medicalRecordId, setMedicalRecordId] = useState(null);
-  const [loadingRecord, setLoadingRecord] = useState(false);
+  const [loadingRecord, setLoadingRecord] = useState(
+    Boolean(appointment.has_medical_record),
+  );
   const avatar = resolveMediaUrl(appointment.doctor_avatar);
   const statusClass = STATUS_CLASS[appointment.status] || "pending";
   const canManage = ["PENDING", "CONFIRMED"].includes(appointment.status);
@@ -46,14 +48,9 @@ function AppointmentPreview({ appointment, cancelling, onClose, onCancel }) {
   }[appointment.consultation_type] || "Chưa có thông tin";
 
   useEffect(() => {
-    let cancelled = false;
-    setMedicalRecordId(null);
-    if (!appointment.has_medical_record) {
-      setLoadingRecord(false);
-      return undefined;
-    }
+    if (!appointment.has_medical_record) return undefined;
 
-    setLoadingRecord(true);
+    let cancelled = false;
     medicalRecordService.getByAppointmentId(appointment.id)
       .then((record) => {
         if (!cancelled) setMedicalRecordId(record?.id || null);

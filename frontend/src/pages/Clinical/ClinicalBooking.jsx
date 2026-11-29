@@ -21,7 +21,7 @@ import Header from "../../components/common/Header/Header";
 import Footer from "../../components/common/Footer/Footer";
 import PatientSelector from "../../components/booking/PatientSelector";
 import { CLINICAL_TYPE_LABEL } from "../../components/clinical/clinical.constants";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 import { getApiErrorMessage } from "../../api/axios";
 import clinicalService from "../../services/clinical.service";
 import paymentService from "../../services/payment.service";

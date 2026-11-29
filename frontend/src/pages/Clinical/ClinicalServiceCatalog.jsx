@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -22,6 +22,10 @@ import { CLINICAL_TYPES, CLINICAL_TYPE_LABEL } from "../../components/clinical/c
 import { getApiErrorMessage } from "../../api/axios";
 import clinicalService from "../../services/clinical.service";
 import { resolveMediaUrl } from "../../utils/media";
+import {
+  buildCatalogQuery,
+  normalizeCatalogPagination,
+} from "../../utils/clinical-catalog";
 
 const PAGE_SIZE = 9;
 const CLINICAL_TYPE_ICONS = {
@@ -101,6 +105,12 @@ function ClinicalServiceCatalog() {
   const [searchParams, setSearchParams] = useSearchParams();
   const serviceType = searchParams.get("service_type") || "";
   const [services, setServices] = useState([]);
+  const [pagination, setPagination] = useState({
+    total: 0,
+    page: 1,
+    limit: PAGE_SIZE,
+    totalPages: 1,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -118,20 +128,36 @@ function ClinicalServiceCatalog() {
     async function loadServices() {
       setLoading(true);
       setError("");
+      // Không giữ dữ liệu của filter/page cũ.
+      setServices([]);
+
+      const query = buildCatalogQuery({
+        page,
+        limit: PAGE_SIZE,
+        serviceType: activeServiceType,
+        bookingMode: "SELF_BOOKING",
+        search,
+        sort: sortBy,
+      });
+
       try {
-        const data = await clinicalService.getPublicServices({
-          booking_mode: "SELF_BOOKING",
-        });
-        if (!cancelled) setServices(data);
+        const response = await clinicalService.getPublicServices(query);
+        if (cancelled) return;
+        setServices(response.data || []);
+        setPagination(
+          normalizeCatalogPagination(response.pagination, {
+            page: query.page,
+            limit: query.limit,
+          }),
+        );
       } catch (loadError) {
-        if (!cancelled) {
-          const message = getApiErrorMessage(
-            loadError,
-            "Không tải được danh sách dịch vụ cận lâm sàng",
-          );
-          setError(message);
-          toast.error(message);
-        }
+        if (cancelled) return;
+        const message = getApiErrorMessage(
+          loadError,
+          "Không tải được danh sách dịch vụ cận lâm sàng",
+        );
+        setError(message);
+        toast.error(message);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -141,30 +167,9 @@ function ClinicalServiceCatalog() {
     return () => {
       cancelled = true;
     };
-  }, [reload]);
+  }, [activeServiceType, page, reload, search, sortBy]);
 
-  const filteredServices = useMemo(() => {
-    const keyword = search.trim().toLocaleLowerCase("vi-VN");
-    const matching = services.filter((service) => {
-      const matchesType = !activeServiceType || service.service_type === activeServiceType;
-      const matchesName = !keyword ||
-        String(service.name || "").toLocaleLowerCase("vi-VN").includes(keyword);
-      return matchesType && matchesName;
-    });
-
-    if (sortBy === "price-asc") {
-      matching.sort((left, right) => Number(left.price ?? Infinity) - Number(right.price ?? Infinity));
-    } else if (sortBy === "price-desc") {
-      matching.sort((left, right) => Number(right.price ?? -Infinity) - Number(left.price ?? -Infinity));
-    } else if (sortBy === "name") {
-      matching.sort((left, right) => String(left.name || "").localeCompare(String(right.name || ""), "vi"));
-    }
-
-    return matching;
-  }, [services, activeServiceType, search, sortBy]);
-
-  const pageCount = Math.ceil(filteredServices.length / PAGE_SIZE);
-  const visibleServices = filteredServices.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageCount = pagination.totalPages;
 
   function selectType(value) {
     setPage(1);
@@ -254,7 +259,7 @@ function ClinicalServiceCatalog() {
 
           {!loading && !error ? (
             <div className="clinical-public-results">
-              <p aria-live="polite">Tìm thấy <strong>{filteredServices.length}</strong> dịch vụ</p>
+              <p aria-live="polite">Tìm thấy <strong>{pagination.total}</strong> dịch vụ</p>
               <label>
                 <span>Sắp xếp</span>
                 <select
@@ -297,7 +302,7 @@ function ClinicalServiceCatalog() {
                   <RotateCcw size={16} /> Thử lại
                 </button>
               </div>
-            ) : filteredServices.length === 0 ? (
+            ) : services.length === 0 ? (
               <div className="clinical-catalog-state" role="status">
                 <Search size={34} />
                 <h2>Không tìm thấy dịch vụ phù hợp</h2>
@@ -306,7 +311,7 @@ function ClinicalServiceCatalog() {
               </div>
             ) : (
               <div className="clinical-public-grid">
-                {visibleServices.map((service) => (
+                {services.map((service) => (
                   <ClinicalServiceCard key={service.id} service={service} />
                 ))}
               </div>
@@ -315,21 +320,21 @@ function ClinicalServiceCatalog() {
 
           {!loading && !error && pageCount > 1 ? (
             <nav className="clinical-public-pagination" aria-label="Phân trang dịch vụ">
-              <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page === 1} aria-label="Trang trước">
+              <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={pagination.page === 1} aria-label="Trang trước">
                 <ChevronLeft size={17} /> <span>Trước</span>
               </button>
               {Array.from({ length: pageCount }, (_, index) => index + 1).map((pageNumber) => (
                 <button
                   key={pageNumber}
                   type="button"
-                  className={pageNumber === page ? "is-active" : ""}
-                  aria-current={pageNumber === page ? "page" : undefined}
+                  className={pageNumber === pagination.page ? "is-active" : ""}
+                  aria-current={pageNumber === pagination.page ? "page" : undefined}
                   onClick={() => setPage(pageNumber)}
                 >
                   {pageNumber}
                 </button>
               ))}
-              <button type="button" onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={page === pageCount} aria-label="Trang tiếp theo">
+              <button type="button" onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={pagination.page === pageCount} aria-label="Trang tiếp theo">
                 <span>Tiếp</span> <ChevronRight size={17} />
               </button>
             </nav>

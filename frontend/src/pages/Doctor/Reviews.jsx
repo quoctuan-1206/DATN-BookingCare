@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout";
 import reviewService from "../../services/review.service";
 import { getApiErrorMessage } from "../../api/axios";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 function formatDate(value) {
   if (!value) return "";

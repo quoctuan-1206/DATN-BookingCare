@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -24,7 +24,7 @@ import StaffLayout from "../../components/staff/StaffLayout";
 import { getApiErrorMessage } from "../../api/axios";
 import clinicService from "../../services/clinic.service";
 import clinicalService from "../../services/clinical.service";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 const SERVICE_TYPES = CLINICAL_TYPES.filter((item) => item.value !== "ALL");
 const MINIMUM_DATE = new Date(Date.now() + 7 * 60 * 60 * 1000)
@@ -41,6 +41,8 @@ const EMPTY_FORM = {
 
 function StaffClinicalSchedules() {
   const { user, loading: authLoading } = useAuth();
+  const roleName = user?.role?.name;
+  const staffClinic = user?.clinics ?? null;
   const [clinics, setClinics] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [statsSchedules, setStatsSchedules] = useState([]);
@@ -52,54 +54,56 @@ function StaffClinicalSchedules() {
   const [previewOpen, setPreviewOpen] = useState(true);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedKey, setLoadedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const staffUser = user?.role?.name === "STAFF";
-      const [clinicResponse, scheduleResponse, statsResponse] = await Promise.all([
-        staffUser
-          ? Promise.resolve({ data: user?.clinics ? [user.clinics] : [] })
-          : clinicService.getClinics({ page: 1, limit: 100 }),
-        clinicalService.getSchedules({
-          page: 1,
-          limit: 200,
-          ...(type !== "ALL" ? { service_type: type } : {}),
-        }),
-        type === "ALL"
-          ? Promise.resolve(null)
-          : clinicalService.getSchedules({ page: 1, limit: 200 }),
-      ]);
-      const clinicData = (clinicResponse.data || []).filter((clinic) => clinic.is_active !== false);
-      setClinics(clinicData);
-      setSchedules(scheduleResponse.data || []);
-      setStatsSchedules((statsResponse || scheduleResponse).data || []);
-      setForm((current) => ({
-        ...current,
-        clinic_id: current.clinic_id || clinicData[0]?.id || "",
-      }));
-    } catch (loadError) {
-      const message = getApiErrorMessage(
-        loadError,
-        "Không tải được lịch cận lâm sàng",
-      );
-      setError(message);
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [type, user?.role?.name, user?.clinic_id, user?.clinics?.name]);
+  const canLoad = ["STAFF", "Admin"].includes(roleName);
+  const requestKey = `${roleName ?? ""}|${staffClinic?.id ?? ""}|${reloadToken}`;
+  const loading = canLoad && loadedKey !== requestKey;
 
   useEffect(() => {
-    if (["STAFF", "Admin"].includes(user?.role?.name)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      loadData();
-    }
-  }, [loadData, user?.role?.name]);
+    if (!canLoad) return undefined;
+
+    let cancelled = false;
+    const staffUser = roleName === "STAFF";
+
+    Promise.all([
+      staffUser
+        ? Promise.resolve({ data: staffClinic ? [staffClinic] : [] })
+        : clinicService.getClinics({ page: 1, limit: 100 }),
+      clinicalService.getSchedules({ page: 1, limit: 200 }),
+    ])
+      .then(([clinicResponse, scheduleResponse]) => {
+        if (cancelled) return;
+        const clinicData = (clinicResponse.data || []).filter((clinic) => clinic.is_active !== false);
+        const scheduleData = scheduleResponse.data || [];
+        setClinics(clinicData);
+        setSchedules(scheduleData);
+        setStatsSchedules(scheduleData);
+        setForm((current) => ({
+          ...current,
+          clinic_id: current.clinic_id || clinicData[0]?.id || "",
+        }));
+        setError("");
+        setLoadedKey(requestKey);
+      })
+      .catch((loadError) => {
+        if (cancelled) return;
+        const message = getApiErrorMessage(
+          loadError,
+          "Không tải được lịch cận lâm sàng",
+        );
+        setError(message);
+        toast.error(message);
+        setLoadedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canLoad, requestKey, roleName, staffClinic]);
 
   const counts = useMemo(() => ({
     total: statsSchedules.length,
@@ -111,6 +115,7 @@ function StaffClinicalSchedules() {
   const visibleSchedules = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("vi");
     return schedules.filter((schedule) => {
+      const matchesType = type === "ALL" || schedule.service_type === type;
       const matchesSearch = !query || [
         schedule.clinic_name,
         schedule.clinic_address,
@@ -123,9 +128,9 @@ function StaffClinicalSchedules() {
         || (statusFilter === "PAUSED" && !schedule.is_active)
         || (statusFilter === "AVAILABLE" && schedule.is_active && schedule.available)
         || (statusFilter === "FULL" && schedule.is_active && !schedule.available);
-      return matchesSearch && matchesStatus;
+      return matchesType && matchesSearch && matchesStatus;
     });
-  }, [schedules, search, statusFilter]);
+  }, [schedules, search, statusFilter, type]);
 
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(visibleSchedules.length / pageSize));
@@ -144,6 +149,10 @@ function StaffClinicalSchedules() {
 
   const saveSchedule = async (event) => {
     event.preventDefault();
+    if (form.start_time >= form.end_time) {
+      toast.error("Giờ kết thúc phải sau giờ bắt đầu");
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -159,7 +168,7 @@ function StaffClinicalSchedules() {
         toast.success("Đã tạo lịch cận lâm sàng");
       }
       resetForm();
-      await loadData();
+      setReloadToken((token) => token + 1);
     } catch (saveError) {
       toast.error(
         getApiErrorMessage(saveError, "Không lưu được lịch cận lâm sàng"),
@@ -191,7 +200,7 @@ function StaffClinicalSchedules() {
       toast.success(
         schedule.is_active ? "Đã tạm ngừng nhận lịch" : "Đã mở lại khung giờ",
       );
-      await loadData();
+      setReloadToken((token) => token + 1);
     } catch (toggleError) {
       toast.error(
         getApiErrorMessage(toggleError, "Không cập nhật được khung giờ"),
@@ -214,7 +223,7 @@ function StaffClinicalSchedules() {
       toast.success("Đã xóa lịch cận lâm sàng");
       if (editingId === schedule.id) resetForm();
       if (selectedScheduleId === schedule.id) setSelectedScheduleId(null);
-      await loadData();
+      setReloadToken((token) => token + 1);
     } catch (deleteError) {
       toast.error(
         getApiErrorMessage(deleteError, "Không xóa được khung giờ"),
@@ -307,7 +316,7 @@ function StaffClinicalSchedules() {
                   clinic_id: event.target.value,
                 }))}
                 required
-                disabled={user?.role?.name === "STAFF" || !clinics.length}
+                disabled={roleName === "STAFF" || !clinics.length}
               >
                 <option value="">Chọn cơ sở</option>
                 {clinics.map((clinic) => (
@@ -405,7 +414,7 @@ function StaffClinicalSchedules() {
           ) : error ? (
             <div className="clinical-state clinical-state--error">
               <CalendarClock size={30} /><h3>Không tải được lịch</h3><p>{error}</p>
-              <button type="button" className="clinical-button clinical-button--secondary" onClick={loadData}>
+              <button type="button" className="clinical-button clinical-button--secondary" onClick={() => setReloadToken((token) => token + 1)}>
                 <RefreshCcw size={16} /> Thử lại
               </button>
             </div>
@@ -436,6 +445,7 @@ function StaffClinicalSchedules() {
                       <td><span className={`clinical-schedule-status clinical-schedule-status--${!schedule.is_active ? "paused" : schedule.available ? "available" : "full"}`}>{!schedule.is_active ? "Tạm ngừng" : schedule.available ? "Đang nhận lịch" : "Đã đầy"}</span></td>
                       <td onClick={(event) => event.stopPropagation()}>
                         <div className="staff-lab-row-actions">
+                          <button type="button" className="admin-btn admin-btn-secondary" onClick={() => { setSelectedScheduleId(schedule.id); setPreviewOpen(true); }} disabled={saving}>Xem</button>
                           <button type="button" className="admin-btn admin-btn-secondary" onClick={() => startEditing(schedule)} disabled={saving}>Sửa</button>
                           <button type="button" className="admin-btn admin-btn-secondary" onClick={() => toggleSchedule(schedule)} disabled={saving}>{schedule.is_active ? "Tạm ngừng" : "Mở lại"}</button>
                           {schedule.order_count === 0 && (

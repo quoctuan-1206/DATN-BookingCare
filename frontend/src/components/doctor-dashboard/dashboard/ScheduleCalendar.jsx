@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 const WEEK_LABELS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
@@ -16,11 +16,16 @@ function ScheduleCalendar({
   selectedDate,
   loading = false,
 }) {
-  const [activeDate, setActiveDate] = useState(selectedDate);
+  const [pickedDate, setPickedDate] = useState(null);
+  const [prevSelectedDate, setPrevSelectedDate] = useState(selectedDate);
 
-  useEffect(() => {
-    if (selectedDate) setActiveDate(selectedDate);
-  }, [selectedDate]);
+  // Khi prop selectedDate đổi, bỏ lựa chọn thủ công để quay về ngày do trang cha chỉ định
+  if (selectedDate !== prevSelectedDate) {
+    setPrevSelectedDate(selectedDate);
+    setPickedDate(null);
+  }
+
+  const activeDate = pickedDate ?? selectedDate;
 
   const days = useMemo(() => {
     if (!weekStart) return [];
@@ -96,7 +101,8 @@ function ScheduleCalendar({
             key={day.key}
             type="button"
             className={`doctor-week-day${day.active ? " active" : ""}`}
-            onClick={() => setActiveDate(day.key)}
+            aria-pressed={day.active}
+            onClick={() => setPickedDate(day.key)}
           >
             <span className="doctor-week-label">{day.label}</span>
             <strong className="doctor-week-date">{day.date}</strong>

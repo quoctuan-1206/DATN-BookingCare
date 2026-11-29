@@ -29,6 +29,11 @@ import "./styles/clinical.css";
 import "./styles/inventory.css";
 import "./styles/staff-dashboard.css";
 import "./styles/staff-appointments.css";
+import "./styles/phase8.css";
+import "./styles/admin-shell.css";
+import "./styles/admin-dashboard.css";
+import "./styles/admin-forms.css";
+import "./styles/portal-shared.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
@@ -36,7 +41,27 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       <AuthProvider>
         <NotificationRealtime />
         <App />
-        <Toaster position="top-right" />
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            style: {
+              borderRadius: "12px",
+              border: "1px solid #e6edf7",
+              background: "#ffffff",
+              color: "#0f172a",
+              fontSize: "13px",
+              fontFamily:
+                '"Figtree", "Segoe UI", system-ui, -apple-system, sans-serif',
+              boxShadow: "0 14px 34px rgba(15, 23, 42, 0.14)",
+            },
+            success: {
+              iconTheme: { primary: "#0d9488", secondary: "#ffffff" },
+            },
+            error: {
+              iconTheme: { primary: "#dc2626", secondary: "#ffffff" },
+            },
+          }}
+        />
       </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>,

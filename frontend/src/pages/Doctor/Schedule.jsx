@@ -1,38 +1,46 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout";
 import scheduleService from "../../services/schedule.service";
 import { getApiErrorMessage } from "../../api/axios";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 function Schedule() {
   const { user } = useAuth();
+  const userId = user?.id;
   const [schedules, setSchedules] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
 
+  const loading = !loaded;
   const today = new Date().toISOString().slice(0, 10);
 
-  const load = useCallback(async () => {
-    if (!user?.id) return;
-    setLoading(true);
-    try {
-      const result = await scheduleService.getSchedules({
-        doctor_id: user.id,
+  useEffect(() => {
+    if (!userId) return undefined;
+
+    let cancelled = false;
+
+    scheduleService
+      .getSchedules({
+        doctor_id: userId,
         work_date: today,
         limit: 50,
+      })
+      .then((result) => {
+        if (cancelled) return;
+        setSchedules(result.data);
+        setLoaded(true);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(error, "Không tải được lịch hôm nay"));
+        setSchedules([]);
+        setLoaded(true);
       });
-      setSchedules(result.data);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được lịch hôm nay"));
-      setSchedules([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [user?.id, today]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+    return () => {
+      cancelled = true;
+    };
+  }, [today, userId]);
 
   return (
     <DoctorLayout title="Lịch hôm nay">

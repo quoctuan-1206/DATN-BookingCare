@@ -1,9 +1,20 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
-import doctorService from "../../services/doctor.service";
+import FormPage from "../../components/admin/forms/FormPage";
+import FormSection from "../../components/admin/forms/FormSection";
+import FormField from "../../components/admin/forms/FormField";
+import FormActions from "../../components/admin/forms/FormActions";
+import FormErrorSummary from "../../components/admin/forms/FormErrorSummary";
+import FormLoading from "../../components/admin/forms/FormLoading";
 import ImageUploadField from "../../components/admin/ImageUploadField";
+import {
+  clearFieldError,
+  focusErrorSummary,
+  isBlank,
+} from "../../components/admin/forms/form-utils";
+import doctorService from "../../services/doctor.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function DoctorEdit() {
@@ -11,6 +22,7 @@ function DoctorEdit() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState({});
   const [formData, setFormData] = useState({
     last_name: "",
     first_name: "",
@@ -54,13 +66,36 @@ function DoctorEdit() {
     };
   }, [id, navigate]);
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setFormData((previous) => ({ ...previous, [name]: value }));
+    clearFieldError(setErrors, name);
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const validate = () => {
+    const nextErrors = {};
+
+    if (isBlank(formData.last_name)) {
+      nextErrors.last_name = "Vui lòng nhập họ của bác sĩ.";
+    }
+
+    if (isBlank(formData.first_name)) {
+      nextErrors.first_name = "Vui lòng nhập tên của bác sĩ.";
+    }
+
+    setErrors(nextErrors);
+
+    if (Object.keys(nextErrors).length > 0) {
+      focusErrorSummary();
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    if (saving || !validate()) return;
     setSaving(true);
 
     try {
@@ -84,130 +119,134 @@ function DoctorEdit() {
 
   return (
     <AdminLayout title="Sửa bác sĩ">
-      <div className="admin-page">
-        <div className="admin-page-header">
-          <div>
-            <h3>Sửa thông tin bác sĩ</h3>
-            <p>Cập nhật hồ sơ bác sĩ</p>
-          </div>
-          <div className="admin-page-actions">
-            <Link
-              to="/admin/doctors"
-              className="admin-btn admin-btn-secondary"
-            >
-              Quay lại
-            </Link>
-          </div>
-        </div>
+      <FormPage
+        eyebrow="Chỉnh sửa"
+        title="Sửa thông tin bác sĩ"
+        description="Cập nhật hồ sơ, thông tin chuyên môn và ảnh đại diện của bác sĩ."
+        backTo="/admin/doctors"
+      >
+        {loading ? (
+          <FormLoading rows={6} />
+        ) : (
+          <form className="af-form" onSubmit={handleSubmit} noValidate>
+            <FormErrorSummary errors={errors} />
 
-        <div className="dashboard-card">
-          {loading ? (
-            <p>Đang tải...</p>
-          ) : (
-            <form className="admin-form" onSubmit={handleSubmit}>
-              <div className="admin-form-group">
-                <label htmlFor="last_name">Họ</label>
+            <FormSection
+              title="Thông tin cá nhân"
+              description="Thông tin nhận diện và liên hệ của bác sĩ."
+            >
+              <FormField
+                id="last_name"
+                label="Họ"
+                required
+                error={errors.last_name}
+              >
                 <input
-                  id="last_name"
+                  className="af-input"
                   name="last_name"
-                  className="admin-input"
                   type="text"
                   value={formData.last_name}
                   onChange={handleChange}
-                  required
+                  autoComplete="family-name"
                 />
-              </div>
+              </FormField>
 
-              <div className="admin-form-group">
-                <label htmlFor="first_name">Tên</label>
+              <FormField
+                id="first_name"
+                label="Tên"
+                required
+                error={errors.first_name}
+              >
                 <input
-                  id="first_name"
+                  className="af-input"
                   name="first_name"
-                  className="admin-input"
                   type="text"
                   value={formData.first_name}
                   onChange={handleChange}
-                  required
+                  autoComplete="given-name"
                 />
-              </div>
+              </FormField>
 
-              <div className="admin-form-group">
-                <label htmlFor="phone">Số điện thoại</label>
+              <FormField id="phone" label="Số điện thoại">
                 <input
-                  id="phone"
+                  className="af-input"
                   name="phone"
-                  className="admin-input"
-                  type="text"
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="0901 234 567"
                   value={formData.phone}
                   onChange={handleChange}
+                  autoComplete="tel"
+                />
+              </FormField>
+
+              <div className="af-col-span-2">
+                <ImageUploadField
+                  label="Ảnh đại diện"
+                  inputId="avatar"
+                  aspect={1}
+                  shape="circle"
+                  value={formData.avatar}
+                  onChange={(url) =>
+                    setFormData((previous) => ({ ...previous, avatar: url }))
+                  }
                 />
               </div>
+            </FormSection>
 
-              <div className="admin-form-group">
-                <label htmlFor="degree">Học vị</label>
+            <FormSection
+              title="Thông tin chuyên môn"
+              description="Học vị và chức danh hiển thị trên hồ sơ bác sĩ."
+            >
+              <FormField id="degree" label="Học vị">
                 <input
-                  id="degree"
+                  className="af-input"
                   name="degree"
-                  className="admin-input"
                   type="text"
+                  placeholder="Ví dụ: TS.BS"
                   value={formData.degree}
                   onChange={handleChange}
                 />
-              </div>
+              </FormField>
 
-              <div className="admin-form-group">
-                <label htmlFor="position">Chức danh</label>
+              <FormField id="position" label="Chức danh">
                 <input
-                  id="position"
+                  className="af-input"
                   name="position"
-                  className="admin-input"
                   type="text"
+                  placeholder="Ví dụ: Bác sĩ điều trị"
                   value={formData.position}
                   onChange={handleChange}
                 />
-              </div>
+              </FormField>
+            </FormSection>
 
-              <ImageUploadField
-                label="Ảnh đại diện"
-                inputId="avatar"
-                aspect={1}
-                shape="circle"
-                value={formData.avatar}
-                onChange={(url) =>
-                  setFormData((prev) => ({ ...prev, avatar: url }))
-                }
-              />
-
-              <div className="admin-form-group">
-                <label htmlFor="biography">Tiểu sử</label>
+            <FormSection
+              title="Giới thiệu"
+              description="Thông tin tóm tắt về kinh nghiệm và chuyên môn."
+              columns={1}
+            >
+              <FormField id="biography" label="Tiểu sử">
                 <textarea
-                  id="biography"
+                  className="af-textarea"
                   name="biography"
-                  className="admin-textarea"
+                  rows={6}
+                  placeholder="Tóm tắt quá trình đào tạo, kinh nghiệm và thế mạnh chuyên môn..."
                   value={formData.biography}
                   onChange={handleChange}
                 />
-              </div>
+              </FormField>
+            </FormSection>
 
-              <div className="admin-form-actions">
-                <button
-                  type="submit"
-                  className="admin-btn admin-btn-primary"
-                  disabled={saving}
-                >
-                  {saving ? "Đang lưu..." : "Lưu thay đổi"}
-                </button>
-                <Link
-                  to="/admin/doctors"
-                  className="admin-btn admin-btn-secondary"
-                >
-                  Hủy
-                </Link>
-              </div>
-            </form>
-          )}
-        </div>
-      </div>
+            <FormActions
+              cancelTo="/admin/doctors"
+              submitLabel="Lưu thay đổi"
+              loading={saving}
+              loadingLabel="Đang lưu thay đổi..."
+            />
+          </form>
+        )}
+      </FormPage>
     </AdminLayout>
   );
 }

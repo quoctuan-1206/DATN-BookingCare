@@ -58,10 +58,10 @@ function DetailRow({ label, value }) {
 function AppointmentDetail() {
   const { id } = useParams();
   const [appointment, setAppointment] = useState(null);
-  const [medicalRecord, setMedicalRecord] = useState(null);
+  const [recordInfo, setRecordInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
-  const [queuePosition, setQueuePosition] = useState(null);
+  const [queueInfo, setQueueInfo] = useState(null);
   const [showReschedule, setShowReschedule] = useState(false);
   const [scheduleOptions, setScheduleOptions] = useState([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState("");
@@ -74,6 +74,16 @@ function AppointmentDetail() {
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(false);
+
+  // Chỉ dùng dữ liệu phụ của đúng lịch hẹn hiện tại, tránh hiển thị dữ liệu của lịch trước
+  const medicalRecord =
+    recordInfo && recordInfo.appointmentId === appointment?.id
+      ? recordInfo.record
+      : null;
+  const queuePosition =
+    queueInfo && queueInfo.appointmentId === appointment?.id
+      ? queueInfo.data
+      : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -100,33 +110,30 @@ function AppointmentDetail() {
   }, [id]);
 
   useEffect(() => {
-    if (!appointment?.queue_number) {
-      setQueuePosition(null);
-      return;
-    }
+    if (!appointment?.queue_number) return undefined;
+
+    const appointmentId = appointment.id;
     let cancelled = false;
-    appointmentService.getQueuePosition(appointment.id)
-      .then((data) => !cancelled && setQueuePosition(data))
-      .catch(() => !cancelled && setQueuePosition(null));
+
+    appointmentService.getQueuePosition(appointmentId)
+      .then((data) => !cancelled && setQueueInfo({ appointmentId, data }))
+      .catch(() => !cancelled && setQueueInfo({ appointmentId, data: null }));
+
     return () => { cancelled = true; };
   }, [appointment?.id, appointment?.status, appointment?.queue_number]);
 
   useEffect(() => {
-    if (!appointment || appointment.status !== "COMPLETED") {
-      setMedicalRecord(null);
-      return;
-    }
+    if (!appointment || appointment.status !== "COMPLETED") return undefined;
 
+    const appointmentId = appointment.id;
     let cancelled = false;
 
     async function loadRecord() {
       try {
-        const record = await medicalRecordService.getByAppointmentId(
-          appointment.id,
-        );
-        if (!cancelled) setMedicalRecord(record);
+        const record = await medicalRecordService.getByAppointmentId(appointmentId);
+        if (!cancelled) setRecordInfo({ appointmentId, record });
       } catch {
-        if (!cancelled) setMedicalRecord(null);
+        if (!cancelled) setRecordInfo({ appointmentId, record: null });
       }
     }
 
@@ -226,37 +233,49 @@ function AppointmentDetail() {
   };
 
   const clinicInvoice = appointment?.clinic_fee_invoice;
+  const expiresAt = clinicInvoice?.payment_expires_at ?? null;
   const [retryingPayment, setRetryingPayment] = useState(false);
-  const [remainingSeconds, setRemainingSeconds] = useState(() =>
-    clinicInvoice
-      ? computeRemainingSeconds(clinicInvoice.payment_expires_at)
-      : 0,
-  );
+
+  // Countdown chỉ có ý nghĩa khi lịch hẹn còn PENDING và hóa đơn chưa thanh toán.
+  const payable =
+    Boolean(clinicInvoice) &&
+    clinicInvoice.payment_status === "UNPAID" &&
+    appointment?.status === "PENDING";
+  // Khóa theo đúng hóa đơn + hạn thanh toán: đổi invoice/hạn là tính lại từ đầu.
+  const countdownKey = payable
+    ? `${clinicInvoice.id ?? ""}|${expiresAt ?? ""}`
+    : null;
+
+  const [countdown, setCountdown] = useState({ key: null, seconds: 0 });
+
+  // Điều chỉnh state ngay trong render khi key đổi, thay vì setState đồng bộ
+  // trong effect. `computeRemainingSeconds` tự lấy `now` bên trong utils nên
+  // render không gọi trực tiếp Date.now().
+  if (countdown.key !== countdownKey) {
+    setCountdown({
+      key: countdownKey,
+      seconds: payable ? computeRemainingSeconds(expiresAt) : 0,
+    });
+  }
 
   useEffect(() => {
-    if (
-      !clinicInvoice ||
-      clinicInvoice.payment_status !== "UNPAID" ||
-      appointment?.status !== "PENDING"
-    ) {
-      setRemainingSeconds(0);
-      return;
-    }
-
-    setRemainingSeconds(
-      computeRemainingSeconds(clinicInvoice.payment_expires_at),
-    );
+    if (!payable) return undefined;
 
     const interval = setInterval(() => {
-      const sec = computeRemainingSeconds(clinicInvoice.payment_expires_at);
-      setRemainingSeconds(sec);
-      if (sec <= 0) {
+      const seconds = computeRemainingSeconds(expiresAt);
+      // Bỏ qua tick của countdown cũ nếu hóa đơn/hạn đã đổi.
+      setCountdown((current) =>
+        current.key === countdownKey ? { key: countdownKey, seconds } : current,
+      );
+      if (seconds <= 0) {
         clearInterval(interval);
       }
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [clinicInvoice, appointment?.status]);
+  }, [countdownKey, expiresAt, payable]);
+
+  const remainingSeconds = payable ? countdown.seconds : 0;
 
   const handleRetryPayment = async () => {
     if (!clinicInvoice?.id) return;
@@ -576,6 +595,7 @@ function AppointmentDetail() {
             </div>
 
             <PatientPrescriptionView
+              key={medicalRecord.id}
               medicalRecordId={medicalRecord.id}
               hasPrescription={medicalRecord.has_prescription}
             />

@@ -16,28 +16,37 @@ function formatDate(value) {
 
 function Reviews() {
   const [reviews, setReviews] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [total, setTotal] = useState(0);
 
-  async function load(p = page) {
-    setLoading(true);
-    try {
-      const result = await reviewService.getReviews({ page: p, limit: 20 });
-      setReviews(result.data || []);
-      setTotalPages(result.pagination?.total_pages || 0);
-      setTotal(result.pagination?.total || 0);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được đánh giá"));
-    } finally {
-      setLoading(false);
-    }
-  }
+  const requestKey = `${page}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
-    load(page);
-  }, [page]);
+    let cancelled = false;
+
+    reviewService
+      .getReviews({ page, limit: 20 })
+      .then((result) => {
+        if (cancelled) return;
+        setReviews(result.data || []);
+        setTotalPages(result.pagination?.total_pages || 0);
+        setTotal(result.pagination?.total || 0);
+        setAppliedKey(requestKey);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(error, "Không tải được đánh giá"));
+        setAppliedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [page, requestKey]);
 
   const handleDelete = async (id) => {
     const ok = window.confirm("Xóa đánh giá này?");
@@ -46,7 +55,7 @@ function Reviews() {
     try {
       await reviewService.deleteReview(id);
       toast.success("Đã xóa đánh giá");
-      load(page);
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không xóa được"));
     }

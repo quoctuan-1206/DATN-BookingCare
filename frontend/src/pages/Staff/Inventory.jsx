@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Boxes,
@@ -20,7 +20,7 @@ import toast from "react-hot-toast";
 import api, { getApiErrorMessage } from "../../api/axios";
 import clinicService from "../../services/clinic.service";
 import StaffLayout from "../../components/staff/StaffLayout";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 
 const blank = {
   medicine_id: "",
@@ -86,7 +86,8 @@ function Inventory() {
   const [form, setForm] = useState(blank);
   const [transactionKind, setTransactionKind] = useState("receipt");
   const [busy, setBusy] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [stockFilter, setStockFilter] = useState("ALL");
@@ -94,6 +95,9 @@ function Inventory() {
   const [previewOpen, setPreviewOpen] = useState(() => typeof window === "undefined" || window.innerWidth >= 1440);
   const [activeTab, setActiveTab] = useState("info");
   const [currentPage, setCurrentPage] = useState(1);
+
+  const requestKey = `${isAdmin ? "admin" : "staff"}|${clinicId}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
     if (isAdmin) {
@@ -103,26 +107,31 @@ function Inventory() {
     }
   }, [isAdmin]);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const response = await api.get("/inventory/summary", {
-        params: isAdmin && clinicId ? { clinic_id: Number(clinicId) } : {},
-      });
-      setData(response.data.data);
-    } catch (requestError) {
-      const message = getApiErrorMessage(requestError, "Không tải được kho dược");
-      setError(message);
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  }, [isAdmin, clinicId]);
-
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    let cancelled = false;
+
+    api
+      .get("/inventory/summary", {
+        params: isAdmin && clinicId ? { clinic_id: Number(clinicId) } : {},
+      })
+      .then((response) => {
+        if (cancelled) return;
+        setData(response.data.data);
+        setError("");
+        setAppliedKey(requestKey);
+      })
+      .catch((requestError) => {
+        if (cancelled) return;
+        const message = getApiErrorMessage(requestError, "Không tải được kho dược");
+        setError(message);
+        toast.error(message);
+        setAppliedKey(requestKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clinicId, isAdmin, requestKey]);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -146,7 +155,7 @@ function Inventory() {
       await api.post(`/inventory/${transactionKind === "receipt" ? "receipts" : "issues"}`, payload);
       toast.success(transactionKind === "receipt" ? "Đã nhập kho" : "Đã xuất kho");
       setForm(blank);
-      await refresh();
+      setReloadToken((token) => token + 1);
     } catch (requestError) {
       toast.error(getApiErrorMessage(requestError, "Thao tác thất bại"));
     } finally {
@@ -162,7 +171,7 @@ function Inventory() {
         params: isAdmin && clinicId ? { clinic_id: Number(clinicId) } : {},
       });
       toast.success(`Đã xử lý ${response.data.data.count} lô hết hạn`);
-      await refresh();
+      setReloadToken((token) => token + 1);
     } catch (requestError) {
       toast.error(getApiErrorMessage(requestError, "Không xử lý được lô hết hạn"));
     } finally {
@@ -170,7 +179,7 @@ function Inventory() {
     }
   };
 
-  const medicines = data?.medicines || [];
+  const medicines = useMemo(() => data?.medicines || [], [data]);
   const filteredMedicines = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("vi");
     return medicines.filter((medicine) => {
@@ -234,7 +243,7 @@ function Inventory() {
           <InventoryStat icon={XCircle} tone="red" label="Đã hết hạn" value={totals.expired} detail="Lô cần xử lý" loading={loading} />
         </section>
 
-        {error && !data && <div className="inventory-error" role="alert"><p>{error}</p><button type="button" onClick={refresh}><RefreshCw size={15} /> Thử lại</button></div>}
+        {error && !data && <div className="inventory-error" role="alert"><p>{error}</p><button type="button" onClick={() => setReloadToken((token) => token + 1)}><RefreshCw size={15} /> Thử lại</button></div>}
 
         <div className={`inventory-workspace${previewOpen ? " inventory-workspace--preview-open" : ""}`}>
           <main className="inventory-content">

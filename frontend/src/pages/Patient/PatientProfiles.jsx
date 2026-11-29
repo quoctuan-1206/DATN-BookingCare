@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Users } from "lucide-react";
 import toast from "react-hot-toast";
 import PatientLayout from "../../components/patient/PatientLayout";
@@ -42,31 +42,39 @@ function buildDateOfBirth(formData) {
 
 function PatientProfiles() {
   const [profiles, setProfiles] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedToken, setLoadedToken] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState(emptyForm);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const profileList = await patientProfileService.getMyProfiles();
-      setProfiles(profileList);
-    } catch (error) {
-      toast.error(
-        getApiErrorMessage(error, "Không tải được hồ sơ bệnh nhân"),
-      );
-      setProfiles([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loading = loadedToken !== reloadToken;
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let cancelled = false;
+
+    patientProfileService
+      .getMyProfiles()
+      .then((profileList) => {
+        if (cancelled) return;
+        setProfiles(profileList);
+        setLoadedToken(reloadToken);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(
+          getApiErrorMessage(error, "Không tải được hồ sơ bệnh nhân"),
+        );
+        setProfiles([]);
+        setLoadedToken(reloadToken);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadToken]);
 
   const openCreate = () => {
     setEditingId(null);
@@ -151,7 +159,7 @@ function PatientProfiles() {
       }
 
       closeForm();
-      await loadData();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không lưu được hồ sơ"));
     } finally {
@@ -173,7 +181,7 @@ function PatientProfiles() {
       if (editingId === profile.id) {
         closeForm();
       }
-      await loadData();
+      setReloadToken((token) => token + 1);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không xóa được hồ sơ"));
     } finally {

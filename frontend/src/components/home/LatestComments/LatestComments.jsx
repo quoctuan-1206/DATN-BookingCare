@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, ChevronLeft, ChevronRight, Star } from "lucide-react";
 import reviewService from "../../../services/review.service";
+import { getPublicReviewItems } from "../../../utils/home-display";
 
 function formatReviewDate(value) {
   if (!value) return "";
@@ -25,6 +26,8 @@ function initialOf(name) {
 function LatestComments() {
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [itemsPerPage, setItemsPerPage] = useState(getItemsPerPage);
 
@@ -34,13 +37,12 @@ function LatestComments() {
     async function load() {
       try {
         const result = await reviewService.getReviews({ page: 1, limit: 20 });
-        const withText = (result.data || []).filter(
-          (item) => item.comment && item.comment.trim(),
-        );
-        const list = (withText.length ? withText : result.data || []).slice(0, 5);
-        if (!cancelled) setComments(list);
-      } catch {
-        if (!cancelled) setComments([]);
+        if (!cancelled) setComments(getPublicReviewItems(result.data || []));
+      } catch (loadError) {
+        if (!cancelled) {
+          setComments([]);
+          setError(loadError?.message || "Không tải được đánh giá.");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -58,11 +60,12 @@ function LatestComments() {
     return () => window.removeEventListener("resize", updateItemsPerPage);
   }, []);
 
-  const maxIndex = Math.max(0, comments.length - itemsPerPage);
+  const visibleReviewSet = showAll ? comments : comments.slice(0, 5);
+  const maxIndex = Math.max(0, visibleReviewSet.length - itemsPerPage);
   const safeIndex = Math.min(activeIndex, maxIndex);
-  const visibleComments = useMemo(
-    () => comments.slice(safeIndex, safeIndex + itemsPerPage),
-    [comments, itemsPerPage, safeIndex],
+  const visibleComments = visibleReviewSet.slice(
+    safeIndex,
+    safeIndex + itemsPerPage,
   );
 
   function changeSlide(direction) {
@@ -77,14 +80,18 @@ function LatestComments() {
     <section className="section home-modern-section home-comments-section">
       <div className="home-content-container">
         <div className="home-comments-heading">
-          <h2>Người dùng nói gì về MediUTE?</h2>
-          <p>Những trải nghiệm thực tế từ người dùng đã sử dụng dịch vụ.</p>
+          <h2>Đánh giá từ bệnh nhân</h2>
+          <p>Nhận xét thực tế từ bệnh nhân đã sử dụng dịch vụ.</p>
         </div>
 
         {loading ? (
-          <p className="home-section-empty">Đang tải bình luận...</p>
+          <p className="home-section-empty" role="status">Đang tải đánh giá...</p>
+        ) : error ? (
+          <p className="home-section-empty" role="alert">{error}</p>
         ) : comments.length === 0 ? (
-          <p className="home-section-empty">Chưa có bình luận nào.</p>
+          <p className="home-section-empty" role="status">
+            Chưa có đánh giá nào có nội dung.
+          </p>
         ) : (
           <div className="home-comments-carousel">
             <button
@@ -129,9 +136,7 @@ function LatestComments() {
                     <strong>{Number(item.rating || 0).toFixed(1)}</strong>
                   </div>
 
-                  <p className="home-review-content">
-                    “{item.comment?.trim() || `Đánh giá ${item.rating}/5 sao`}”
-                  </p>
+                  <p className="home-review-content">“{item.comment}”</p>
 
                   <div className="home-review-footer">
                     <span className="home-review-verified">
@@ -173,6 +178,19 @@ function LatestComments() {
               />
             ))}
           </div>
+        ) : null}
+
+        {!loading && !error && comments.length > 5 ? (
+          <button
+            type="button"
+            className="home-comments-more"
+            onClick={() => {
+              setShowAll((value) => !value);
+              setActiveIndex(0);
+            }}
+          >
+            {showAll ? "Thu gọn đánh giá" : "Xem thêm đánh giá"}
+          </button>
         ) : null}
       </div>
     </section>

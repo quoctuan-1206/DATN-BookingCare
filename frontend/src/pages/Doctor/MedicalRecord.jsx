@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout";
@@ -10,29 +10,33 @@ import { getApiErrorMessage } from "../../api/axios";
 
 function MedicalRecord() {
   const [records, setRecords] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
   const [clinicalExpandedId, setClinicalExpandedId] = useState(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const recordsResult = await medicalRecordService.getRecords({
-        page: 1,
-        limit: 50,
-      });
-      setRecords(recordsResult.data || []);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không tải được bệnh án"));
-      setRecords([]);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loading = !loaded;
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let cancelled = false;
+
+    medicalRecordService
+      .getRecords({ page: 1, limit: 50 })
+      .then((recordsResult) => {
+        if (cancelled) return;
+        setRecords(recordsResult.data || []);
+        setLoaded(true);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(error, "Không tải được bệnh án"));
+        setRecords([]);
+        setLoaded(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const openClinicalAttachment = async (attachment) => {
     try {

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuth } from "../../../context/auth-context";
 import NotificationBell from "../NotificationBell/NotificationBell";
 
 function Actions({ onNavigate }) {

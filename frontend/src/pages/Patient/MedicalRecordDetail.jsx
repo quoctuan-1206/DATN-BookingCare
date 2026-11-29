@@ -132,6 +132,7 @@ function MedicalRecordDetail() {
         />
 
         <PatientPrescriptionView
+          key={record.id}
           medicalRecordId={record.id}
           hasPrescription={record.has_prescription}
         />

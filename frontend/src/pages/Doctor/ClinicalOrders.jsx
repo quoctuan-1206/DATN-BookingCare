@@ -8,7 +8,8 @@ import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout"
 import { getApiErrorMessage } from "../../api/axios";
 import appointmentService from "../../services/appointment.service";
 import clinicalService from "../../services/clinical.service";
-import { useAuth } from "../../context/AuthContext";
+import labService from "../../services/lab.service";
+import { useAuth } from "../../context/auth-context";
 
 function DoctorClinicalOrders() {
   const { user, loading: authLoading } = useAuth();
@@ -20,56 +21,67 @@ function DoctorClinicalOrders() {
   const [pagination, setPagination] = useState({ total: 0, page: 1, total_pages: 1 });
   const [stats, setStats] = useState({ total: 0, pending: 0, completed: 0 });
   const [loading, setLoading] = useState(true);
-  const [metadataLoading, setMetadataLoading] = useState(true);
+  const [metadataLoaded, setMetadataLoaded] = useState(false);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const currentQuery = useRef({ page: 1, limit: 5 });
+  const ordersRequestRef = useRef(0);
   const openedOrderId = searchParams.get("orderId");
 
+  const canLoadMetadata = user?.role?.name === "Doctor";
+  const metadataLoading = canLoadMetadata && !metadataLoaded;
+
   const loadOrders = useCallback(async (query) => {
+    const requestId = ordersRequestRef.current + 1;
+    ordersRequestRef.current = requestId;
     currentQuery.current = query;
     setLoading(true);
     setError("");
     try {
       const orderResult = await clinicalService.getOrders(query);
+      if (requestId !== ordersRequestRef.current) return;
       setOrders(orderResult.data || []);
       setPagination(orderResult.pagination || { total: 0, page: query.page, total_pages: 1 });
     } catch (loadError) {
+      if (requestId !== ordersRequestRef.current) return;
       const message = getApiErrorMessage(loadError, "Không tải được dữ liệu cận lâm sàng");
       setError(message);
       toast.error(message);
     } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const loadMetadata = useCallback(async () => {
-    setMetadataLoading(true);
-    try {
-      const [serviceResult, appointmentResult, statsResult] = await Promise.all([
-        clinicalService.getServices({ page: 1, limit: 100, is_active: true }),
-        appointmentService.getAppointments({ page: 1, limit: 100 }),
-        clinicalService.getOrderStats(),
-      ]);
-      setServices(serviceResult.data || []);
-      setAppointments(
-        (appointmentResult.data || []).filter((item) => item.status !== "CANCELLED"),
-      );
-      setStats(statsResult);
-    } catch (metadataError) {
-      toast.error(getApiErrorMessage(metadataError, "Không tải được dữ liệu tạo chỉ định"));
-    } finally {
-      setMetadataLoading(false);
+      if (requestId === ordersRequestRef.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (user?.role?.name === "Doctor") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      loadMetadata();
-    }
-  }, [loadMetadata, user?.role?.name]);
+    if (!canLoadMetadata) return undefined;
+
+    let cancelled = false;
+
+    Promise.all([
+      clinicalService.getServices({ page: 1, limit: 100, is_active: true }),
+      appointmentService.getAppointments({ page: 1, limit: 100 }),
+      clinicalService.getOrderStats(),
+    ])
+      .then(([serviceResult, appointmentResult, statsResult]) => {
+        if (cancelled) return;
+        setServices(serviceResult.data || []);
+        setAppointments(
+          (appointmentResult.data || []).filter((item) => item.status !== "CANCELLED"),
+        );
+        setStats(statsResult);
+        setMetadataLoaded(true);
+      })
+      .catch((metadataError) => {
+        if (cancelled) return;
+        toast.error(getApiErrorMessage(metadataError, "Không tải được dữ liệu tạo chỉ định"));
+        setMetadataLoaded(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canLoadMetadata]);
 
   useEffect(() => {
     if (!openedOrderId || user?.role?.name !== "Doctor") {
@@ -85,12 +97,17 @@ function DoctorClinicalOrders() {
         if (!active) return;
         toast.error(getApiErrorMessage(loadError, "Không tải được chi tiết phiếu chỉ định"));
         setOpenedOrder(null);
+        setSearchParams((current) => {
+          const next = new URLSearchParams(current);
+          next.delete("orderId");
+          return next;
+        }, { replace: true });
       });
 
     return () => {
       active = false;
     };
-  }, [openedOrderId, user?.role?.name]);
+  }, [openedOrderId, setSearchParams, user?.role?.name]);
 
   const closeOpenedOrder = () => {
     setOpenedOrder(null);
@@ -128,6 +145,14 @@ function DoctorClinicalOrders() {
       await clinicalService.openAttachment(attachment);
     } catch (openError) {
       toast.error(getApiErrorMessage(openError, "Không mở được tệp kết quả"));
+    }
+  };
+
+  const openLegacyResultFile = async (order) => {
+    try {
+      await labService.downloadResultFile(order);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không tải được file kết quả"));
     }
   };
 
@@ -172,6 +197,7 @@ function DoctorClinicalOrders() {
           mode="doctor"
           onQueryChange={loadOrders}
           onOpenAttachment={openAttachment}
+          onOpenLegacyResultFile={openLegacyResultFile}
           openedOrder={displayedOpenedOrder}
           onCloseOpenedOrder={closeOpenedOrder}
         />

@@ -21,7 +21,7 @@ const FEATURES = [
   {
     icon: CalendarDays,
     title: "Nhanh chóng",
-    text: "Đặt lịch chỉ trong vài bước đơn giản",
+    text: "Đặt lịch dễ dàng, tiết kiệm thời gian",
   },
   {
     icon: Lock,
@@ -63,7 +63,7 @@ function Hero() {
       <div className="hero-inner">
         <div className="hero-copy">
           <span className="hero-badge">
-            <ShieldCheck size={16} />
+            <ShieldCheck size={16} aria-hidden="true" />
             Nền tảng đặt lịch khám uy tín hàng đầu
           </span>
 
@@ -73,15 +73,15 @@ function Hero() {
           </h1>
 
           <p>Đặt lịch khám nhanh chóng với bác sĩ giỏi, cơ sở y tế uy tín.</p>
-          <p>Tiện lợi – Nhanh chóng – An toàn.</p>  
 
           <form className="hero-search" onSubmit={handleSearch}>
-            <Search size={20} />
+            <Search size={20} aria-hidden="true" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm bác sĩ, chuyên khoa, cơ sở y tế..."
+              aria-label="Tìm bác sĩ, chuyên khoa hoặc cơ sở y tế"
             />
             <button type="submit">Tìm kiếm</button>
           </form>
@@ -89,7 +89,7 @@ function Hero() {
           <div className="hero-features">
             {FEATURES.map((item) => (
               <div className="hero-feature" key={item.title}>
-                <item.icon size={22} />
+                <item.icon size={22} aria-hidden="true" />
                 <div>
                   <strong>{item.title}</strong>
                   <span>{item.text}</span>
@@ -101,19 +101,19 @@ function Hero() {
 
         <div className="hero-visual">
           <div className="hero-stats">
-            <Link to="/lab-tests" className="hero-lab-card">
+            <Link to="/clinical-services?service_type=LAB" className="hero-lab-card">
               <span className="hero-lab-card__icon">
-                <FlaskConical size={26} />
+                <FlaskConical size={26} aria-hidden="true" />
               </span>
               <span className="hero-lab-card__copy">
                 <strong>Xét nghiệm</strong>
                 <span>Xem danh mục và giá tham khảo</span>
               </span>
-              <ArrowRight size={20} />
+              <ArrowRight size={20} aria-hidden="true" />
             </Link>
             {STATS.map((item) => (
               <article className="hero-stat" key={item.label}>
-                <item.icon size={22} />
+                <item.icon size={22} aria-hidden="true" />
                 <div>
                   <strong>{item.value}</strong>
                   <span>{item.label}</span>

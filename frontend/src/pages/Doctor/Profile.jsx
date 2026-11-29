@@ -29,7 +29,7 @@ import clinicService from "../../services/clinic.service";
 import specialtyService from "../../services/specialty.service";
 import uploadService from "../../services/upload.service";
 import { getApiErrorMessage } from "../../api/axios";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/auth-context";
 import authService from "../../services/auth.service";
 import "../../styles/doctor-profile.css";
 
@@ -370,10 +370,10 @@ function Profile() {
                 <div className="doctor-profile-avatar-row">
                   <div className="doctor-profile-avatar">
                     {doctor.avatar || doctor.image ? <img src={doctor.avatar || doctor.image} alt={`${doctor.last_name || "Bác sĩ"} ${doctor.first_name || ""}`} /> : <span>{getInitials(doctor)}</span>}
-                    <span className="doctor-profile-avatar__status" aria-label="Tài khoản bác sĩ" />
+                    <span className="doctor-profile-avatar__status" role="img" aria-label="Tài khoản bác sĩ" />
                   </div>
                   <div className="doctor-profile-avatar-copy"><strong>{[doctor.last_name, doctor.first_name].filter(Boolean).join(" ") || "Bác sĩ"}</strong><span>{doctor.degree || "Bác sĩ"}{doctor.position ? ` · ${doctor.position}` : ""}</span></div>
-                  <input ref={avatarInput} className="doctor-profile-visually-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={handleAvatarChange} />
+                  <input ref={avatarInput} className="doctor-profile-visually-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif" aria-label="Chọn ảnh đại diện bác sĩ" onChange={handleAvatarChange} />
                   <button type="button" className="doctor-profile-button doctor-profile-button--secondary doctor-profile-avatar-button" onClick={() => avatarInput.current?.click()} disabled={avatarBusy}>
                     <ImagePlus size={16} />{avatarBusy ? "Đang tải…" : "Đổi ảnh"}
                   </button>

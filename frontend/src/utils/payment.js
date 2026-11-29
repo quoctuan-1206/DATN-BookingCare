@@ -38,6 +38,32 @@ export function canRetryPayment(invoice, appointmentStatus, now = Date.now()) {
 }
 
 /**
+ * Kiểm tra một mốc thanh toán đã hết hạn hay chưa.
+ * Chỉ kết luận "hết hạn" khi biết cả hạn và mốc hiện tại, để không chặn nhầm
+ * khách hàng khi dữ liệu thời gian thiếu hoặc không hợp lệ.
+ * @param {string|Date|null|undefined} expiresAt Thời điểm hết hạn
+ * @param {number} now Mốc hiện tại (ms). Phải do nơi gọi chốt sẵn, không gọi Date.now() trong render.
+ * @returns {boolean}
+ */
+export function isPaymentExpired(expiresAt, now) {
+  if (!expiresAt) return false;
+  if (!now || Number.isNaN(Number(now))) return false;
+  const targetTime = new Date(expiresAt).getTime();
+  if (Number.isNaN(targetTime)) return false;
+  return targetTime <= now;
+}
+
+/**
+ * Quyết định có dừng vòng polling trạng thái thanh toán hay không.
+ * @param {{ payment_status?: string, can_retry?: boolean } | null | undefined} paymentData
+ * @returns {boolean}
+ */
+export function shouldStopPolling(paymentData) {
+  if (!paymentData) return false;
+  return paymentData.payment_status === "PAID" || !paymentData.can_retry;
+}
+
+/**
  * Lấy nhãn và lớp CSS hiển thị trạng thái thanh toán
  * @param {object} invoice
  * @param {string} appointmentStatus

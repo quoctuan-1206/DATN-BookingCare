@@ -118,6 +118,71 @@ test("createPaymentUrl rejects expired invoice with 400", async () => {
   );
 });
 
+test("createPaymentUrl allows a confirmed online appointment to retry payment", async () => {
+  const repo = createMockRepo({
+    invoice: {
+      id: 42,
+      appointment_id: 10,
+      invoice_type: "CLINIC_FEE",
+      amount: "150000.00",
+      payment_status: "UNPAID",
+      payment_expires_at: new Date("2026-09-25T03:10:00.000Z"),
+      vnp_txn_ref: null,
+      appointments: {
+        id: 10,
+        status: "CONFIRMED",
+        consultation_type: "ONLINE",
+        booking_code: "BK12345",
+        patient_profiles: { id: 5, account_id: 1, full_name: "Nguyen Van A" },
+        schedules: { id: 100 },
+      },
+    },
+  });
+  repo.setInvoicePaymentExpiry = async (id, expiresAt) => {
+    repo.currentInvoice.payment_expires_at = expiresAt;
+    return repo.currentInvoice;
+  };
+  const service = new PaymentService({ config, repository: repo });
+  const patient = { id: 1, role: { name: "Patient" } };
+  const now = new Date("2026-09-25T03:15:00.000Z");
+
+  const result = await service.createPaymentUrl(patient, 42, "127.0.0.1", now);
+
+  assert.ok(result.payment_url);
+  assert.ok(repo.currentInvoice.payment_expires_at > now);
+});
+
+test("getPaymentStatus allows retry for a confirmed online appointment", async () => {
+  const repo = createMockRepo({
+    invoice: {
+      id: 42,
+      appointment_id: 10,
+      invoice_type: "CLINIC_FEE",
+      amount: "150000.00",
+      payment_status: "UNPAID",
+      payment_expires_at: new Date("2026-09-25T03:10:00.000Z"),
+      vnp_txn_ref: null,
+      appointments: {
+        id: 10,
+        status: "CONFIRMED",
+        consultation_type: "ONLINE",
+        booking_code: "BK12345",
+        patient_profiles: { id: 5, account_id: 1, full_name: "Nguyen Van A" },
+        schedules: { id: 100 },
+      },
+    },
+  });
+  const service = new PaymentService({ config, repository: repo });
+
+  const status = await service.getPaymentStatus(
+    { id: 1, role: { name: "Patient" } },
+    42,
+    new Date("2026-09-25T03:15:00.000Z"),
+  );
+
+  assert.equal(status.can_retry, true);
+});
+
 test("getPaymentStatus returns can_retry correctly for live vs expired invoice", async () => {
   const repo = createMockRepo();
   const service = new PaymentService({ config, repository: repo });

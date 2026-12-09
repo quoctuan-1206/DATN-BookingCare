@@ -368,6 +368,16 @@ class AppointmentRepository {
         error.statusCode = 400;
         throw error;
       }
+      const currentType =
+        existing.consultation_type || oldSchedule?.consultation_type || "IN_PERSON";
+      const targetType = target.consultation_type || "IN_PERSON";
+      if (currentType !== targetType) {
+        const error = new Error(
+          "Chỉ có thể đổi sang khung giờ cùng hình thức khám",
+        );
+        error.statusCode = 400;
+        throw error;
+      }
       const maxPatients = target.max_patients ?? 10;
       if ((target.booked_patients ?? 0) >= maxPatients) {
         const error = new Error("Khung giờ đã hết chỗ");
@@ -393,7 +403,7 @@ class AppointmentRepository {
         where: { id: Number(id), status: expectedStatus },
         data: {
           schedule_id: Number(scheduleId),
-          consultation_type: target.consultation_type || "IN_PERSON",
+          consultation_type: existing.consultation_type || targetType,
           status: nextStatus,
           queue_key: null,
           queue_number: null,

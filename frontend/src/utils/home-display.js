@@ -86,7 +86,8 @@ export function getGoogleMapsEmbedUrl(clinic) {
   const address = hasDisplayValue(addressValue)
     ? String(addressValue).trim()
     : "";
-  const query = [name, address].filter(Boolean).join(", ");
+  // Address geocodes more reliably than a facility name in Google Maps.
+  const query = address || name;
 
   if (!query) return null;
 

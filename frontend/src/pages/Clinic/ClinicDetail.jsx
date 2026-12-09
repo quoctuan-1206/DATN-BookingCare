@@ -1,32 +1,33 @@
 import { useEffect, useState } from "react";
-import {
-  Activity,
-  CalendarCheck2,
-  ChevronRight,
-  ClipboardList,
-  Home,
-  Stethoscope,
-  UserRoundCheck,
-} from "lucide-react";
 import { Link, useParams } from "react-router-dom";
+import {
+  ArrowRight,
+  Building2,
+  ChevronRight,
+  CircleAlert,
+  Info,
+  Sparkles,
+  Stethoscope,
+} from "lucide-react";
 import toast from "react-hot-toast";
 
 import Header from "../../components/common/Header/Header";
 import Footer from "../../components/common/Footer/Footer";
 import ClinicProfile from "../../components/clinic/ClinicProfile";
+import ClinicSection from "../../components/clinic/ClinicSection";
 import ClinicDoctors from "../../components/clinic/ClinicDoctors";
 import ClinicImages from "../../components/clinic/ClinicImages";
 import clinicService from "../../services/clinic.service";
 import doctorService from "../../services/doctor.service";
 import { getApiErrorMessage } from "../../api/axios";
 import { hasRichText, sanitizeRichText } from "../../utils/richText";
+import "../../styles/clinic-detail.css";
 
 const clinicSections = [
   { id: "gioi-thieu", label: "Giới thiệu" },
   { id: "chuyen-mon", label: "Thế mạnh chuyên môn" },
   { id: "bac-si", label: "Bác sĩ" },
   { id: "trang-thiet-bi", label: "Trang thiết bị" },
-  { id: "quy-trinh", label: "Quy trình khám" },
 ];
 
 function ClinicDetail() {
@@ -46,14 +47,6 @@ function ClinicDetail() {
     ),
   ];
 
-  const bookingSteps = [
-    { icon: Activity, label: "Chọn chuyên khoa", description: "Chọn lĩnh vực phù hợp với nhu cầu khám." },
-    { icon: Stethoscope, label: "Chọn bác sĩ", description: "Xem thông tin và chọn bác sĩ tại cơ sở." },
-    { icon: CalendarCheck2, label: "Chọn lịch khám", description: "Chọn ngày và khung giờ còn lịch." },
-    { icon: ClipboardList, label: "Nhập thông tin", description: "Cung cấp hồ sơ bệnh nhân và lý do khám." },
-    { icon: UserRoundCheck, label: "Xác nhận đặt lịch", description: "Kiểm tra lại thông tin lịch hẹn." },
-  ];
-
   useEffect(() => {
     let cancelled = false;
 
@@ -66,14 +59,17 @@ function ClinicDetail() {
           doctorService.getDoctors({ clinic_id: Number(id), limit: 50 }),
         ]);
 
-        if (!cancelled) {
-          setClinic(clinicData);
-          setDoctors(doctorsResult.data || []);
-        }
+        if (cancelled) return;
+        setClinic(clinicData);
+        setDoctors(doctorsResult.data || []);
       } catch (error) {
-        if (!cancelled) {
-          setClinic(null);
-          setDoctors([]);
+        if (cancelled) return;
+        setClinic(null);
+        setDoctors([]);
+
+        if (error?.response?.status === 404) {
+          setLoadError(false);
+        } else {
           setLoadError(true);
           toast.error(
             getApiErrorMessage(error, "Không tải được thông tin cơ sở khám"),
@@ -90,17 +86,32 @@ function ClinicDetail() {
     };
   }, [id, reload]);
 
+  function scrollToSection(sectionId) {
+    setActiveSection(sectionId);
+    const reduceMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    document.getElementById(sectionId)?.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "start",
+    });
+  }
+
   useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return undefined;
+    if (loading || !clinic || typeof IntersectionObserver === "undefined") {
+      return undefined;
+    }
 
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries
           .filter((entry) => entry.isIntersecting)
-          .sort((left, right) => right.intersectionRatio - left.intersectionRatio)[0];
+          .sort(
+            (left, right) => right.intersectionRatio - left.intersectionRatio,
+          )[0];
         if (visible) setActiveSection(visible.target.id);
       },
-      { rootMargin: "-18% 0px -65% 0px", threshold: [0, 0.2, 0.5, 0.8] },
+      { rootMargin: "-150px 0px -60% 0px", threshold: [0, 0.2, 0.5, 0.8] },
     );
 
     clinicSections.forEach(({ id: sectionId }) => {
@@ -115,9 +126,22 @@ function ClinicDetail() {
     return (
       <>
         <Header />
-        <main className="clinic-detail-page">
-          <div className="container clinic-detail">
-            <div className="clinic-state">Đang tải thông tin cơ sở khám...</div>
+        <main id="main-content" className="cd-page">
+          <div className="cd-container" role="status" aria-label="Đang tải thông tin cơ sở y tế">
+            <div className="cd-skeleton-breadcrumb" aria-hidden="true" />
+            <div className="cd-skeleton-hero" aria-hidden="true">
+              <span className="cd-skeleton-media" />
+              <span className="cd-skeleton-copy">
+                <span className="cd-skeleton-line cd-skeleton-line--eyebrow" />
+                <span className="cd-skeleton-line cd-skeleton-line--title" />
+                <span className="cd-skeleton-line" />
+                <span className="cd-skeleton-line cd-skeleton-line--short" />
+                <span className="cd-skeleton-actions" />
+              </span>
+            </div>
+            <div className="cd-skeleton-tabs" aria-hidden="true" />
+            <div className="cd-skeleton-section" aria-hidden="true" />
+            <div className="cd-skeleton-section" aria-hidden="true" />
           </div>
         </main>
         <Footer />
@@ -129,15 +153,41 @@ function ClinicDetail() {
     return (
       <>
         <Header />
-        <main className="clinic-detail-page">
-          <div className="container clinic-detail">
-            <div className="clinic-state clinic-state--empty">
-              <h1>{loadError ? "Chưa tải được thông tin cơ sở khám" : "Không tìm thấy cơ sở khám"}</h1>
-              <p>{loadError ? "Vui lòng kiểm tra kết nối rồi thử lại." : "Cơ sở khám này không tồn tại hoặc hiện không hoạt động."}</p>
+        <main id="main-content" className="cd-page">
+          <div className="cd-container">
+            <div
+              className={`cd-state${loadError ? " cd-state--error" : ""}`}
+              role={loadError ? "alert" : "status"}
+            >
+              <span className="cd-state__icon">
+                {loadError ? (
+                  <CircleAlert size={28} aria-hidden="true" />
+                ) : (
+                  <Building2 size={28} aria-hidden="true" />
+                )}
+              </span>
+              <h1>
+                {loadError
+                  ? "Chưa tải được thông tin cơ sở khám"
+                  : "Không tìm thấy cơ sở khám"}
+              </h1>
+              <p>
+                {loadError
+                  ? "Vui lòng kiểm tra kết nối rồi thử lại."
+                  : "Cơ sở khám này không tồn tại hoặc hiện không hoạt động."}
+              </p>
               {loadError ? (
-                <button className="clinic-retry-button" type="button" onClick={() => setReload((value) => value + 1)}>Thử lại</button>
+                <button
+                  className="cd-btn cd-btn--primary"
+                  type="button"
+                  onClick={() => setReload((value) => value + 1)}
+                >
+                  Thử lại
+                </button>
               ) : (
-                <Link to="/clinics" className="btn btn-primary">Quay lại danh sách</Link>
+                <Link to="/clinics" className="cd-btn cd-btn--primary">
+                  Quay lại danh sách
+                </Link>
               )}
             </div>
           </div>
@@ -150,114 +200,120 @@ function ClinicDetail() {
   return (
     <>
       <Header />
-      <main className="clinic-detail-page">
-        <div className="container clinic-detail">
-          <nav className="clinic-detail-breadcrumb" aria-label="Điều hướng">
-            <Link to="/" aria-label="Trang chủ">
-              <Home size={15} /> Trang chủ
-            </Link>
-            <ChevronRight size={14} />
-            <Link to="/clinics">Cơ sở khám</Link>
-            <ChevronRight size={14} />
-            <span>{clinic.name}</span>
+
+      <main id="main-content" className="cd-page">
+        <div className="cd-container">
+          <nav className="cd-breadcrumb" aria-label="Breadcrumb">
+            <Link to="/">Trang chủ</Link>
+            <ChevronRight size={14} aria-hidden="true" />
+            <Link to="/clinics">Cơ sở y tế</Link>
+            <ChevronRight size={14} aria-hidden="true" />
+            <span aria-current="page">{clinic.name}</span>
           </nav>
 
-          <ClinicProfile clinic={clinic} />
+          <ClinicProfile clinic={clinic} specialtyCount={specialties.length} />
+        </div>
 
-          <nav className="clinic-anchor-nav" aria-label="Nội dung trang">
+        <nav className="cd-nav" aria-label="Nội dung trang">
+          <div className="cd-container cd-nav__inner">
             {clinicSections.map(({ id: sectionId, label }) => (
               <a
                 key={sectionId}
                 href={`#${sectionId}`}
                 className={activeSection === sectionId ? "is-active" : ""}
-                aria-current={activeSection === sectionId ? "location" : undefined}
+                aria-current={
+                  activeSection === sectionId ? "location" : undefined
+                }
                 onClick={(event) => {
                   event.preventDefault();
-                  setActiveSection(sectionId);
-                  document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  scrollToSection(sectionId);
                 }}
               >
                 {label}
               </a>
             ))}
-          </nav>
+          </div>
+        </nav>
 
-          <section id="gioi-thieu" className="clinic-section clinic-overview">
-            <div className="clinic-section__heading">
-              <div><span>Thông tin cơ sở</span><h2>Giới thiệu</h2></div>
-            </div>
-            <div className="clinic-overview__grid">
-              <div className="clinic-overview__copy">
-                {hasRichText(clinic.description) ? (
-                  <div
-                    className="clinic-rich-content"
-                    dangerouslySetInnerHTML={{ __html: sanitizeRichText(clinic.description) }}
-                  />
-                ) : (
-                  <p>Thông tin giới thiệu của cơ sở khám đang được cập nhật.</p>
-                )}
-              </div>
-            </div>
-          </section>
-
-          <section id="chuyen-mon" className="clinic-section clinic-specialties">
-            <div className="clinic-section__heading">
-              <div><span>Dịch vụ nổi bật</span><h2>Thế mạnh chuyên môn</h2></div>
-            </div>
-            {hasRichText(clinic.specialties_content) && (
+        <div className="cd-container cd-body">
+          <ClinicSection
+            id="gioi-thieu"
+            eyebrow="Thông tin cơ sở"
+            title="Giới thiệu"
+            icon={Info}
+          >
+            {hasRichText(clinic.description) ? (
               <div
-                className="clinic-rich-content clinic-rich-content--lead"
-                dangerouslySetInnerHTML={{ __html: sanitizeRichText(clinic.specialties_content) }}
+                className="cd-rich"
+                dangerouslySetInnerHTML={{
+                  __html: sanitizeRichText(clinic.description),
+                }}
               />
+            ) : (
+              <div className="cd-empty">
+                <Info size={20} aria-hidden="true" />
+                <p>Thông tin giới thiệu của cơ sở khám đang được cập nhật.</p>
+              </div>
             )}
+          </ClinicSection>
+
+          <ClinicSection
+            id="chuyen-mon"
+            eyebrow="Dịch vụ nổi bật"
+            title="Thế mạnh chuyên môn"
+            icon={Sparkles}
+          >
+            {hasRichText(clinic.specialties_content) ? (
+              <div
+                className="cd-rich"
+                dangerouslySetInnerHTML={{
+                  __html: sanitizeRichText(clinic.specialties_content),
+                }}
+              />
+            ) : null}
+
             {specialties.length ? (
-              <div className="clinic-specialties__grid">
+              <div className="cd-specialty-grid">
                 {specialties.map((specialty, index) => (
-                  <div className="clinic-specialty-item" key={specialty}>
-                    <span>{String(index + 1).padStart(2, "0")}</span>
-                    <Activity size={22} />
+                  <div className="cd-specialty" key={specialty}>
+                    <span className="cd-specialty__number">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <span className="cd-specialty__icon">
+                      <Stethoscope size={19} aria-hidden="true" />
+                    </span>
                     <strong>{specialty}</strong>
                   </div>
                 ))}
               </div>
             ) : !hasRichText(clinic.specialties_content) ? (
-              <p className="clinic-section__empty">Thông tin chuyên khoa đang được cập nhật.</p>
+              <div className="cd-empty">
+                <Stethoscope size={20} aria-hidden="true" />
+                <p>Thông tin chuyên khoa đang được cập nhật.</p>
+              </div>
             ) : null}
-          </section>
+          </ClinicSection>
 
-          <div id="bac-si"><ClinicDoctors doctors={doctors} /></div>
-          <div id="trang-thiet-bi">
-            <ClinicImages
-              content={clinic.equipment_content}
-            />
-          </div>
+          <ClinicDoctors doctors={doctors} />
+          <ClinicImages content={clinic.equipment_content} />
 
-          <section id="quy-trinh" className="clinic-section clinic-process">
-            <div className="clinic-section__heading">
-              <div><span>Đặt khám dễ dàng</span><h2>Quy trình khám</h2></div>
-            </div>
-            <ol className="clinic-process__list">
-              {bookingSteps.map(({ icon: Icon, label, description }, index) => (
-                <li key={label}>
-                  <span className="clinic-process__number">{String(index + 1).padStart(2, "0")}</span>
-                  <span className="clinic-process__icon"><Icon size={22} /></span>
-                  <strong>{label}</strong>
-                  <p>{description}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <section className="clinic-booking-cta">
-            <div>
+          <section className="cd-cta">
+            <div className="cd-cta__content">
+              <span className="cd-cta__eyebrow">Đặt khám dễ dàng</span>
               <h2>Chọn bác sĩ và đặt lịch khám phù hợp ngay hôm nay</h2>
+              <p>
+                Đặt lịch trực tuyến nhanh chóng, chủ động chọn bác sĩ và khung
+                giờ phù hợp.
+              </p>
             </div>
-            <a href="#bac-si" className="btn btn-primary">
-              Đặt lịch khám <ChevronRight size={18} />
+            <a href="#bac-si" className="cd-btn cd-btn--primary">
+              Đặt lịch khám
+              <ArrowRight size={16} aria-hidden="true" />
             </a>
           </section>
         </div>
       </main>
+
       <Footer />
     </>
   );

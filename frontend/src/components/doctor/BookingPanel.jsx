@@ -156,7 +156,20 @@ function BookingPanel({
                       onClick={() => onSelectSlot(slot)}
                     >
                       <span>{slot.start_time}</span>
-                      <small>{available ? "Còn trống" : "Đã kín"}</small>
+                      <small
+                        className={`booking-slot__type ${
+                          slot.consultation_type === "ONLINE"
+                            ? "is-online"
+                            : "is-offline"
+                        }`}
+                      >
+                        {slot.consultation_type === "ONLINE"
+                          ? "Trực tuyến"
+                          : "Trực tiếp"}
+                      </small>
+                      <small className="booking-slot__status">
+                        {available ? "Còn trống" : "Đã kín"}
+                      </small>
                     </button>
                   );
                 })}

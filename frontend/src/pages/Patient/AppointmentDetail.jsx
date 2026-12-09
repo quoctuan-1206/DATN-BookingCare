@@ -18,6 +18,11 @@ import {
   canRetryPayment,
   getPaymentBadge,
 } from "../../utils/payment";
+import {
+  getConsultationRoomState,
+  isConsultationPaymentPending,
+  matchesConsultationType,
+} from "../../utils/consultation";
 import { getApiErrorMessage } from "../../api/axios";
 
 function StarRating({ value, onChange, disabled }) {
@@ -202,7 +207,11 @@ function AppointmentDetail() {
         page: 1,
         limit: 200,
       });
-      const options = result.data.filter((slot) => Number(slot.id) !== Number(appointment.schedule_id));
+      const options = result.data.filter(
+        (slot) =>
+          Number(slot.id) !== Number(appointment.schedule_id) &&
+          matchesConsultationType(appointment, slot),
+      );
       setScheduleOptions(options);
       setSelectedScheduleId(options[0]?.id ? String(options[0].id) : "");
       setShowReschedule(true);
@@ -357,9 +366,18 @@ function AppointmentDetail() {
   const canCancel =
     appointment.status === "PENDING" || appointment.status === "CONFIRMED";
   const isCompleted = appointment.status === "COMPLETED";
+  const consultationRoom = getConsultationRoomState(appointment);
+  const consultationPaymentPending =
+    isConsultationPaymentPending(appointment);
   const statusClass = STATUS_CLASS[appointment.status] || "pending";
-  const canRetry = canRetryPayment(clinicInvoice, appointment.status);
-  const paymentBadge = getPaymentBadge(clinicInvoice, appointment.status);
+  const canRetryBase = canRetryPayment(clinicInvoice, appointment.status);
+  const onlinePaymentRetry =
+    isConsultationPaymentPending(appointment) &&
+    clinicInvoice?.payment_status === "UNPAID";
+  const canRetry = canRetryBase || onlinePaymentRetry;
+  const paymentBadge = onlinePaymentRetry
+    ? { label: "Chưa thanh toán", className: "unpaid", type: "warning" }
+    : getPaymentBadge(clinicInvoice, appointment.status);
   const statusMessage = {
     CONFIRMED: appointment.consultation_type === "ONLINE"
       ? "Lịch tư vấn trực tuyến đã được xác nhận. Bạn có thể vào phòng tư vấn trước giờ hẹn 15 phút."
@@ -410,11 +428,42 @@ function AppointmentDetail() {
           />
         </div>
 
-        {appointment.consultation_type === "ONLINE" && appointment.status === "CONFIRMED" && (
+        {consultationRoom.isOnline && (consultationRoom.canJoin || consultationRoom.completed) && (
           <div className="detail-card">
             <h2>Buổi tư vấn trực tuyến</h2>
-            <p>Phòng tư vấn mở 15 phút trước giờ hẹn. Hãy cho phép trình duyệt sử dụng camera và microphone.</p>
-            <Link className="admin-btn admin-btn-primary" to={`/consultations/${appointment.id}`}>Vào phòng tư vấn</Link>
+            {consultationRoom.completed ? (
+              <>
+                <p>Buổi tư vấn đã kết thúc. Bạn có thể xem lại thời lượng và thông tin phiên tư vấn.</p>
+                <Link className="admin-btn admin-btn-secondary" to={`/consultations/${appointment.id}/ended`}>Xem kết quả buổi tư vấn</Link>
+              </>
+            ) : (
+              <>
+                {consultationPaymentPending ? (
+                  <>
+                    <p>Lịch tư vấn trực tuyến cần được thanh toán trước khi vào phòng. Vui lòng thanh toán phí khám bên dưới.</p>
+                    {clinicInvoice?.payment_status === "UNPAID" && (
+                      <button
+                        type="button"
+                        className="patient-profile-primary-btn"
+                        disabled={retryingPayment}
+                        onClick={handleRetryPayment}
+                      >
+                        {retryingPayment ? "Đang chuyển tiếp..." : "Thanh toán ngay"}
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      {appointment.status === "IN_PROGRESS"
+                        ? "Buổi tư vấn đang diễn ra. Bạn có thể vào lại phòng nếu đã rời."
+                        : "Phòng tư vấn mở 15 phút trước giờ hẹn. Hãy cho phép trình duyệt sử dụng camera và microphone."}
+                    </p>
+                    <Link className="admin-btn admin-btn-primary" to={`/consultations/${appointment.id}`}>Vào phòng tư vấn</Link>
+                  </>
+                )}
+              </>
+            )}
           </div>
         )}
 
@@ -454,7 +503,7 @@ function AppointmentDetail() {
                 )
               }
             />
-            {canRetry && (
+            {canRetry && appointment.status === "PENDING" && (
               <DetailRow
                 label="Thời gian thanh toán còn lại"
                 value={
@@ -541,7 +590,11 @@ function AppointmentDetail() {
                 >
                   {scheduleOptions.map((slot) => (
                     <option key={slot.id} value={slot.id}>
-                      {slot.date_display} · {slot.time} · Còn {slot.remaining} chỗ
+                      {slot.date_display} · {slot.time} ·{" "}
+                      {slot.consultation_type === "ONLINE"
+                        ? "Trực tuyến"
+                        : "Trực tiếp"}{" "}
+                      · Còn {slot.remaining} chỗ
                     </option>
                   ))}
                 </select>

@@ -112,14 +112,21 @@ test("getSpecialtyCardLabel translates actual specialties and preserves unknown 
   assert.ok(unknown.icon);
 });
 
-test("getGoogleMapsEmbedUrl uses API clinic name/address and rejects missing location data", () => {
+test("getGoogleMapsEmbedUrl prefers the API clinic address and rejects missing location data", () => {
   requireHelper("getGoogleMapsEmbedUrl");
+  const addressQuery = encodeURIComponent(
+    "12 Đường số 3, Thành phố Hồ Chí Minh",
+  );
   assert.equal(
     homeDisplay.getGoogleMapsEmbedUrl({
       name: "Phòng khám An Tâm",
       address: "12 Đường số 3, Thành phố Hồ Chí Minh",
     }),
-    "https://maps.google.com/maps?q=Ph%C3%B2ng%20kh%C3%A1m%20An%20T%C3%A2m%2C%2012%20%C4%90%C6%B0%E1%BB%9Dng%20s%E1%BB%91%203%2C%20Th%C3%A0nh%20ph%E1%BB%91%20H%E1%BB%93%20Ch%C3%AD%20Minh&output=embed",
+    `https://maps.google.com/maps?q=${addressQuery}&output=embed`,
+  );
+  assert.equal(
+    homeDisplay.getGoogleMapsEmbedUrl({ name: "Phòng khám An Tâm" }),
+    `https://maps.google.com/maps?q=${encodeURIComponent("Phòng khám An Tâm")}&output=embed`,
   );
   assert.equal(homeDisplay.getGoogleMapsEmbedUrl(null), null);
   assert.equal(homeDisplay.getGoogleMapsEmbedUrl({ name: "", address: "" }), null);

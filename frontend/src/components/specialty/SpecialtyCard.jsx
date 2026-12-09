@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { Stethoscope, Hospital, ChevronRight } from "lucide-react";
+import { ArrowRight, Hospital, Stethoscope } from "lucide-react";
+import { DirectoryCardImage } from "../common/directory/Directory";
 
 function SpecialtyCard({ specialty }) {
   const desc = specialty.description || "";
@@ -7,30 +8,31 @@ function SpecialtyCard({ specialty }) {
 
   return (
     <Link to={`/specialties/${specialty.id}`} className="specialty-card">
-      <div className="specialty-card-image">
-        <img src={specialty.image} alt={specialty.name} />
-      </div>
+      <DirectoryCardImage
+        src={specialty.image}
+        alt=""
+        icon={Stethoscope}
+      />
 
       <div className="specialty-card-body">
-        <h3 className="specialty-card-title">{specialty.name}</h3>
+        <h2 className="specialty-card-title">{specialty.name}</h2>
 
-        {shortDesc && (
-          <p className="specialty-card-desc">{shortDesc}</p>
-        )}
+        {shortDesc && <p className="specialty-card-desc">{shortDesc}</p>}
 
         <div className="specialty-card-stats">
           <span className="specialty-card-stat">
-            <Stethoscope size={14} />
+            <Stethoscope size={14} aria-hidden="true" />
             {specialty.doctor_count || 0} bác sĩ
           </span>
           <span className="specialty-card-stat">
-            <Hospital size={14} />
+            <Hospital size={14} aria-hidden="true" />
             {specialty.clinic_count || 0} cơ sở y tế
           </span>
         </div>
 
         <span className="specialty-card-link">
-          Xem chuyên khoa <ChevronRight size={14} />
+          Xem chuyên khoa
+          <ArrowRight size={14} aria-hidden="true" />
         </span>
       </div>
     </Link>

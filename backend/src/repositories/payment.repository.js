@@ -53,6 +53,133 @@ class PaymentRepository {
     });
   }
 
+  // Gia hạn thời điểm hết hạn thanh toán của hóa đơn
+  async setInvoicePaymentExpiry(invoiceId, expiresAt) {
+    return this.prisma.invoices.update({
+      where: { id: Number(invoiceId) },
+      data: {
+        payment_expires_at: expiresAt,
+        updated_at: new Date(),
+      },
+      include: clinicInvoiceInclude,
+    });
+  }
+
+  // Danh sách nguồn giao dịch cho Admin: hóa đơn phí khám + đơn cận lâm sàng
+  async listPaymentSources({
+    type = "ALL",
+    status = "ALL",
+    search = "",
+    dateFrom = null,
+    dateTo = null,
+    now = new Date(),
+  } = {}) {
+    const term = typeof search === "string" ? search.trim() : "";
+    const wantsClinic = type === "ALL" || type === "CLINIC";
+    const wantsClinical = type === "ALL" || type === "CLINICAL";
+
+    const statusClause = (cancelFilter) => {
+      if (status === "EXPIRED") {
+        return {
+          OR: [
+            { payment_status: "UNPAID", payment_expires_at: { lte: now } },
+            { payment_status: "UNPAID", ...cancelFilter },
+          ],
+        };
+      }
+      return status && status !== "ALL" ? { payment_status: status } : {};
+    };
+
+    // Tránh ghi đè khóa OR khi vừa lọc trạng thái hết hạn vừa tìm kiếm.
+    const combineWhere = (base, clause, searchClause) => {
+      const where = { ...base };
+      if (
+        clause && searchClause
+        && Object.keys(clause).length && Object.keys(searchClause).length
+      ) {
+        where.AND = [clause, searchClause];
+      } else {
+        Object.assign(where, clause, searchClause);
+      }
+      return where;
+    };
+
+    const rangeWhere = (field) => {
+      if (!dateFrom && !dateTo) return {};
+      return {
+        [field]: {
+          ...(dateFrom ? { gte: dateFrom } : {}),
+          ...(dateTo ? { lte: dateTo } : {}),
+        },
+      };
+    };
+
+    const clinicSearch = term
+      ? {
+          OR: [
+            { appointments: { booking_code: { contains: term } } },
+            { appointments: { patient_profiles: { full_name: { contains: term } } } },
+            { appointments: { patient_profiles: { phone: { contains: term } } } },
+            { appointments: { patient_profiles: { users: { email: { contains: term } } } } },
+          ],
+        }
+      : {};
+
+    const clinicalSearch = term
+      ? {
+          OR: [
+            { booking_code: { contains: term } },
+            { patient_profiles: { full_name: { contains: term } } },
+            { patient_profiles: { phone: { contains: term } } },
+            { patient_profiles: { users: { email: { contains: term } } } },
+          ],
+        }
+      : {};
+
+    const [invoices, clinicalOrders] = await Promise.all([
+      wantsClinic
+        ? this.prisma.invoices.findMany({
+            where: combineWhere(
+              { invoice_type: "CLINIC_FEE", ...rangeWhere("created_at") },
+              statusClause({ appointments: { status: "CANCELLED" } }),
+              clinicSearch,
+            ),
+            include: {
+              appointments: {
+                include: {
+                  patient_profiles: { include: { users: { select: { email: true } } } },
+                  schedules: {
+                    include: {
+                      doctor_workplaces: {
+                        include: { clinics: { select: { id: true, name: true } } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            orderBy: { created_at: "desc" },
+          })
+        : Promise.resolve([]),
+      wantsClinical
+        ? this.prisma.lab_orders.findMany({
+            where: combineWhere(
+              { payment_amount: { not: null }, ...rangeWhere("ordered_at") },
+              statusClause({ status: "CANCELLED" }),
+              clinicalSearch,
+            ),
+            include: {
+              patient_profiles: { include: { users: { select: { email: true } } } },
+              clinics: { select: { id: true, name: true } },
+            },
+            orderBy: { ordered_at: "desc" },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    return { invoices, clinicalOrders };
+  }
+
   async findClinicalOrderPaymentById(orderId) {
     return this.prisma.lab_orders.findFirst({
       where: { id: Number(orderId), payment_amount: { not: null } },

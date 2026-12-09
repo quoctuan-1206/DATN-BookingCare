@@ -33,40 +33,106 @@ export function renderAppointmentReminder(appointment, { frontendUrl = process.e
   const dateDisplay = formatDateDisplay(date);
   const patientName = appointment?.patient_profiles?.full_name || "Quý khách";
   const bookingCode = appointment?.booking_code || `#${appointment.id}`;
-  const link = `${normalizeBaseUrl(frontendUrl)}/patient/appointments/${appointment.id}`;
+  const baseUrl = normalizeBaseUrl(frontendUrl);
+  const appointmentLink = `${baseUrl}/patient/appointments/${appointment.id}`;
+  const roomLink = `${baseUrl}/consultations/${appointment.id}`;
+  const isOnline = appointment?.consultation_type === "ONLINE";
 
   const rows = [
     ["Mã đặt lịch", bookingCode],
     ["Thời gian", `${dateDisplay} lúc ${time}`],
     ["Bác sĩ", doctorName(appointment)],
     ["Chuyên khoa", workplace.specialties?.name],
-    ["Phòng khám", workplace.clinics?.name],
-    ["Địa chỉ", workplace.clinics?.address],
-    ["Phòng", workplace.room],
+    ...(isOnline
+      ? [["Hình thức", "Tư vấn trực tuyến"]]
+      : [
+          ["Phòng khám", workplace.clinics?.name],
+          ["Địa chỉ", workplace.clinics?.address],
+          ["Phòng", workplace.room],
+        ]),
   ].filter(([, value]) => Boolean(value));
 
-  const subject = `[BookingCare] Nhắc lịch khám ${dateDisplay} lúc ${time}`;
+  const subject = isOnline
+    ? `[BookingCare] Nhắc lịch tư vấn trực tuyến ${dateDisplay} lúc ${time}`
+    : `[BookingCare] Nhắc lịch khám ${dateDisplay} lúc ${time}`;
+  const intro = isOnline
+    ? `Bạn có buổi tư vấn trực tuyến vào ${dateDisplay} lúc ${time}.`
+    : `Bạn có lịch khám vào ${dateDisplay} lúc ${time}.`;
   const text = [
     `Xin chào ${patientName},`,
     "",
-    `Bạn có lịch khám vào ${dateDisplay} lúc ${time}.`,
+    intro,
     ...rows.map(([label, value]) => `${label}: ${value}`),
     "",
-    "Vui lòng đến sớm 15 phút và mang theo giấy tờ tùy thân.",
-    `Xem chi tiết: ${link}`,
+    ...(isOnline
+      ? [
+          "Vui lòng vào phòng tư vấn trước giờ hẹn 15 phút.",
+          "Kiểm tra camera, microphone và kết nối mạng trước khi bắt đầu.",
+          `Vào phòng tư vấn: ${roomLink}`,
+          `Xem chi tiết: ${appointmentLink}`,
+        ]
+      : [
+          "Vui lòng đến sớm 15 phút và mang theo giấy tờ tùy thân.",
+          `Xem chi tiết: ${appointmentLink}`,
+        ]),
   ].join("\n");
 
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2937">
   <p>Xin chào <strong>${patientName}</strong>,</p>
-  <p>Bạn có lịch khám vào <strong>${dateDisplay} lúc ${time}</strong>.</p>
+  <p>${intro}</p>
   <table cellpadding="6" style="border-collapse:collapse">${rows
     .map(([label, value]) => `<tr><td style="color:#6b7280">${label}</td><td><strong>${value}</strong></td></tr>`)
     .join("")}</table>
-  <p>Vui lòng đến sớm 15 phút và mang theo giấy tờ tùy thân.</p>
-  <p><a href="${link}">Xem chi tiết lịch hẹn</a></p>
+  ${isOnline
+    ? `<p>Vui lòng vào phòng tư vấn trước giờ hẹn 15 phút. Kiểm tra camera, microphone và kết nối mạng trước khi bắt đầu.</p>
+  <p><a href="${roomLink}">Vào phòng tư vấn</a></p>
+  <p><a href="${appointmentLink}">Xem chi tiết lịch hẹn</a></p>`
+    : `<p>Vui lòng đến sớm 15 phút và mang theo giấy tờ tùy thân.</p>
+  <p><a href="${appointmentLink}">Xem chi tiết lịch hẹn</a></p>`}
 </div>`;
 
   return { subject, text, html };
+}
+
+export function renderOtpEmail({ otp, expiresMinutes = 5 } = {}) {
+  const subject = "[MediUTE] Mã OTP đặt lại mật khẩu";
+  const text = [
+    "Xin chào,",
+    "",
+    `Mã OTP đặt lại mật khẩu MediUTE của bạn là: ${otp}`,
+    `Mã có hiệu lực trong ${expiresMinutes} phút.`,
+    "",
+    "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.",
+    "Không chia sẻ mã OTP với bất kỳ ai.",
+  ].join("\n");
+
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2937">
+  <p>Xin chào,</p>
+  <p>Mã OTP đặt lại mật khẩu <strong>MediUTE</strong> của bạn là:</p>
+  <p style="font-size:28px;font-weight:700;letter-spacing:6px;color:#0f766e">${otp}</p>
+  <p>Mã có hiệu lực trong <strong>${expiresMinutes} phút</strong>.</p>
+  <p>Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.</p>
+  <p style="color:#6b7280">Không chia sẻ mã OTP với bất kỳ ai.</p>
+</div>`;
+
+  return { subject, text, html };
+}
+
+export async function sendOtpEmail(email, otp, {
+  transport = getTransport(),
+  expiresMinutes = 5,
+  from = process.env.MAIL_FROM || process.env.SMTP_USER,
+} = {}) {
+  if (!email || !otp) return "SKIPPED";
+  if (!transport) return "DISABLED";
+
+  const { subject, text, html } = renderOtpEmail({ otp, expiresMinutes });
+  try {
+    await transport.sendMail({ from, to: email, subject, text, html });
+    return "SENT";
+  } catch {
+    return "FAILED";
+  }
 }
 
 export async function sendAppointmentReminder(appointment, {
@@ -128,4 +194,4 @@ export async function sendAppointmentReminder(appointment, {
   }
 }
 
-export default { renderAppointmentReminder, sendAppointmentReminder };
+export default { renderAppointmentReminder, sendAppointmentReminder, renderOtpEmail, sendOtpEmail };

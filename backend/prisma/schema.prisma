@@ -845,3 +845,12 @@ model appointment_reminder_emails {
   @@unique([appointment_id, reminder_key], map: "uk_appointment_reminder_email")
   @@index([appointment_id], map: "appointment_id")
 }
+
+model system_settings {
+  id            Int      @id @default(1)
+  site_name     String   @default("MediUTE") @db.VarChar(150)
+  support_email String?  @db.VarChar(150)
+  hotline       String?  @db.VarChar(50)
+  address       String?  @db.Text
+  updated_at    DateTime @default(now()) @updatedAt @db.Timestamp(0)
+}

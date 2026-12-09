@@ -4,7 +4,16 @@ import { verifyAccessToken } from "../utils/jwt.js";
 import consultationService from "../services/consultation.service.js";
 
 const signalingEvents = ["webrtc:offer", "webrtc:answer", "webrtc:ice-candidate"];
+const terminalConsultationStatuses = ["COMPLETED", "CANCELLED", "FAILED"];
 let socketServer;
+
+export function createConsultationJoinError(session) {
+  if (!terminalConsultationStatuses.includes(session?.status)) return null;
+  const error = new Error("Phiên tư vấn đã kết thúc và không thể tham gia lại");
+  error.code = "CONSULTATION_ENDED";
+  error.status = session.status;
+  return error;
+}
 
 export function emitConsultationStatus(io, roomId, status, details = {}) {
   io?.to(roomId).emit("consultation:status", { status, ...details });
@@ -65,9 +74,8 @@ export function attachConsultationSocket(httpServer) {
         if (!enforceRateLimit()) throw new Error("Bạn thao tác quá nhanh, hãy thử lại sau");
         const appointmentId = Number(payload.appointmentId);
         const session = await consultationService.getOrCreate(socket.data.user, appointmentId);
-        if (["COMPLETED", "CANCELLED", "FAILED"].includes(session.status)) {
-          throw new Error("Phiên tư vấn đã kết thúc và không thể tham gia lại");
-        }
+        const joinError = createConsultationJoinError(session);
+        if (joinError) throw joinError;
         const peers = await io.in(session.room_id).fetchSockets();
         const role = socket.data.user.role.name;
         if (peers.some((peer) => peer.data.user.role.name === role)) throw new Error("Bên tham gia này đã có kết nối trong phòng");
@@ -80,7 +88,12 @@ export function attachConsultationSocket(httpServer) {
         socket.to(session.room_id).emit("consultation:peer-joined");
         ack({ ok: true, peerPresent: peers.length > 0, session: { status: session.status, started_at: session.started_at, ended_at: session.ended_at } });
       } catch (error) {
-        ack({ ok: false, message: error.message || "Không thể tham gia phòng tư vấn" });
+        ack({
+          ok: false,
+          ...(error?.code ? { code: error.code } : {}),
+          ...(error?.status ? { status: error.status } : {}),
+          message: error.message || "Không thể tham gia phòng tư vấn",
+        });
       }
     });
     socket.on("consultation:leave", () => {

@@ -1,26 +1,27 @@
+import { MonitorCog } from "lucide-react";
 import { hasRichText, sanitizeRichText } from "../../utils/richText";
+import ClinicSection from "./ClinicSection";
 
 function ClinicImages({ content = "" }) {
   return (
-    <section className="clinic-section clinic-images">
-      <div className="clinic-section__heading clinic-section__heading--compact">
-        <div>
-          <span>Cơ sở vật chất</span>
-          <h2>Trang thiết bị</h2>
-        </div>
-      </div>
-
+    <ClinicSection
+      id="trang-thiet-bi"
+      eyebrow="Cơ sở vật chất"
+      title="Trang thiết bị"
+      icon={MonitorCog}
+    >
       {hasRichText(content) ? (
         <div
-          className="clinic-rich-content"
+          className="cd-rich"
           dangerouslySetInnerHTML={{ __html: sanitizeRichText(content) }}
         />
       ) : (
-        <p className="clinic-section__empty">
-          Thông tin trang thiết bị đang được cập nhật.
-        </p>
+        <div className="cd-empty">
+          <MonitorCog size={20} aria-hidden="true" />
+          <p>Thông tin trang thiết bị đang được cập nhật.</p>
+        </div>
       )}
-    </section>
+    </ClinicSection>
   );
 }
 

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import prisma from "../config/prisma.js";
+import { hasPaidClinicFee } from "../utils/consultation-payment.js";
 
 const activeAppointmentStatuses = ["CONFIRMED", "IN_PROGRESS"];
 
@@ -20,7 +21,7 @@ export class ConsultationService {
     this.prisma = prismaClient;
   }
 
-  async getAuthorizedAppointment(user, appointmentId, { allowCompletedSessionOutsideWindow = false } = {}) {
+  async getAuthorizedAppointment(user, appointmentId, { allowCompletedSessionOutsideWindow = false, allowActiveSessionOutsideWindow = false, allowCompletedSessionStatus = false, requirePaidClinicFee = false } = {}) {
     const id = Number(appointmentId);
     if (!Number.isInteger(id) || id < 1) fail("Appointment không hợp lệ");
     const appointment = await this.prisma.appointments.findUnique({
@@ -28,6 +29,7 @@ export class ConsultationService {
       include: {
         schedules: { include: { doctor_workplaces: true } },
         patient_profiles: { select: { account_id: true } },
+        invoices: { select: { invoice_type: true, payment_status: true } },
         consultation_session: true,
       },
     });
@@ -37,9 +39,13 @@ export class ConsultationService {
       (role === "Doctor" && appointment.schedules.doctor_workplaces.doctor_id === user.id);
     if (!allowed) fail("Bạn không có quyền tham gia phiên này", 403);
     if (appointment.consultation_type !== "ONLINE") fail("Lịch hẹn này không phải khám trực tuyến", 409);
-    if (!activeAppointmentStatuses.includes(appointment.status)) fail("Lịch hẹn chưa được xác nhận hoặc không ở trạng thái tư vấn", 409);
-    if (appointment.status === "CANCELLED" || appointment.status === "NO_SHOW" || appointment.status === "COMPLETED") {
-      fail("Lịch hẹn không còn cho phép tư vấn", 409);
+    const completedSession = appointment.consultation_session?.status === "COMPLETED";
+    const allowCompletedRead = allowCompletedSessionStatus && completedSession;
+    if (!activeAppointmentStatuses.includes(appointment.status) && !allowCompletedRead) {
+      fail("Lịch hẹn chưa được xác nhận hoặc không ở trạng thái tư vấn", 409);
+    }
+    if (requirePaidClinicFee && !hasPaidClinicFee(appointment)) {
+      fail("Lịch tư vấn trực tuyến chưa được thanh toán. Vui lòng hoàn tất phí khám trước khi vào phòng.", 409);
     }
     const start = slotDateTime(appointment.schedules.work_date, appointment.schedules.start_time);
     const end = slotDateTime(appointment.schedules.work_date, appointment.schedules.end_time);
@@ -47,14 +53,19 @@ export class ConsultationService {
     const outsideWindow = now < start.getTime() - 15 * 60_000 || now > end.getTime() + 30 * 60_000;
     const completedSessionRead = allowCompletedSessionOutsideWindow &&
       appointment.consultation_session?.status === "COMPLETED";
-    if (outsideWindow && !completedSessionRead) {
+    const activeSessionFinish = allowActiveSessionOutsideWindow &&
+      ["WAITING", "CONNECTING", "IN_PROGRESS"].includes(appointment.consultation_session?.status);
+    if (outsideWindow && !completedSessionRead && !activeSessionFinish) {
       fail("Phòng tư vấn chỉ mở trước giờ hẹn 15 phút đến 30 phút sau giờ kết thúc", 403);
     }
     return appointment;
   }
 
   async getOrCreate(user, appointmentId) {
-    const appointment = await this.getAuthorizedAppointment(user, appointmentId);
+    const appointment = await this.getAuthorizedAppointment(user, appointmentId, {
+      requirePaidClinicFee: true,
+      allowCompletedSessionStatus: true,
+    });
     if (appointment.consultation_session) return appointment.consultation_session;
     try {
       return await this.prisma.consultation_sessions.create({
@@ -69,7 +80,14 @@ export class ConsultationService {
   async get(user, appointmentId) {
     const appointment = await this.getAuthorizedAppointment(user, appointmentId, {
       allowCompletedSessionOutsideWindow: true,
+      allowCompletedSessionStatus: true,
     });
+    if (
+      appointment.consultation_session?.status !== "COMPLETED" &&
+      !hasPaidClinicFee(appointment)
+    ) {
+      fail("Lịch tư vấn trực tuyến chưa được thanh toán. Vui lòng hoàn tất phí khám trước khi vào phòng.", 409);
+    }
     if (appointment.consultation_session) return appointment.consultation_session;
     return this.getOrCreate(user, appointmentId);
   }
@@ -89,6 +107,8 @@ export class ConsultationService {
   async finish(user, appointmentId) {
     const appointment = await this.getAuthorizedAppointment(user, appointmentId, {
       allowCompletedSessionOutsideWindow: true,
+      allowActiveSessionOutsideWindow: true,
+      allowCompletedSessionStatus: true,
     });
     if (user.role?.name !== "Doctor") fail("Chỉ bác sĩ phụ trách mới được kết thúc phiên tư vấn", 403);
     const session = appointment.consultation_session;

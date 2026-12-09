@@ -34,6 +34,7 @@ import "./styles/admin-shell.css";
 import "./styles/admin-dashboard.css";
 import "./styles/admin-forms.css";
 import "./styles/portal-shared.css";
+import "./styles/focus.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

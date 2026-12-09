@@ -1,4 +1,5 @@
 import paymentService from "../services/payment.service.js";
+import { listPaymentsQuerySchema } from "../validators/payment.validator.js";
 
 class PaymentController {
   // Tạo link thanh toán VNPAY (POST /api/payments/vnpay/:invoiceId/create)
@@ -65,6 +66,23 @@ class PaymentController {
       const data = await paymentService.mockFailClinicalPayment(req.user, req.params.orderId);
       return res.status(200).json({ success: true, data });
     } catch (error) { next(error); }
+  }
+
+  // Danh sách giao dịch thanh toán cho Admin (GET /api/payments)
+  async getTransactions(req, res, next) {
+    try {
+      const query = listPaymentsQuerySchema.parse(req.query);
+      const result = await paymentService.listTransactions(query);
+
+      return res.status(200).json({
+        success: true,
+        message: "Lấy danh sách giao dịch thanh toán thành công",
+        pagination: result.pagination,
+        data: result.data,
+      });
+    } catch (error) {
+      next(error);
+    }
   }
 
   // Nhận thông báo giao dịch IPN từ VNPAY (GET /api/payments/vnpay/ipn)

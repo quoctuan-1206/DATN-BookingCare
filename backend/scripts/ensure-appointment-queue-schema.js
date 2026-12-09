@@ -55,6 +55,7 @@ async function main() {
     `);
   }
 
+  await ensureColumn("exam_started_at", "DATETIME NULL AFTER booking_code");
   await ensureColumn("queue_number", "INT NULL AFTER exam_started_at");
   await ensureColumn("queue_key", "VARCHAR(100) NULL AFTER queue_number");
   await ensureColumn("check_in_at", "DATETIME NULL AFTER queue_key");

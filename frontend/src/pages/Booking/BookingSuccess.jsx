@@ -3,6 +3,7 @@ import { Link, useLocation, Navigate } from "react-router-dom";
 import Header from "../../components/common/Header/Header";
 import Footer from "../../components/common/Footer/Footer";
 import paymentService from "../../services/payment.service";
+import { getBookingSuccessMessage } from "../../utils/consultation";
 import toast from "react-hot-toast";
 
 function BookingSuccess() {
@@ -49,9 +50,12 @@ function BookingSuccess() {
                         <h1>Đặt lịch thành công</h1>
 
                         <p className="success-message">
-                            {hasInvoice
-                                ? "Lịch khám đã được tạo thành công nhưng chưa hoàn tất thanh toán. Vui lòng thanh toán phí khám trong vòng 10 phút để giữ chỗ."
-                                : "Lịch khám đã được tạo thành công. Vui lòng đến đúng giờ hoặc theo dõi trạng thái lịch hẹn trong tài khoản."}
+                            {getBookingSuccessMessage({
+                                consultationType:
+                                    booking.consultationType ||
+                                    booking.consultation_type,
+                                hasInvoice,
+                            })}
                         </p>
 
                         <div className="success-info">

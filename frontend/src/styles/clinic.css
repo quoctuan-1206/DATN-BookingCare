@@ -440,7 +440,7 @@
 .clinic-detail-page {
   min-height: 60vh;
   padding: 20px 0 64px;
-  background: var(--white);
+  background: var(--surface-page);
 }
 
 .clinic-detail {

@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { Home, Search, X, ChevronDown } from "lucide-react";
+import { CalendarDays, ChevronDown, CircleAlert, Stethoscope } from "lucide-react";
 import Header from "../../components/common/Header/Header";
 import Footer from "../../components/common/Footer/Footer";
+import {
+  DirectoryPage,
+  DirectorySearch,
+  DirectorySkeletonGrid,
+  DirectoryState,
+} from "../../components/common/directory/Directory";
 import DoctorCard from "../../components/doctor/DoctorCard";
 import doctorService from "../../services/doctor.service";
 import specialtyService from "../../services/specialty.service";
@@ -21,6 +27,9 @@ function Doctors() {
   const [allDoctors, setAllDoctors] = useState([]);
   const [specialties, setSpecialties] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [searchInput, setSearchInput] = useState(initialSearch.search);
   const [search, setSearch] = useState(initialSearch.search);
   const [specialtyId, setSpecialtyId] = useState(initialSearch.specialtyId);
   const [clinicId, setClinicId] = useState(initialSearch.clinicId);
@@ -38,23 +47,23 @@ function Doctors() {
 
     async function load() {
       setLoading(true);
+      setLoadError(false);
       try {
         const [doctorsResult, specialtiesResult] = await Promise.all([
           doctorService.getDoctors({ page: 1, limit: 100 }),
           specialtyService.getSpecialties({ page: 1, limit: 100 }),
         ]);
-        if (!cancelled) {
-          setAllDoctors(doctorsResult.data || []);
-          setSpecialties(specialtiesResult.data || []);
-        }
+        if (cancelled) return;
+        setAllDoctors(doctorsResult.data || []);
+        setSpecialties(specialtiesResult.data || []);
       } catch (error) {
-        if (!cancelled) {
-          setAllDoctors([]);
-          setSpecialties([]);
-          toast.error(
-            getApiErrorMessage(error, "Không tải được danh sách bác sĩ"),
-          );
-        }
+        if (cancelled) return;
+        setAllDoctors([]);
+        setSpecialties([]);
+        setLoadError(true);
+        toast.error(
+          getApiErrorMessage(error, "Không tải được danh sách bác sĩ"),
+        );
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -64,7 +73,7 @@ function Doctors() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reload]);
 
   const hasScheduleFilters = Boolean(clinicId || workDate || time);
   const scheduleFilterKey = `${clinicId}|${workDate}|${time}|${scheduleRetry}`;
@@ -127,15 +136,15 @@ function Doctors() {
     if (search.trim()) {
       const kw = search.trim().toLowerCase();
       list = list.filter(
-        (d) =>
-          d.name?.toLowerCase().includes(kw) ||
-          d.specialty?.toLowerCase().includes(kw) ||
-          d.clinic?.toLowerCase().includes(kw),
+        (doctor) =>
+          doctor.name?.toLowerCase().includes(kw) ||
+          doctor.specialty?.toLowerCase().includes(kw) ||
+          doctor.clinic?.toLowerCase().includes(kw),
       );
     }
 
     if (specialtyId) {
-      list = list.filter((d) => d.specialty_id === Number(specialtyId));
+      list = list.filter((doctor) => doctor.specialty_id === Number(specialtyId));
     }
 
     if (hasScheduleFilters) {
@@ -160,117 +169,145 @@ function Doctors() {
     time,
   ]);
 
-  const clearFilters = () => {
+  function submitSearch(event) {
+    event.preventDefault();
+    setSearch(searchInput.trim());
+  }
+
+  function clearSearch() {
+    setSearchInput("");
+    setSearch("");
+  }
+
+  function clearFilters() {
+    setSearchInput("");
     setSearch("");
     setSpecialtyId("");
     setClinicId("");
     setWorkDate("");
     setTime("");
     setSearchParams({});
-  };
+  }
 
-  const hasFilters =
-    search.trim() || specialtyId || clinicId || workDate || time;
+  const hasFilters = Boolean(
+    search.trim() || specialtyId || clinicId || workDate || time,
+  );
   const scheduleFilterLoading =
     hasScheduleFilters && scheduleResult.key !== scheduleFilterKey;
+  const showResults = !loading && !loadError && !scheduleFilterLoading;
 
   return (
     <>
       <Header />
-      <div className="specialty-list-page">
-        <div className="specialty-list-inner">
-          <nav className="specialty-breadcrumb specialty-breadcrumb--list">
-            <Link to="/">
-              <Home size={16} />
-            </Link>
-            <span>/ Bác sĩ</span>
-          </nav>
 
-          <div className="specialty-toolbar">
-            <div className="specialty-search-box">
-              <Search size={18} className="specialty-search-icon" />
-              <input
-                type="text"
-                className="specialty-search-input"
-                placeholder="Tìm bác sĩ..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              {search && (
-                <button
-                  type="button"
-                  className="specialty-search-clear"
-                  onClick={() => setSearch("")}
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
+      <DirectoryPage
+        breadcrumb="Bác sĩ"
+        title="Bác sĩ"
+        description="Tìm bác sĩ theo chuyên khoa, cơ sở y tế và lịch khám phù hợp."
+      >
+        <DirectorySearch
+          value={searchInput}
+          onChange={setSearchInput}
+          onSubmit={submitSearch}
+          onClear={clearSearch}
+          placeholder="Tìm theo tên bác sĩ, chuyên khoa..."
+          label="Tìm bác sĩ"
+        />
 
-            {!loading && specialties.length > 0 && (
-              <div className="specialty-dropdown-wrap">
-                <ChevronDown size={16} className="specialty-dropdown-icon" />
+        {showResults ? (
+          <div className="dir-results">
+            <p
+              className="dir-result-count"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              Tìm thấy <strong>{filtered.length}</strong> bác sĩ
+            </p>
+
+            {specialties.length > 0 ? (
+              <div className="dir-filter">
+                <Stethoscope
+                  size={16}
+                  className="dir-filter__icon"
+                  aria-hidden="true"
+                />
+                <label className="sr-only" htmlFor="doctor-specialty-filter">
+                  Lọc theo chuyên khoa
+                </label>
                 <select
-                  className="specialty-dropdown"
+                  id="doctor-specialty-filter"
                   value={specialtyId}
-                  onChange={(e) => setSpecialtyId(e.target.value)}
+                  onChange={(event) => setSpecialtyId(event.target.value)}
                 >
                   <option value="">Tất cả chuyên khoa</option>
-                  {specialties.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
+                  {specialties.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
                     </option>
                   ))}
                 </select>
+                <ChevronDown
+                  size={15}
+                  className="dir-filter__chevron"
+                  aria-hidden="true"
+                />
               </div>
-            )}
+            ) : null}
           </div>
+        ) : null}
 
-          {hasFilters && (
-            <div className="specialty-filter-info">
-              <span>
-                Tìm thấy <strong>{filtered.length}</strong> bác sĩ
-              </span>
-              <button
-                type="button"
-                className="specialty-clear-btn"
-                onClick={clearFilters}
-              >
-                Xóa bộ lọc
-              </button>
-            </div>
-          )}
+        {loading ? (
+          <DirectorySkeletonGrid />
+        ) : loadError ? (
+          <DirectoryState
+            icon={CircleAlert}
+            tone="error"
+            role="alert"
+            title="Không tải được danh sách bác sĩ"
+            description="Vui lòng kiểm tra kết nối rồi thử lại."
+            actionLabel="Thử lại"
+            onAction={() => setReload((value) => value + 1)}
+          />
+        ) : scheduleFilterLoading ? (
+          <DirectoryState
+            icon={CalendarDays}
+            title="Đang tìm lịch khám phù hợp"
+            description="Vui lòng chờ trong giây lát."
+          />
+        ) : hasScheduleFilters && scheduleResult.error ? (
+          <DirectoryState
+            icon={CircleAlert}
+            tone="error"
+            role="alert"
+            title="Không tải được lịch khám phù hợp"
+            description={scheduleResult.error}
+            actionLabel="Thử tải lại"
+            onAction={() => setScheduleRetry((attempt) => attempt + 1)}
+          />
+        ) : filtered.length === 0 ? (
+          <DirectoryState
+            icon={Stethoscope}
+            title="Không tìm thấy bác sĩ phù hợp"
+            description={
+              hasScheduleFilters
+                ? "Không có bác sĩ có lịch trống phù hợp với thời gian đã chọn."
+                : hasFilters
+                  ? "Thử đổi từ khóa hoặc xóa bộ lọc để xem lại danh sách."
+                  : "Hiện chưa có bác sĩ để hiển thị."
+            }
+            actionLabel={hasFilters ? "Xóa bộ lọc" : undefined}
+            onAction={hasFilters ? clearFilters : undefined}
+          />
+        ) : (
+          <div className="dir-grid">
+            {filtered.map((doctor) => (
+              <DoctorCard key={doctor.id} doctor={doctor} />
+            ))}
+          </div>
+        )}
+      </DirectoryPage>
 
-          {loading ? (
-            <p>Đang tải danh sách bác sĩ...</p>
-          ) : scheduleFilterLoading ? (
-            <p role="status">Đang tìm lịch khám phù hợp...</p>
-          ) : hasScheduleFilters && scheduleResult.error ? (
-            <div className="specialty-empty" role="alert">
-              <p>{scheduleResult.error}</p>
-              <button
-                type="button"
-                className="specialty-clear-btn"
-                onClick={() => setScheduleRetry((attempt) => attempt + 1)}
-              >
-                Thử tải lại
-              </button>
-            </div>
-          ) : filtered.length === 0 ? (
-            <p className="specialty-empty">
-              {hasScheduleFilters
-                ? "Không tìm thấy bác sĩ có lịch trống phù hợp với thời gian đã chọn."
-                : "Không tìm thấy bác sĩ phù hợp."}
-            </p>
-          ) : (
-            <div className="specialty-grid">
-              {filtered.map((doctor) => (
-                <DoctorCard key={doctor.id} doctor={doctor} />
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
       <Footer />
     </>
   );

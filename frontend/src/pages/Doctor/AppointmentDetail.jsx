@@ -26,6 +26,10 @@ import prescriptionService from "../../services/prescription.service";
 import healthRecordService from "../../services/health-record.service";
 import { getApiErrorMessage } from "../../api/axios";
 import { isExamDay } from "../../utils/booking";
+import {
+  getConsultationRoomState,
+  isConsultationPaymentPending,
+} from "../../utils/consultation";
 import { mapMedicalRecord } from "../../services/medical-record.service";
 import "../../styles/appointment-detail-buttons.css";
 
@@ -319,6 +323,9 @@ function AppointmentDetail() {
     appointment.reason,
     appointment.note,
   );
+  const consultationRoom = getConsultationRoomState(appointment);
+  const consultationPaymentPending =
+    isConsultationPaymentPending(appointment);
   const currentClinicalSummary =
     clinicalOrderSummary?.appointmentId === Number(appointment.id)
       ? clinicalOrderSummary
@@ -460,19 +467,37 @@ function AppointmentDetail() {
                 </>
               )}
 
+              {consultationRoom.canJoin && (
+                <>
+                  <p className="doctor-appointment-action-note">
+                    {consultationPaymentPending
+                      ? "Lịch tư vấn trực tuyến chưa được thanh toán. Bệnh nhân cần hoàn tất phí khám trước khi vào phòng."
+                      : appointment.status === "IN_PROGRESS"
+                        ? "Buổi tư vấn trực tuyến đang diễn ra. Bác sĩ có thể vào lại phòng nếu đã rời."
+                        : "Lịch tư vấn trực tuyến đã xác nhận. Bác sĩ và bệnh nhân có thể vào phòng trước giờ hẹn 15 phút."}
+                  </p>
+                  {!consultationPaymentPending && (
+                    <Link className="admin-btn admin-btn-primary" to={`/consultations/${appointment.id}`}>
+                      Vào phòng tư vấn
+                    </Link>
+                  )}
+                </>
+              )}
+
+              {consultationRoom.completed && (
+                <Link className="admin-btn admin-btn-secondary" to={`/consultations/${appointment.id}/ended`}>
+                  Xem kết quả buổi tư vấn
+                </Link>
+              )}
+
               {appointment.status === "CONFIRMED" &&
                 !medicalRecord &&
                 !examStarted && (
                   <>
-                    <p className="doctor-appointment-action-note">
-                      {appointment.consultation_type === "ONLINE"
-                        ? "Lịch tư vấn trực tuyến đã xác nhận. Bác sĩ và bệnh nhân có thể vào phòng trước giờ hẹn 15 phút."
-                        : "Chờ nhân viên check-in và đưa bệnh nhân vào hàng đợi."}
-                    </p>
-                    {appointment.consultation_type === "ONLINE" && (
-                      <Link className="admin-btn admin-btn-primary" to={`/consultations/${appointment.id}`}>
-                        Vào phòng tư vấn
-                      </Link>
+                    {!consultationRoom.isOnline && (
+                      <p className="doctor-appointment-action-note">
+                        Chờ nhân viên check-in và đưa bệnh nhân vào hàng đợi.
+                      </p>
                     )}
                     <button
                       type="button"

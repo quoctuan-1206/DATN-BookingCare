@@ -28,12 +28,21 @@ export function formatCountdown(seconds) {
  * @param {object} invoice Hóa đơn
  * @param {string} appointmentStatus Trạng thái lịch hẹn
  * @param {number} [now=Date.now()]
+ * @param {string|null} [consultationType=null] Hình thức khám
  * @returns {boolean}
  */
-export function canRetryPayment(invoice, appointmentStatus, now = Date.now()) {
+export function canRetryPayment(
+  invoice,
+  appointmentStatus,
+  now = Date.now(),
+  consultationType = null,
+) {
   if (!invoice) return false;
   if (invoice.payment_status !== "UNPAID") return false;
-  if (appointmentStatus !== "PENDING") return false;
+  const onlineConfirmed =
+    consultationType === "ONLINE" && appointmentStatus === "CONFIRMED";
+  if (appointmentStatus !== "PENDING" && !onlineConfirmed) return false;
+  if (onlineConfirmed) return true;
   return computeRemainingSeconds(invoice.payment_expires_at, now) > 0;
 }
 
@@ -68,9 +77,15 @@ export function shouldStopPolling(paymentData) {
  * @param {object} invoice
  * @param {string} appointmentStatus
  * @param {number} [now=Date.now()]
+ * @param {string|null} [consultationType=null]
  * @returns {{ label: string, className: string, type: "success"|"warning"|"danger" } | null}
  */
-export function getPaymentBadge(invoice, appointmentStatus, now = Date.now()) {
+export function getPaymentBadge(
+  invoice,
+  appointmentStatus,
+  now = Date.now(),
+  consultationType = null,
+) {
   if (!invoice) return null;
 
   if (invoice.payment_status === "PAID") {
@@ -81,7 +96,7 @@ export function getPaymentBadge(invoice, appointmentStatus, now = Date.now()) {
     };
   }
 
-  if (canRetryPayment(invoice, appointmentStatus, now)) {
+  if (canRetryPayment(invoice, appointmentStatus, now, consultationType)) {
     return {
       label: "Chưa thanh toán",
       className: "unpaid",

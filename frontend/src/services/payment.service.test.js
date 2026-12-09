@@ -31,6 +31,32 @@ test("paymentService.createPaymentUrl calls correct endpoint and returns backend
   }
 });
 
+test("paymentService.getTransactions calls admin list endpoint with filters", async () => {
+  const originalGet = axiosClient.get;
+  let requested = null;
+
+  axiosClient.get = async (url, config) => {
+    requested = { url, params: config?.params };
+    return {
+      data: {
+        success: true,
+        data: [{ id: "clinic-1", source: "CLINIC" }],
+        pagination: { total: 1, page: 2, limit: 20, total_pages: 1 },
+      },
+    };
+  };
+
+  try {
+    const result = await paymentService.getTransactions({ page: 2, status: "PAID" });
+    assert.equal(requested.url, "/payments");
+    assert.deepEqual(requested.params, { page: 2, status: "PAID" });
+    assert.equal(result.data.length, 1);
+    assert.equal(result.pagination.total, 1);
+  } finally {
+    axiosClient.get = originalGet;
+  }
+});
+
 test("paymentService.getStatus calls correct endpoint and returns status payload", async () => {
   const originalGet = axiosClient.get;
   let requestedUrl = null;

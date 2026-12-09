@@ -47,11 +47,18 @@ export async function sendAppointmentReminders({
     const type = `${typePrefix}_${date.replaceAll("-", "")}_${time.replace(":", "")}`;
     const bookingCode = appointment.booking_code || `#${appointment.id}`;
 
+    const isOnline = appointment.consultation_type === "ONLINE";
     const before = await notifications.notifyOnce(accountId, {
-      title: isOneHour
-        ? "Lịch khám sẽ bắt đầu sau 1 giờ"
-        : "Nhắc lịch khám trong 24 giờ tới",
-      content: `Lịch ${bookingCode} vào ${formatDateDisplay(date)} lúc ${time}. Vui lòng đến sớm 15 phút.`,
+      title: isOnline
+        ? isOneHour
+          ? "Buổi tư vấn trực tuyến sẽ bắt đầu sau 1 giờ"
+          : "Nhắc lịch tư vấn trực tuyến trong 24 giờ tới"
+        : isOneHour
+          ? "Lịch khám sẽ bắt đầu sau 1 giờ"
+          : "Nhắc lịch khám trong 24 giờ tới",
+      content: isOnline
+        ? `Buổi tư vấn trực tuyến ${bookingCode} vào ${formatDateDisplay(date)} lúc ${time}. Vui lòng vào phòng trước giờ hẹn 15 phút và kiểm tra camera, microphone.`
+        : `Lịch ${bookingCode} vào ${formatDateDisplay(date)} lúc ${time}. Vui lòng đến sớm 15 phút.`,
       link: `/patient/appointments/${appointment.id}`,
       type,
     });

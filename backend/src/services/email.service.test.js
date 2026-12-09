@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderAppointmentReminder, resetProcessDedupe, sendAppointmentReminder } from "./email.service.js";
+import { renderAppointmentReminder, renderOtpEmail, resetProcessDedupe, sendAppointmentReminder, sendOtpEmail } from "./email.service.js";
 
 const appointmentBase = {
   id: 42,
@@ -26,6 +26,35 @@ test("reminder includes booking details and app link", () => {
   for (const value of ["BK0042", "Nguyễn Văn A", "20/11/2026", "09:30", "Trần Bình", "Tim mạch", "Phòng khám BookingCare", "12 Lê Lợi, Q.1", "P201", "http://localhost:5173/patient/appointments/42"]) {
     assert.ok(text.includes(value), `text thiếu: ${value}`);
     assert.ok(html.includes(value), `html thiếu: ${value}`);
+  }
+});
+
+test("online reminder points to the consultation room and skips clinic arrival details", () => {
+  const online = structuredClone(appointmentBase);
+  online.consultation_type = "ONLINE";
+  const { subject, text, html } = renderAppointmentReminder(online, {
+    frontendUrl: "http://localhost:5173",
+  });
+
+  assert.match(subject, /trực tuyến/i);
+  for (const value of [
+    "BK0042",
+    "Nguyễn Văn A",
+    "20/11/2026",
+    "09:30",
+    "Trần Bình",
+    "Tim mạch",
+    "Tư vấn trực tuyến",
+    "http://localhost:5173/consultations/42",
+    "camera",
+    "microphone",
+  ]) {
+    assert.ok(text.includes(value), `text thiếu: ${value}`);
+    assert.ok(html.includes(value), `html thiếu: ${value}`);
+  }
+  for (const value of ["12 Lê Lợi, Q.1", "P201", "Phòng khám BookingCare", "đến sớm 15 phút"]) {
+    assert.ok(!text.includes(value), `text còn: ${value}`);
+    assert.ok(!html.includes(value), `html còn: ${value}`);
   }
 });
 
@@ -99,6 +128,54 @@ function memoryTransport(error = null) {
     },
   };
 }
+
+test("OTP email renders the code, expiry and app name", () => {
+  const { subject, text, html } = renderOtpEmail({ otp: "123456", expiresMinutes: 5 });
+  assert.equal(subject, "[MediUTE] Mã OTP đặt lại mật khẩu");
+  for (const body of [text, html]) {
+    assert.ok(body.includes("123456"), "thiếu mã OTP");
+    assert.ok(body.includes("5 phút"), "thiếu thời hạn");
+    assert.ok(body.includes("MediUTE"), "thiếu tên hệ thống");
+    assert.ok(!body.includes("null"), "có giá trị null");
+    assert.ok(!body.includes("undefined"), "có giá trị undefined");
+  }
+});
+
+test("sendOtpEmail sends the OTP to the requested address", async () => {
+  const transport = memoryTransport();
+  const result = await sendOtpEmail("user@example.com", "654321", {
+    transport,
+    expiresMinutes: 5,
+    from: "no-reply@mediute.vn",
+  });
+  assert.equal(result, "SENT");
+  assert.equal(transport.messages.length, 1);
+  const message = transport.messages[0];
+  assert.equal(message.to, "user@example.com");
+  assert.equal(message.from, "no-reply@mediute.vn");
+  assert.ok(message.text.includes("654321"));
+  assert.ok(message.html.includes("654321"));
+});
+
+test("sendOtpEmail returns DISABLED when SMTP is not configured", async () => {
+  const result = await sendOtpEmail("user@example.com", "654321", { transport: null });
+  assert.equal(result, "DISABLED");
+});
+
+test("sendOtpEmail returns FAILED instead of throwing when delivery fails", async () => {
+  const transport = memoryTransport(new Error("SMTP down"));
+  const originalError = console.error;
+  console.error = () => {};
+  let result;
+  try {
+    await assert.doesNotReject(async () => {
+      result = await sendOtpEmail("user@example.com", "654321", { transport });
+    });
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(result, "FAILED");
+});
 
 test("sends once then skips the same reminder key", async () => {
   resetProcessDedupe();

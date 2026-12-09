@@ -23,6 +23,7 @@ import {
 import { generateOTP } from "../utils/otp.js";
 import prisma from "../config/prisma.js";
 import auditLogService from "./audit-log.service.js";
+import { sendOtpEmail } from "./email.service.js";
 
 const REFRESH_TOKEN_DAYS = 7;
 const OTP_EXPIRE_MINUTES = 5;
@@ -282,9 +283,15 @@ export async function logoutAll(userId) {
   return { message: "Logout all devices successfully" };
 }
 
-// Quên mật khẩu — tạo OTP (hiện log console, gửi email làm sau)
-export async function forgotPassword(email) {
-  const user = await findUserByEmail(email);
+// Quên mật khẩu — tạo OTP và gửi qua email
+export async function forgotPassword(email, {
+  findUser = findUserByEmail,
+  saveOtp = createOTP,
+  sendOtp = sendOtpEmail,
+  expiresMinutes = OTP_EXPIRE_MINUTES,
+  logger = console,
+} = {}) {
+  const user = await findUser(email);
 
   // Không lộ việc email có tồn tại hay không
   if (!user) {
@@ -293,14 +300,32 @@ export async function forgotPassword(email) {
 
   const otp = generateOTP();
 
-  await createOTP({
+  await saveOtp({
     email,
     otp,
-    expires_at: new Date(Date.now() + OTP_EXPIRE_MINUTES * 60 * 1000),
+    expires_at: new Date(Date.now() + expiresMinutes * 60 * 1000),
   });
 
-  // TODO: gửi email OTP
-  console.log(`[OTP] ${email}: ${otp}`);
+  let delivery = "SENT";
+  let deliveryError = null;
+  try {
+    delivery = await sendOtp(email, otp, { expiresMinutes });
+  } catch (error) {
+    delivery = "FAILED";
+    deliveryError = error.message;
+  }
+
+  if (delivery === "FAILED") {
+    logger.error?.(
+      `[OTP] Không gửi được OTP tới ${email}${deliveryError ? `: ${deliveryError}` : ""}`,
+    );
+  } else if (delivery === "DISABLED") {
+    logger.warn?.("[OTP] SMTP chưa cấu hình — không gửi được OTP qua email");
+    // Chỉ hiển thị OTP ở môi trường phát triển để tránh lộ mã trong production.
+    if (process.env.NODE_ENV !== "production") {
+      logger.log?.(`[OTP] ${email}: ${otp}`);
+    }
+  }
 
   return { message: "If the email exists, an OTP has been sent" };
 }

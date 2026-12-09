@@ -15,6 +15,7 @@ import patientProfileRoutes from "./routes/patient-profile.routes.js";
 import appointmentRoutes from "./routes/appointment.routes.js";
 import medicalRecordRoutes from "./routes/medical-record.routes.js";
 import notificationRoutes from "./routes/notification.routes.js";
+import settingsRoutes from "./routes/settings.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import reviewRoutes from "./routes/review.routes.js";
 import medicineRoutes from "./routes/medicine.routes.js";
@@ -95,6 +96,9 @@ app.use("/api/medical-records", medicalRecordRoutes);
 
 // Thông báo
 app.use("/api/notifications", notificationRoutes);
+
+// Cấu hình hệ thống
+app.use("/api/settings", settingsRoutes);
 
 // Tải ảnh
 app.use("/api/upload", uploadRoutes);

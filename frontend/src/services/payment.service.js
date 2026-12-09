@@ -7,6 +7,12 @@ export const paymentService = {
     return res.data?.data;
   },
 
+  // Danh sách giao dịch thanh toán (Admin)
+  async getTransactions(params = {}) {
+    const res = await axiosClient.get("/payments", { params });
+    return res.data;
+  },
+
   // Lấy trạng thái thanh toán hóa đơn
   async getStatus(invoiceId) {
     const res = await axiosClient.get(`/payments/${invoiceId}/status`);

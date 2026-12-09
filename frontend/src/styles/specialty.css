@@ -156,9 +156,9 @@
 
 .specialty-grid {
     display: grid;
-    grid-template-columns: repeat(4, 284.16px);
-    justify-content: start;
-    gap: 24px 21px;
+    align-items: stretch;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
 }
 
 /* ==========================================
@@ -166,40 +166,65 @@
 ========================================== */
 
 .specialty-card {
-    width: 284.16px;
+    width: auto;
+    height: 100%;
     display: flex;
     flex-direction: column;
-    background: #fff;
-    border: 1px solid #eee;
-    border-radius: 12px;
     overflow: hidden;
-    transition: .2s;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    background: var(--surface-card);
+    color: var(--text-strong);
     text-decoration: none;
-    color: inherit;
     box-sizing: border-box;
+    box-shadow: var(--shadow-card);
+    transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
 }
 
 .specialty-card:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .1);
-    border-color: var(--primary-color);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+    border-color: rgba(var(--primary-rgb), .42);
+}
+
+.specialty-card:focus-visible {
+    outline: 3px solid rgba(var(--primary-rgb), .3);
+    outline-offset: 2px;
 }
 
 .specialty-card-image {
-    height: 160px;
+    width: 100%;
+    aspect-ratio: 16 / 10;
     overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #f0f4f7;
+    background: #eef5f0;
     padding: 0;
+    flex: 0 0 auto;
+}
+
+.specialty-card-image--placeholder {
+    background:
+        radial-gradient(circle at 18% 18%, rgba(255, 255, 255, .9), transparent 32%),
+        linear-gradient(135deg, #e8f6ee 0%, #f7fbf8 58%, #edf7f1 100%);
 }
 
 .specialty-card-image img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: center;
     display: block;
+    transition: transform .3s ease;
+}
+
+.specialty-card:hover .specialty-card-image img {
+    transform: scale(1.025);
+}
+
+.doctor-list-card .specialty-card-image img {
+    object-position: center top;
 }
 
 .specialty-card-body {
@@ -207,20 +232,27 @@
     display: flex;
     flex-direction: column;
     flex: 1;
+    min-width: 0;
 }
 
 .specialty-card-title {
-    font-size: 17px;
+    display: -webkit-box;
+    min-height: 47px;
+    margin: 0 0 8px;
+    overflow: hidden;
+    color: var(--text-strong);
+    font-size: 17.5px;
     font-weight: 700;
-    line-height: 1.3;
-    color: #222;
-    margin: 0 0 6px;
+    line-height: 1.35;
+    letter-spacing: -.012em;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
 }
 
 .specialty-card-desc {
-    font-size: 13px;
-    color: #777;
-    line-height: 1.5;
+    font-size: 13.5px;
+    color: var(--text-muted-strong);
+    line-height: 1.55;
     margin: 0 0 12px;
     flex: 1;
     display: -webkit-box;
@@ -231,35 +263,67 @@
 
 .specialty-card-stats {
     display: flex;
-    gap: 16px;
+    flex-wrap: wrap;
+    gap: 6px 14px;
     margin-bottom: 14px;
 }
 
 .specialty-card-stat {
     display: flex;
+    min-width: 0;
     align-items: center;
     gap: 5px;
-    font-size: 13px;
-    color: #666;
+    font-size: 12.5px;
+    color: var(--text-muted-strong);
 }
 
 .specialty-card-stat svg {
+    flex: 0 0 auto;
     color: var(--primary-color);
+}
+
+.specialty-card-rating {
+    gap: 4px;
+}
+
+.specialty-card-rating svg {
+    color: #dfa01c;
+}
+
+.specialty-card-rating > span {
+    color: var(--text-muted-strong);
+    font-size: 12px;
+}
+
+.specialty-card-rating.is-empty {
+    color: #5f6f66;
+}
+
+.specialty-card-rating.is-empty svg {
+    color: #8a978f;
 }
 
 .specialty-card-link {
-    display: flex;
+    display: inline-flex;
+    width: 100%;
+    min-height: 40px;
     align-items: center;
-    gap: 4px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--primary-color);
-    align-self: flex-end;
-    transition: color .2s;
+    justify-content: center;
+    margin-top: auto;
+    border: 1px solid rgba(var(--primary-rgb), .65);
+    border-radius: 8px;
+    background: var(--surface-card);
+    color: var(--primary-strong);
+    font-size: 13.5px;
+    font-weight: 650;
+    gap: 6px;
+    transition: background .18s ease, border-color .18s ease, color .18s ease;
 }
 
 .specialty-card:hover .specialty-card-link {
-    color: var(--primary-hover);
+    border-color: var(--primary-strong);
+    background: var(--primary-strong);
+    color: #fff;
 }
 
 .specialty-profile {
@@ -450,14 +514,47 @@
 }
 
 .specialty-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
     border: 1px solid var(--primary-color);
     background: #fff;
     color: #333;
     border-radius: 6px;
-    padding: 10px 6px;
+    padding: 8px 6px;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
+}
+
+.specialty-slot__time {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.specialty-slot__type {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.specialty-slot__type.is-online {
+    color: #0e7490;
+    background: #cffafe;
+}
+
+.specialty-slot__type.is-offline {
+    color: #15803d;
+    background: #dcfce7;
+}
+
+.specialty-slot.disabled .specialty-slot__type {
+    opacity: 0.6;
 }
 
 .specialty-slot:hover {

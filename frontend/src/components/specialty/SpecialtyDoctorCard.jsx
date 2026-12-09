@@ -72,6 +72,7 @@ function SpecialtyDoctorCard({ doctor, schedules = [] }) {
           start: slot.start_time,
           end: slot.end_time,
           time: slot.time,
+          consultation_type: slot.consultation_type || "IN_PERSON",
         },
       },
     });
@@ -145,7 +146,20 @@ function SpecialtyDoctorCard({ doctor, schedules = [] }) {
                 disabled={!slot.available}
                 onClick={() => handleSelectSlot(slot)}
               >
-                {slot.time || slot.start_time}
+                <span className="specialty-slot__time">
+                  {slot.time || slot.start_time}
+                </span>
+                <span
+                  className={`specialty-slot__type ${
+                    slot.consultation_type === "ONLINE"
+                      ? "is-online"
+                      : "is-offline"
+                  }`}
+                >
+                  {slot.consultation_type === "ONLINE"
+                    ? "Trực tuyến"
+                    : "Trực tiếp"}
+                </span>
               </button>
             ))
           )}

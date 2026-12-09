@@ -13,6 +13,7 @@ dotenv.config({
 const { default: app } = await import("./app.js");
 const { startPaymentExpirationJob } = await import("./jobs/payment-expiration.job.js");
 const { startAppointmentReminderJob } = await import("./jobs/appointment-reminder.job.js");
+const { startConsultationCleanupJob } = await import("./jobs/consultation-cleanup.job.js");
 const { startNotificationHeartbeat } = await import("./realtime/notification-stream.js");
 const { attachConsultationSocket } = await import("./realtime/consultation-socket.js");
 
@@ -24,5 +25,6 @@ httpServer.listen(PORT, () => {
   console.log(`Server is running at http://localhost:${PORT}`);
   startPaymentExpirationJob();
   startAppointmentReminderJob();
+  startConsultationCleanupJob();
   startNotificationHeartbeat();
 });

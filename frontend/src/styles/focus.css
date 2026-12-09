@@ -1,0 +1,40 @@
+/* =========================================================
+   Wrapper-controlled focus
+   Search/filter wrappers draw the focus indicator. Inner
+   inputs and selects must not draw a second outline/border.
+   ========================================================= */
+
+.hero-search:focus-within input:focus-visible,
+.home-quick-search__input:focus-within input:focus-visible,
+.home-quick-search__input:focus-within select:focus-visible,
+.dir-search:focus-within .dir-search__input:focus-visible,
+.dir-filter:focus-within select:focus-visible,
+.cl-search:focus-within .cl-search__input:focus-visible,
+.cl-filter:focus-within .cl-filter__select:focus-visible,
+.cs-search:focus-within .cs-search__input:focus-visible,
+.cs-sort:focus-within select:focus-visible,
+.clinical-public-search:focus-within input:focus-visible,
+.admin-search:focus-within input:focus-visible,
+.admin-search:focus-within select:focus-visible,
+.clinical-search:focus-within input:focus-visible,
+.clinical-search:focus-within select:focus-visible,
+.doctor-search:focus-within input:focus-visible,
+.doctor-search:focus-within select:focus-visible,
+.ai-chat-composer__field:focus-within input:focus-visible,
+.ai-chat-composer__field:focus-within textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* A focused action button owns its own ring; do not also focus the whole bar. */
+.hero-search:focus-within:has(button:focus-visible) {
+  border-color: #e1ebe5;
+  box-shadow: 0 6px 20px rgba(16, 42, 67, 0.06);
+}
+
+.dir-search:focus-within:has(button:focus-visible),
+.cl-search:focus-within:has(button:focus-visible),
+.cs-search:focus-within:has(button:focus-visible) {
+  border-color: var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}

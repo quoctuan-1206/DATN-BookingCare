@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { ChevronDown, CircleAlert, Newspaper } from "lucide-react";
 import toast from "react-hot-toast";
-import { Home, Search, X, ChevronDown } from "lucide-react";
 import Header from "../../components/common/Header/Header";
 import Footer from "../../components/common/Footer/Footer";
+import {
+  DirectoryPage,
+  DirectorySearch,
+  DirectorySkeletonGrid,
+  DirectoryState,
+} from "../../components/common/directory/Directory";
 import ArticleCard from "../../components/article/ArticleCard";
 import articleService from "../../services/article.service";
 import { getApiErrorMessage } from "../../api/axios";
@@ -18,6 +23,9 @@ const ARTICLE_TYPES = [
 function Articles() {
   const [articles, setArticles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [articleType, setArticleType] = useState("");
 
@@ -26,6 +34,7 @@ function Articles() {
 
     async function load() {
       setLoading(true);
+      setLoadError(false);
       try {
         const result = await articleService.getArticles({
           page: 1,
@@ -33,12 +42,12 @@ function Articles() {
         });
         if (!cancelled) setArticles(result.data || []);
       } catch (error) {
-        if (!cancelled) {
-          setArticles([]);
-          toast.error(
-            getApiErrorMessage(error, "Không tải được danh sách bài viết"),
-          );
-        }
+        if (cancelled) return;
+        setArticles([]);
+        setLoadError(true);
+        toast.error(
+          getApiErrorMessage(error, "Không tải được danh sách bài viết"),
+        );
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -48,7 +57,7 @@ function Articles() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reload]);
 
   const filtered = useMemo(() => {
     let list = articles;
@@ -68,54 +77,68 @@ function Articles() {
     }
 
     return list;
-  }, [articles, search, articleType]);
+  }, [articleType, articles, search]);
 
-  const clearFilters = () => {
+  function submitSearch(event) {
+    event.preventDefault();
+    setSearch(searchInput.trim());
+  }
+
+  function clearSearch() {
+    setSearchInput("");
+    setSearch("");
+  }
+
+  function clearFilters() {
+    setSearchInput("");
     setSearch("");
     setArticleType("");
-  };
+  }
 
-  const hasFilters = search.trim() || articleType;
+  const hasFilters = Boolean(search.trim() || articleType);
 
   return (
     <>
       <Header />
-      <div className="specialty-list-page">
-        <div className="specialty-list-inner">
-          <nav className="specialty-breadcrumb specialty-breadcrumb--list">
-            <Link to="/">
-              <Home size={16} />
-            </Link>
-            <span>/ Bài viết</span>
-          </nav>
 
-          <div className="specialty-toolbar">
-            <div className="specialty-search-box">
-              <Search size={18} className="specialty-search-icon" />
-              <input
-                type="text"
-                className="specialty-search-input"
-                placeholder="Tìm bài viết..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+      <DirectoryPage
+        breadcrumb="Bài viết"
+        title="Bài viết"
+        description="Cập nhật kiến thức chăm sóc sức khỏe, tin tức y tế và hướng dẫn từ MediUTE."
+      >
+        <DirectorySearch
+          value={searchInput}
+          onChange={setSearchInput}
+          onSubmit={submitSearch}
+          onClear={clearSearch}
+          placeholder="Tìm theo tiêu đề, mô tả bài viết..."
+          label="Tìm bài viết"
+        />
+
+        {!loading && !loadError ? (
+          <div className="dir-results">
+            <p
+              className="dir-result-count"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              Tìm thấy <strong>{filtered.length}</strong> bài viết
+            </p>
+
+            <div className="dir-filter">
+              <Newspaper
+                size={16}
+                className="dir-filter__icon"
+                aria-hidden="true"
               />
-              {search && (
-                <button
-                  type="button"
-                  className="specialty-search-clear"
-                  onClick={() => setSearch("")}
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-
-            <div className="specialty-dropdown-wrap">
-              <ChevronDown size={16} className="specialty-dropdown-icon" />
+              <label className="sr-only" htmlFor="article-type-filter">
+                Lọc theo loại bài viết
+              </label>
               <select
-                className="specialty-dropdown"
+                id="article-type-filter"
                 value={articleType}
-                onChange={(e) => setArticleType(e.target.value)}
+                onChange={(event) => setArticleType(event.target.value)}
               >
                 <option value="">Tất cả loại bài</option>
                 {ARTICLE_TYPES.map((type) => (
@@ -124,37 +147,48 @@ function Articles() {
                   </option>
                 ))}
               </select>
+              <ChevronDown
+                size={15}
+                className="dir-filter__chevron"
+                aria-hidden="true"
+              />
             </div>
           </div>
+        ) : null}
 
-          {hasFilters && (
-            <div className="specialty-filter-info">
-              <span>
-                Tìm thấy <strong>{filtered.length}</strong> bài viết
-              </span>
-              <button
-                type="button"
-                className="specialty-clear-btn"
-                onClick={clearFilters}
-              >
-                Xóa bộ lọc
-              </button>
-            </div>
-          )}
+        {loading ? (
+          <DirectorySkeletonGrid />
+        ) : loadError ? (
+          <DirectoryState
+            icon={CircleAlert}
+            tone="error"
+            role="alert"
+            title="Không tải được danh sách bài viết"
+            description="Vui lòng kiểm tra kết nối rồi thử lại."
+            actionLabel="Thử lại"
+            onAction={() => setReload((value) => value + 1)}
+          />
+        ) : filtered.length === 0 ? (
+          <DirectoryState
+            icon={Newspaper}
+            title="Không tìm thấy bài viết phù hợp"
+            description={
+              hasFilters
+                ? "Thử đổi từ khóa hoặc xóa bộ lọc để xem lại danh sách."
+                : "Hiện chưa có bài viết để hiển thị."
+            }
+            actionLabel={hasFilters ? "Xóa bộ lọc" : undefined}
+            onAction={hasFilters ? clearFilters : undefined}
+          />
+        ) : (
+          <div className="dir-grid">
+            {filtered.map((article) => (
+              <ArticleCard key={article.id} article={article} />
+            ))}
+          </div>
+        )}
+      </DirectoryPage>
 
-          {loading ? (
-            <p>Đang tải danh sách bài viết...</p>
-          ) : filtered.length === 0 ? (
-            <p className="specialty-empty">Không tìm thấy bài viết phù hợp.</p>
-          ) : (
-            <div className="specialty-grid">
-              {filtered.map((article) => (
-                <ArticleCard key={article.id} article={article} />
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
       <Footer />
     </>
   );

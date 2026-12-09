@@ -1068,7 +1068,7 @@
 .doctor-detail-page {
     min-height: 60vh;
     padding: 22px 0 56px;
-    background: #f8fafc;
+    background: var(--surface-page);
 }
 
 .doctor-detail-page .container.doctor-detail {
@@ -1594,12 +1594,12 @@
 .booking-slot {
     display: flex;
     min-width: 0;
-    min-height: 49px;
+    min-height: 64px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    padding: 5px 3px;
+    gap: 3px;
+    padding: 6px 4px;
     border: 1px solid #dce8e0;
     border-radius: 8px;
     color: #334155;
@@ -1647,6 +1647,40 @@
 
 .booking-slot.is-full small {
     color: #7b8580;
+}
+
+.booking-slot .booking-slot__type {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.booking-slot .booking-slot__type.is-online {
+    color: #0e7490;
+    background: #cffafe;
+}
+
+.booking-slot .booking-slot__type.is-offline {
+    color: #15803d;
+    background: #dcfce7;
+}
+
+.booking-slot.is-selected .booking-slot__type {
+    color: var(--white);
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.booking-slot.is-full .booking-slot__type,
+.booking-slot:disabled .booking-slot__type {
+    color: #64748b;
+    background: #e2e8f0;
+}
+
+.booking-slot__status {
+    font-size: 10px;
+    line-height: 1.2;
 }
 
 .booking-show-more {

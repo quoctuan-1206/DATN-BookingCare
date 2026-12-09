@@ -1,0 +1,390 @@
+/* Featured doctors + facility map — one seamless care board */
+.home-page .home-doctor-section {
+  background: var(--surface-page);
+}
+
+.home-care-board {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.04fr);
+}
+
+.home-care-doctors {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+  padding: 8px 0;
+  flex-direction: column;
+}
+
+.home-care-board .home-clinic-map {
+  border-left: 1px solid #edf2ee;
+}
+
+.home-care-doctor-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-care-doctor {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  padding: 14px 22px;
+  border-bottom: 1px solid #edf2ee;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 14px;
+  transition: background 180ms ease;
+}
+
+.home-care-doctor:last-child {
+  border-bottom: 0;
+}
+
+.home-care-doctor:hover {
+  background: #f8fbf9;
+}
+
+.home-care-doctor__avatar {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border: 1px solid #e3eee7;
+  border-radius: 14px;
+  background: #eef5f0;
+  color: var(--primary-color);
+  place-items: center;
+}
+
+.home-care-doctor__avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.home-care-doctor__info {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.home-care-doctor__name {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.home-care-doctor__name:hover {
+  color: var(--primary-strong);
+}
+
+.home-care-doctor__specialty {
+  overflow-wrap: anywhere;
+  color: var(--primary-strong);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.home-care-doctor__meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 2px;
+  color: var(--text-muted-strong);
+  font-size: 12px;
+  gap: 4px 10px;
+}
+
+.home-care-doctor__clinic {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  gap: 4px;
+}
+
+.home-care-doctor__clinic svg {
+  flex: 0 0 auto;
+  color: var(--primary-color);
+}
+
+.home-care-doctor__rating {
+  display: inline-flex;
+  align-items: center;
+  color: #dfa01c;
+  white-space: nowrap;
+  gap: 4px;
+}
+
+.home-care-doctor__rating strong {
+  color: #3a4a41;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.home-care-doctor__rating small {
+  color: var(--text-muted-strong);
+}
+
+.home-care-doctor__rating.is-empty {
+  color: #5f6f66;
+}
+
+.home-care-doctor__rating.is-empty svg {
+  color: #8a978f;
+}
+
+.home-care-doctor__book {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 13px;
+  border: 1px solid var(--primary-strong);
+  border-radius: 8px;
+  background: var(--primary-strong);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  gap: 5px;
+  transition: background 180ms ease, border-color 180ms ease;
+}
+
+.home-care-doctor__book:hover {
+  border-color: var(--primary-deep);
+  background: var(--primary-deep);
+}
+
+.home-care-doctor__avatar:focus-visible,
+.home-care-doctor__name:focus-visible,
+.home-care-doctor__book:focus-visible {
+  outline: 3px solid rgba(var(--primary-rgb), 0.3);
+  outline-offset: 2px;
+}
+
+/* States */
+.home-care-state {
+  display: flex;
+  min-height: 300px;
+  align-items: center;
+  justify-content: center;
+  padding: 30px 22px;
+  text-align: center;
+  flex-direction: column;
+  color: var(--text-muted-strong);
+}
+
+.home-care-state__icon {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 12px;
+  border-radius: 50%;
+  background: var(--primary-light);
+  color: var(--primary-color);
+  place-items: center;
+}
+
+.home-care-state__icon.is-error {
+  background: var(--color-error-bg);
+  color: var(--color-error);
+}
+
+.home-care-state h3 {
+  margin: 0 0 6px;
+  color: var(--text-strong);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.home-care-state p {
+  max-width: 340px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.home-care-state__action {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14px;
+  padding: 0 14px;
+  border: 1px solid var(--primary-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--primary-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.home-care-state__action:hover {
+  background: var(--primary-light);
+}
+
+.home-care-state__action:focus-visible {
+  outline: 3px solid rgba(var(--primary-rgb), 0.3);
+  outline-offset: 2px;
+}
+
+/* Skeleton */
+.home-care-skeleton {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-care-skeleton__row {
+  display: grid;
+  align-items: center;
+  padding: 14px 22px;
+  border-bottom: 1px solid #edf2ee;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 14px;
+}
+
+.home-care-skeleton__row:last-child {
+  border-bottom: 0;
+}
+
+.home-care-skeleton__avatar,
+.home-care-skeleton__line,
+.home-care-skeleton__action {
+  display: block;
+  border-radius: 7px;
+  background: #edf2ee;
+  animation: home-care-pulse 1.35s ease-in-out infinite alternate;
+}
+
+.home-care-skeleton__avatar {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+}
+
+.home-care-skeleton__copy {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.home-care-skeleton__line {
+  height: 11px;
+}
+
+.home-care-skeleton__line--name {
+  width: 48%;
+  height: 15px;
+}
+
+.home-care-skeleton__line--specialty {
+  width: 32%;
+}
+
+.home-care-skeleton__line--meta {
+  width: 66%;
+}
+
+.home-care-skeleton__action {
+  width: 88px;
+  height: 38px;
+}
+
+@keyframes home-care-pulse {
+  to {
+    background: #f7faf8;
+  }
+}
+
+@media (max-width: 980px) {
+  .home-care-doctor,
+  .home-care-skeleton__row {
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 14px 18px;
+  }
+
+  .home-care-doctor__avatar,
+  .home-care-skeleton__avatar {
+    width: 56px;
+    height: 56px;
+  }
+
+  .home-care-doctor__book {
+    grid-column: 2;
+    width: fit-content;
+    min-height: 40px;
+  }
+
+  .home-care-skeleton__action {
+    grid-column: 2;
+    width: 82px;
+    height: 36px;
+  }
+}
+
+@media (max-width: 760px) {
+  .home-care-board {
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 18px;
+  }
+
+  .home-care-board .home-clinic-map {
+    border-top: 1px solid #edf2ee;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .home-care-doctor,
+  .home-care-skeleton__row {
+    padding: 13px 16px;
+  }
+
+  .home-care-doctor__book {
+    min-height: 44px;
+  }
+
+  .home-care-doctor__name {
+    font-size: 14.5px;
+  }
+
+  .home-care-state {
+    min-height: 240px;
+    padding: 24px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-care-doctor,
+  .home-care-doctor__book,
+  .home-care-skeleton__avatar,
+  .home-care-skeleton__line,
+  .home-care-skeleton__action {
+    transition: none;
+    animation: none;
+  }
+}

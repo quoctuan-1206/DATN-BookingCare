@@ -41,6 +41,14 @@ test("canRetryPayment returns true only when unpaid, pending, and unexpired", ()
     payment_expires_at: new Date("2026-09-25T02:59:00.000Z"),
   };
   assert.equal(canRetryPayment(expiredInvoice, "PENDING", base), false);
+  assert.equal(
+    canRetryPayment(expiredInvoice, "CONFIRMED", base, "ONLINE"),
+    true,
+  );
+  assert.equal(
+    canRetryPayment(expiredInvoice, "CONFIRMED", base, "IN_PERSON"),
+    false,
+  );
 });
 
 test("getPaymentBadge returns accurate label and style classes", () => {
@@ -71,6 +79,15 @@ test("getPaymentBadge returns accurate label and style classes", () => {
     className: "expired",
     type: "danger",
   });
+
+  assert.deepEqual(
+    getPaymentBadge(expiredInvoice, "CONFIRMED", base, "ONLINE"),
+    {
+      label: "Chưa thanh toán",
+      className: "unpaid",
+      type: "warning",
+    },
+  );
 });
 
 test("isPaymentExpired chỉ kết luận hết hạn khi biết cả hạn và mốc hiện tại", () => {

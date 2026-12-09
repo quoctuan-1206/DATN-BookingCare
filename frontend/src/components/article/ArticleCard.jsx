@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { Calendar, ChevronRight } from "lucide-react";
+import { ArrowRight, Calendar, Newspaper } from "lucide-react";
+import { DirectoryCardImage } from "../common/directory/Directory";
 
 function formatDate(value) {
   if (!value) return "";
@@ -16,12 +17,10 @@ function ArticleCard({ article }) {
 
   return (
     <Link to={`/articles/${article.id}`} className="specialty-card">
-      <div className="specialty-card-image">
-        <img src={article.image} alt={article.title} />
-      </div>
+      <DirectoryCardImage src={article.image} alt="" icon={Newspaper} />
 
       <div className="specialty-card-body">
-        <h3 className="specialty-card-title">{article.title}</h3>
+        <h2 className="specialty-card-title">{article.title}</h2>
 
         {shortDesc ? <p className="specialty-card-desc">{shortDesc}</p> : null}
 
@@ -31,14 +30,15 @@ function ArticleCard({ article }) {
           ) : null}
           {article.created_at ? (
             <span className="specialty-card-stat">
-              <Calendar size={14} />
+              <Calendar size={14} aria-hidden="true" />
               {formatDate(article.created_at)}
             </span>
           ) : null}
         </div>
 
         <span className="specialty-card-link">
-          Đọc bài <ChevronRight size={14} />
+          Đọc bài
+          <ArrowRight size={14} aria-hidden="true" />
         </span>
       </div>
     </Link>

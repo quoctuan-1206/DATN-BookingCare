@@ -11,6 +11,7 @@ import {
   formatDateTimeDisplay,
   formatClockTime,
 } from "../utils/datetime.js";
+import { hasPaidClinicFee } from "../utils/consultation-payment.js";
 
 const genderLabel = {
   Male: "Nam",
@@ -132,10 +133,17 @@ class AppointmentService {
       .join(" · ");
 
     if (status === "CONFIRMED") {
+      const isOnline =
+        (appointment.consultation_type ||
+          appointment.schedules?.consultation_type) === "ONLINE";
       if (patientAccountId) {
         await notificationService.notify(patientAccountId, {
-          title: "Lịch hẹn đã được xác nhận",
-          content: `Lịch ${bookingCode}${when ? ` (${when})` : ""} đã được xác nhận.`,
+          title: isOnline
+            ? "Lịch tư vấn trực tuyến đã được xác nhận"
+            : "Lịch hẹn đã được xác nhận",
+          content: isOnline
+            ? `Lịch ${bookingCode}${when ? ` (${when})` : ""} đã được xác nhận. Vui lòng vào phòng tư vấn trước giờ hẹn 15 phút và kiểm tra camera, microphone.`
+            : `Lịch ${bookingCode}${when ? ` (${when})` : ""} đã được xác nhận.`,
           link: `/patient/appointments/${appointment.id}`,
           type: "APPOINTMENT",
         });
@@ -581,6 +589,19 @@ class AppointmentService {
       throw error;
     }
 
+    if (
+      status === "CONFIRMED" &&
+      (existing.consultation_type ||
+        existing.schedules?.consultation_type) === "ONLINE" &&
+      !hasPaidClinicFee(existing)
+    ) {
+      const error = new Error(
+        "Lịch tư vấn trực tuyến cần được thanh toán trước khi xác nhận",
+      );
+      error.statusCode = 409;
+      throw error;
+    }
+
     if (status === "COMPLETED") {
       if (!existing.medical_records?.id) {
         const error = new Error(
@@ -813,15 +834,25 @@ class AppointmentService {
       }
 
       if (action === "complete") {
-        if (!existing.medical_records?.id && !completedOnlineConsultation) {
+        const isOnline =
+          (existing.consultation_type ||
+            existing.schedules?.consultation_type) === "ONLINE";
+        if (
+          isOnline &&
+          existing.consultation_session?.status !== "COMPLETED"
+        ) {
+          const error = new Error(
+            "Cần kết thúc phiên tư vấn trực tuyến trước khi hoàn thành lịch khám",
+          );
+          error.statusCode = 409;
+          throw error;
+        }
+        if (!existing.medical_records?.id) {
           const error = new Error("Cần lưu hồ sơ bệnh án trước khi hoàn thành buổi khám");
           error.statusCode = 400;
           throw error;
         }
-        if (
-          !completedOnlineConsultation &&
-          !existing.medical_records?.diagnosis?.trim()
-        ) {
+        if (!existing.medical_records?.diagnosis?.trim()) {
           const error = new Error(
             "Cần bổ sung chẩn đoán cuối cùng trước khi hoàn tất buổi khám",
           );

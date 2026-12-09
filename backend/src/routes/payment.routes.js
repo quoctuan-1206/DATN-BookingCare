@@ -9,7 +9,15 @@ const router = Router();
 router.get("/vnpay/ipn", paymentController.handleIpn);
 router.get("/vnpay/return", paymentController.handleReturn);
 
-// 2. Các endpoint yêu cầu xác thực người dùng
+// 2. Danh sách giao dịch thanh toán (Admin)
+router.get(
+  "/",
+  verifyAccessTokenMiddleware,
+  authorize("Admin"),
+  paymentController.getTransactions,
+);
+
+// 3. Các endpoint yêu cầu xác thực người dùng
 // POST /api/payments/vnpay/:invoiceId/create - Bệnh nhân tạo link thanh toán
 router.post(
   "/vnpay/:invoiceId/create",

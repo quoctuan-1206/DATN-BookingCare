@@ -192,6 +192,8 @@ function Booking() {
             bookingCode: a?.booking_code,
             appointmentId: a?.id,
             invoiceId,
+            consultationType:
+              a?.consultation_type || schedule.consultation_type || "IN_PERSON",
             doctorName: a?.doctor_name || doctor.name,
             specialty: a?.specialty || doctor.specialty,
             clinic: a?.clinic || doctor.clinic,

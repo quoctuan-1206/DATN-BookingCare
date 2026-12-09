@@ -30,6 +30,10 @@ import {
 } from "lucide-react";
 import axiosClient, { tokenStorage } from "../../api/axios";
 import appointmentService from "../../services/appointment.service";
+import {
+  isConsultationCompleted,
+  shouldRedirectToConsultationEnd,
+} from "../../utils/consultation";
 import "../../styles/consultation-room.css";
 
 function iceServers() {
@@ -161,6 +165,13 @@ export default function ConsultationRoom() {
         ]);
         if (cancelled) return;
         const currentSession = sessionResponse.data.data;
+        if (isConsultationCompleted(currentSession)) {
+          navigate(`/consultations/${id}/ended`, {
+            replace: true,
+            state: { session: currentSession, appointment: appointmentData },
+          });
+          return;
+        }
         setSession(currentSession);
         if (currentSession.started_at) setCallStartedAt(new Date(currentSession.started_at).getTime());
         setAppointment(appointmentData);
@@ -241,6 +252,11 @@ export default function ConsultationRoom() {
           setError("");
           socket.emit("consultation:join", { appointmentId: Number(id) }, (result) => {
             if (!result?.ok) {
+              if (shouldRedirectToConsultationEnd(result)) {
+                closeMedia();
+                navigate(`/consultations/${id}/ended`, { replace: true });
+                return;
+              }
               setError(result?.message || "Bạn không có quyền tham gia phòng tư vấn này.");
               setConnection("Không thể tham gia phòng");
               return;

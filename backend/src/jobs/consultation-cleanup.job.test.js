@@ -98,3 +98,96 @@ test("does not count a session another worker already closed", async () => {
   assert.equal(closed, 0);
   assert.equal(repository.calls.length, 1);
 });
+
+test("marks the appointment NO_SHOW, audits and notifies when a session never started", async () => {
+  const repository = {
+    ...repositoryWith([
+      {
+        ...session({ status: "WAITING", startedAt: null }),
+        appointments: {
+          id: 42,
+          booking_code: "BK1",
+          patient_profiles: { account_id: 7 },
+          schedules: { work_date: "2026-12-04T00:00:00.000Z", end_time: "1970-01-01T10:00:00.000Z" },
+        },
+      },
+    ]),
+    noShowCalls: [],
+    async markAppointmentNoShow(appointmentId, when) {
+      this.noShowCalls.push({ appointmentId, when });
+      return 1;
+    },
+  };
+  const notified = [];
+  const audited = [];
+
+  await closeStaleConsultationSessions({
+    now,
+    repository,
+    notifications: { notify: async (accountId, payload) => notified.push({ accountId, payload }) },
+    audit: { record: async (entry) => audited.push(entry) },
+  });
+
+  assert.deepEqual(repository.noShowCalls, [{ appointmentId: 42, when: now }]);
+  assert.equal(notified[0].accountId, 7);
+  assert.equal(audited[0].newValue.status, "NO_SHOW");
+});
+
+test("does not mark NO_SHOW when a started session is completed", async () => {
+  const repository = {
+    ...repositoryWith([
+      {
+        ...session(),
+        appointments: {
+          id: 43,
+          patient_profiles: { account_id: 7 },
+          schedules: { work_date: "2026-12-04T00:00:00.000Z", end_time: "1970-01-01T10:00:00.000Z" },
+        },
+      },
+    ]),
+    noShowCalls: [],
+    async markAppointmentNoShow(appointmentId) {
+      this.noShowCalls.push(appointmentId);
+      return 1;
+    },
+  };
+
+  await closeStaleConsultationSessions({
+    now,
+    repository,
+    notifications: { notify: async () => {} },
+    audit: { record: async () => null },
+  });
+
+  assert.deepEqual(repository.noShowCalls, []);
+});
+
+test("does not notify or audit when the appointment is no longer CONFIRMED", async () => {
+  const repository = {
+    ...repositoryWith([
+      {
+        ...session({ status: "WAITING", startedAt: null }),
+        appointments: {
+          id: 44,
+          patient_profiles: { account_id: 7 },
+          schedules: { work_date: "2026-12-04T00:00:00.000Z", end_time: "1970-01-01T10:00:00.000Z" },
+        },
+      },
+    ]),
+    async markAppointmentNoShow() {
+      return 0;
+    },
+  };
+  const notified = [];
+  const audited = [];
+
+  await closeStaleConsultationSessions({
+    now,
+    repository,
+    notifications: { notify: async (...args) => notified.push(args) },
+    audit: { record: async (entry) => audited.push(entry) },
+  });
+
+  assert.equal(notified.length, 0);
+  assert.equal(audited.length, 0);
+});

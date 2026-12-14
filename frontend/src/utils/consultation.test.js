@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildIceServers,
   getBookingSuccessMessage,
   getConsultationRoomState,
   isConsultationCompleted,
@@ -8,6 +9,34 @@ import {
   matchesConsultationType,
   shouldRedirectToConsultationEnd,
 } from "./consultation.js";
+
+test("buildIceServers falls back to a default STUN server when none is configured", () => {
+  assert.deepEqual(buildIceServers({}), [{ urls: ["stun:stun.l.google.com:19302"] }]);
+});
+
+test("buildIceServers uses configured STUN and TURN with credentials", () => {
+  const servers = buildIceServers({
+    VITE_WEBRTC_STUN_URLS: " stun:a.example:3478 , stun:b.example:3478 ",
+    VITE_WEBRTC_TURN_URLS: "turn:t.example:3478?transport=udp",
+    VITE_WEBRTC_TURN_USERNAME: "user",
+    VITE_WEBRTC_TURN_CREDENTIAL: "secret",
+  });
+
+  assert.deepEqual(servers, [
+    { urls: ["stun:a.example:3478", "stun:b.example:3478"] },
+    {
+      urls: ["turn:t.example:3478?transport=udp"],
+      username: "user",
+      credential: "secret",
+    },
+  ]);
+});
+
+test("buildIceServers keeps the default STUN when only TURN is configured", () => {
+  const servers = buildIceServers({ VITE_WEBRTC_TURN_URLS: "turn:t.example:3478" });
+  assert.deepEqual(servers[0], { urls: ["stun:stun.l.google.com:19302"] });
+  assert.equal(servers[1].urls[0], "turn:t.example:3478");
+});
 
 test("online appointment confirmed exposes the room entry", () => {
   assert.deepEqual(

@@ -347,13 +347,13 @@
 .doctor-dashboard {
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 20px;
 }
 
 .doctor-dashboard-stats {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 18px;
+    grid-template-columns: 1.25fr repeat(3, 1fr);
+    gap: 16px;
 }
 
 .doctor-dashboard-grid {
@@ -365,24 +365,14 @@
 .doctor-dashboard-main {
     display: grid;
     grid-template-columns: minmax(0, 1.7fr) minmax(280px, 0.9fr);
-    gap: 18px;
+    gap: 20px;
     align-items: stretch;
-}
-
-.doctor-today-appointments,
-.doctor-today-tasks {
-    min-height: 420px;
-}
-
-.doctor-today-appointments .doctor-appointment-list {
-    max-height: 520px;
-    overflow: auto;
 }
 
 .doctor-todo-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
 }
 
 .doctor-todo-item {
@@ -643,9 +633,9 @@
 
 .doctor-week-days {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 8px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
 }
 
 .doctor-week-day {
@@ -688,7 +678,7 @@
 .doctor-slot-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
 }
 
 .doctor-slot-item {
@@ -1414,10 +1404,6 @@
         display: none;
     }
 
-    .doctor-week-days {
-        grid-template-columns: repeat(4, 1fr);
-    }
-
     .doctor-rating-overview {
         grid-template-columns: 1fr;
     }
@@ -2029,4 +2015,155 @@
         min-width: 0;
         width: 100%;
     }
+}
+
+.prescription-status {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.prescription-status--draft {
+    color: #8a5a00;
+    background: #fff4d6;
+    border: 1px solid #f0d48c;
+}
+
+.prescription-status--issued {
+    color: #126b47;
+    background: #e7f7ef;
+    border: 1px solid #a9dfc5;
+}
+
+.prescription-status--voided {
+    color: #8a1f2b;
+    background: #fdecef;
+    border: 1px solid #efb6c1;
+}
+
+.doctor-prescription-header-action.is-primary {
+    color: #0f6b4d;
+    border-color: #97d2b8;
+    background: #e8f8f1;
+}
+
+.doctor-prescription-header-action.is-danger {
+    color: #9f1d2c;
+    border-color: #e7b6bf;
+    background: #fff1f3;
+}
+
+.doctor-prescription-header-action:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.prescription-lifecycle-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-bottom: 12px;
+    color: #5d766f;
+    font-size: 12px;
+}
+
+.prescription-lifecycle-meta span {
+    padding: 4px 9px;
+    border-radius: 7px;
+    background: #f3faf7;
+}
+
+.prescription-void-reason {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    color: #9f1d2c;
+    border: 1px solid #efb6c1;
+    border-radius: 8px;
+    background: #fff5f6;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.prescription-history {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid #e5efed;
+}
+
+.prescription-history__heading h4 {
+    margin: 0;
+    color: #164e48;
+    font-size: 16px;
+}
+
+.prescription-history__heading p {
+    margin: 4px 0 12px;
+    color: #667b77;
+    font-size: 12px;
+}
+
+.prescription-history__list {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.prescription-history__item {
+    padding: 13px;
+    border: 1px solid #dce9e6;
+    border-radius: 10px;
+    background: #fbfefd;
+}
+
+.prescription-history__item.is-current {
+    border-left: 4px solid #20a66a;
+}
+
+.prescription-history__item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 7px;
+}
+
+.prescription-history__item-head > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.prescription-history__current-badge {
+    padding: 2px 7px;
+    color: #126b47;
+    border: 1px solid #a9dfc5;
+    border-radius: 999px;
+    background: #e7f7ef;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.prescription-history__meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    color: #667b77;
+    font-size: 12px;
+}
+
+.prescription-history__reason {
+    margin: 8px 0;
+    color: #9f1d2c;
+    font-size: 12px;
+}
+
+.prescription-history .doctor-prescription-detail {
+    margin-top: 9px;
 }

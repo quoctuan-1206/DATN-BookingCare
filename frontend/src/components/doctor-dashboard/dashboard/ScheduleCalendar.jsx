@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { Clock3 } from "lucide-react";
+import DoctorPanelState from "./DoctorPanelState";
 
 const WEEK_LABELS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
@@ -41,6 +43,7 @@ function ScheduleCalendar({
         key,
         label: WEEK_LABELS[i],
         date: d.getDate(),
+        fullDate: d.toLocaleDateString("vi-VN"),
         count,
         active: key === activeDate,
       });
@@ -90,7 +93,7 @@ function ScheduleCalendar({
     <div className="doctor-card doctor-schedule-calendar">
       <div className="doctor-card-header">
         <div>
-          <h3>Lịch làm việc tuần</h3>
+          <h2>Lịch làm việc tuần</h2>
           <p>{loading ? "Đang tải..." : weekRangeLabel}</p>
         </div>
       </div>
@@ -102,6 +105,7 @@ function ScheduleCalendar({
             type="button"
             className={`doctor-week-day${day.active ? " active" : ""}`}
             aria-pressed={day.active}
+            aria-label={`${day.label}, ${day.fullDate}, ${day.count} lịch`}
             onClick={() => setPickedDate(day.key)}
           >
             <span className="doctor-week-label">{day.label}</span>
@@ -113,9 +117,13 @@ function ScheduleCalendar({
 
       <div className="doctor-slot-list">
         {loading ? (
-          <p>Đang tải...</p>
+          <DoctorPanelState loading />
         ) : daySlots.length === 0 ? (
-          <p>Không có khung giờ trong ngày này.</p>
+          <DoctorPanelState
+            icon={Clock3}
+            title="Không có khung giờ trong ngày này"
+            description="Chọn ngày khác để xem lịch"
+          />
         ) : (
           daySlots.map((slot) => (
             <div key={slot.id} className={`doctor-slot-item ${slot.status}`}>

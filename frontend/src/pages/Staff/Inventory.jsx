@@ -20,6 +20,9 @@ import toast from "react-hot-toast";
 import api, { getApiErrorMessage } from "../../api/axios";
 import clinicService from "../../services/clinic.service";
 import StaffLayout from "../../components/staff/StaffLayout";
+import KpiCard from "../../components/ui/KpiCard";
+import PanelState from "../../components/ui/PanelState";
+import StatusBadge from "../../components/ui/StatusBadge";
 import { useAuth } from "../../context/auth-context";
 
 const blank = {
@@ -218,15 +221,6 @@ function Inventory() {
   return (
     <StaffLayout title="Quản lý kho dược">
       <div className="inventory-page">
-        <section className="inventory-hero">
-          <div>
-            <span className="inventory-eyebrow"><Package size={15} /> QUẢN LÝ DƯỢC PHẨM</span>
-            <h1>Quản lý kho dược</h1>
-            <p>Theo dõi tồn kho, nhập – xuất, lô hàng và hạn sử dụng. Đảm bảo cung ứng thuốc an toàn và hiệu quả.</p>
-          </div>
-          <div className="inventory-hero-mark" aria-hidden="true"><Package size={44} /></div>
-        </section>
-
         {isAdmin && <div className="inventory-clinic-filter">
           <label htmlFor="inventory-clinic">Cơ sở kho</label>
           <select id="inventory-clinic" className="admin-select" value={clinicId} onChange={(event) => { setClinicId(event.target.value); setCurrentPage(1); setSelectedMedicineId(null); }}>
@@ -236,14 +230,14 @@ function Inventory() {
         </div>}
 
         <section className="inventory-stats" aria-label="Thống kê kho dược">
-          <InventoryStat icon={Package} tone="green" label="Mặt hàng" value={totals.items} detail="Loại thuốc đang quản lý" loading={loading} />
+          <InventoryStat emphasis icon={Package} tone="green" label="Mặt hàng" value={totals.items} detail="Loại thuốc đang quản lý" loading={loading} />
           <InventoryStat icon={Boxes} tone="blue" label="Tổng số lượng" value={totals.units} detail="Đơn vị còn trong kho" loading={loading} />
           <InventoryStat icon={AlertTriangle} tone="amber" label="Tồn thấp" value={totals.low_stock} detail="Đạt ngưỡng tồn tối thiểu" loading={loading} />
           <InventoryStat icon={CalendarClock} tone="violet" label="Sắp hết hạn" value={totals.expiring} detail="Lô trong 90 ngày tới" loading={loading} />
           <InventoryStat icon={XCircle} tone="red" label="Đã hết hạn" value={totals.expired} detail="Lô cần xử lý" loading={loading} />
         </section>
 
-        {error && !data && <div className="inventory-error" role="alert"><p>{error}</p><button type="button" onClick={() => setReloadToken((token) => token + 1)}><RefreshCw size={15} /> Thử lại</button></div>}
+        {error && !data && <PanelState variant="error" title="Không tải được kho dược" description={error} onRetry={() => setReloadToken((token) => token + 1)} />}
 
         <div className={`inventory-workspace${previewOpen ? " inventory-workspace--preview-open" : ""}`}>
           <main className="inventory-content">
@@ -274,7 +268,7 @@ function Inventory() {
                 <div className="inventory-table-filters"><label className="inventory-search"><Search size={16} /><input aria-label="Tìm thuốc" placeholder="Tìm theo tên hoặc mã" value={search} onChange={(event) => { setSearch(event.target.value); setCurrentPage(1); }} /></label><select aria-label="Lọc trạng thái tồn kho" value={stockFilter} onChange={(event) => { setStockFilter(event.target.value); setCurrentPage(1); }}><option value="ALL">Tất cả trạng thái</option><option value="ok">Đủ hàng</option><option value="low">Tồn thấp</option><option value="empty">Hết hàng</option></select></div>
               </div>
               {loading && !data ? <InventoryTableSkeleton /> : error && !data ? null : medicines.length === 0 ? <div className="inventory-empty"><PackageOpen size={32} /><strong>Chưa có thuốc trong kho</strong><span>Danh mục thuốc sẽ xuất hiện tại đây khi có dữ liệu.</span></div> : filteredMedicines.length === 0 ? <div className="inventory-empty"><Search size={30} /><strong>Không tìm thấy thuốc phù hợp</strong><span>Thử đổi từ khóa hoặc trạng thái tồn kho.</span><button type="button" onClick={resetFilters}>Xóa bộ lọc</button></div> : <>
-                <div className="inventory-table-wrap"><table className="inventory-table"><thead><tr><th>STT</th><th>Mặt hàng</th><th>Đơn vị</th><th>Tồn kho</th><th>Mức tối thiểu</th><th>Chiến lược</th><th>Trạng thái</th></tr></thead><tbody>{pageMedicines.map((medicine, index) => {
+                <div className="inventory-table-wrap"><table className="inventory-table"><caption className="sr-only">Danh sách thuốc trong kho</caption><thead><tr><th scope="col">STT</th><th scope="col">Mặt hàng</th><th scope="col">Đơn vị</th><th scope="col">Tồn kho</th><th scope="col">Mức tối thiểu</th><th scope="col">Chiến lược</th><th scope="col">Trạng thái</th></tr></thead><tbody>{pageMedicines.map((medicine, index) => {
                   const stockStatus = getStockStatus(medicine);
                   return <tr key={medicine.id} className={medicine.id === selectedMedicineId ? "is-selected" : ""} onClick={() => selectMedicine(medicine)} tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectMedicine(medicine); } }}>
                     <td>{(currentPage - 1) * PAGE_SIZE + index + 1}</td><td><span className="inventory-medicine-name"><span><Pill size={17} /></span><strong>{medicine.name}</strong><small>Mã thuốc #{medicine.id}</small></span></td><td>{medicine.unit || "—"}</td><td><strong>{Number(medicine.stock).toLocaleString("vi-VN")}</strong></td><td>{Number(medicine.minimum_stock).toLocaleString("vi-VN")}</td><td>{medicine.issue_strategy || "—"}</td><td><span className={`inventory-status inventory-status--${stockStatus.key}`}>{stockStatus.label}</span></td>
@@ -301,20 +295,20 @@ function Inventory() {
 
         <section className="inventory-card inventory-batches-card">
           <div className="inventory-section-heading inventory-section-heading--inline"><div><span className="inventory-section-kicker">THEO DÕI HẠN DÙNG</span><h2>Lô hàng và hạn sử dụng</h2><p>Các lô đang có trong kho, sắp hết hạn hoặc đã quá hạn.</p></div><button type="button" className="inventory-expired-button" disabled={busy || loading || !totals.expired} onClick={processExpired}><RefreshCw size={15} /> Xử lý hàng hết hạn</button></div>
-          {loading && !data ? <InventoryTableSkeleton rows={4} /> : <div className="inventory-table-wrap"><table className="inventory-table inventory-batch-table"><thead><tr><th>Mặt hàng</th><th>Mã lô</th><th>Hạn sử dụng</th><th>Số lượng còn</th><th>Nhà cung cấp</th><th>Trạng thái</th></tr></thead><tbody>{(data?.batches || []).map((batch) => { const status = getBatchStatus(batch); return <tr key={batch.id}><td>{batch.medicines?.name || "—"}</td><td>{batch.batch_code || "—"}</td><td>{formatDate(batch.expires_at)}</td><td>{Number(batch.quantity_remaining).toLocaleString("vi-VN")}</td><td>{batch.supplier || "—"}</td><td><span className={`inventory-status inventory-status--${status.key}`}>{status.label}</span></td></tr>; })}</tbody></table>{data?.batches?.length === 0 && <InventoryTabEmpty text="Chưa có lô hàng trong kho." />}</div>}
+          {loading && !data ? <InventoryTableSkeleton rows={4} /> : error && !data ? null : <div className="inventory-table-wrap"><table className="inventory-table inventory-batch-table"><caption className="sr-only">Danh sách lô hàng</caption><thead><tr><th scope="col">Mặt hàng</th><th scope="col">Mã lô</th><th scope="col">Hạn sử dụng</th><th scope="col">Số lượng còn</th><th scope="col">Nhà cung cấp</th><th scope="col">Trạng thái</th></tr></thead><tbody>{(data?.batches || []).map((batch) => { const status = getBatchStatus(batch); return <tr key={batch.id}><td>{batch.medicines?.name || "—"}</td><td>{batch.batch_code || "—"}</td><td>{formatDate(batch.expires_at)}</td><td>{Number(batch.quantity_remaining).toLocaleString("vi-VN")}</td><td>{batch.supplier || "—"}</td><td><span className={`inventory-status inventory-status--${status.key}`}>{status.label}</span></td></tr>; })}</tbody></table>{data?.batches?.length === 0 && <InventoryTabEmpty text="Chưa có lô hàng trong kho." />}</div>}
         </section>
 
         <section className="inventory-card inventory-transactions-card">
           <div className="inventory-section-heading"><div><span className="inventory-section-kicker">NHẬP XUẤT</span><h2>Giao dịch gần đây</h2><p>10 giao dịch gần nhất trong kho được chọn.</p></div></div>
-          {loading && !data ? <InventoryTableSkeleton rows={4} /> : <div className="inventory-table-wrap"><table className="inventory-table inventory-transactions-table"><thead><tr><th>Thời gian</th><th>Mặt hàng</th><th>Loại giao dịch</th><th>Số lượng</th><th>Phân bổ lô</th></tr></thead><tbody>{(data?.transactions || []).map((transaction) => <tr key={transaction.id}><td>{new Date(transaction.created_at).toLocaleString("vi-VN")}</td><td>{transaction.medicines?.name || "—"}</td><td><span className={`inventory-transaction-kind inventory-transaction-kind--${transaction.kind?.toLowerCase()}`}>{transactionLabel(transaction.kind)}</span></td><td>{Number(transaction.quantity).toLocaleString("vi-VN")}</td><td>{(transaction.allocations || []).map((allocation) => `${allocation.inventory_batches?.batch_code || "—"}: ${allocation.quantity}`).join(", ") || "—"}</td></tr>)}</tbody></table>{data?.transactions?.length === 0 && <InventoryTabEmpty text="Chưa có giao dịch kho." />}</div>}
+          {loading && !data ? <InventoryTableSkeleton rows={4} /> : error && !data ? null : <div className="inventory-table-wrap"><table className="inventory-table inventory-transactions-table"><caption className="sr-only">Danh sách giao dịch kho</caption><thead><tr><th scope="col">Thời gian</th><th scope="col">Mặt hàng</th><th scope="col">Loại giao dịch</th><th scope="col">Số lượng</th><th scope="col">Phân bổ lô</th></tr></thead><tbody>{(data?.transactions || []).map((transaction) => <tr key={transaction.id}><td>{new Date(transaction.created_at).toLocaleString("vi-VN")}</td><td>{transaction.medicines?.name || "—"}</td><td><span className={`inventory-transaction-kind inventory-transaction-kind--${transaction.kind?.toLowerCase()}`}>{transactionLabel(transaction.kind)}</span></td><td>{Number(transaction.quantity).toLocaleString("vi-VN")}</td><td>{(transaction.allocations || []).map((allocation) => `${allocation.inventory_batches?.batch_code || "—"}: ${allocation.quantity}`).join(", ") || "—"}</td></tr>)}</tbody></table>{data?.transactions?.length === 0 && <InventoryTabEmpty text="Chưa có giao dịch kho." />}</div>}
         </section>
       </div>
     </StaffLayout>
   );
 }
 
-function InventoryStat({ icon: Icon, tone, label, value, detail, loading }) {
-  return <article className="inventory-stat"><span className={`inventory-stat-icon inventory-stat-icon--${tone}`}><Icon size={20} /></span><div><small>{label}</small><strong>{loading ? <i className="inventory-skeleton-value" /> : Number(value ?? 0).toLocaleString("vi-VN")}</strong><span>{detail}</span></div></article>;
+function InventoryStat({ icon: Icon, label, value, detail, loading, emphasis = false }) {
+  return <KpiCard label={label} value={value} note={detail} icon={<Icon size={18} strokeWidth={1.5} aria-hidden="true" />} loading={loading} emphasis={emphasis} />;
 }
 
 function InventoryDetail({ label, value }) {
@@ -323,7 +317,8 @@ function InventoryDetail({ label, value }) {
 
 function BatchPreview({ batch }) {
   const status = getBatchStatus(batch);
-  return <article className="inventory-preview-record"><div><strong>{batch.batch_code || "Lô chưa có mã"}</strong><span className={`inventory-status inventory-status--${status.key}`}>{status.label}</span></div><p>Hạn sử dụng <strong>{formatDate(batch.expires_at)}</strong></p><p>Số lượng còn <strong>{Number(batch.quantity_remaining).toLocaleString("vi-VN")}</strong></p><p>Giá nhập / đơn vị <strong>{formatMoney(batch.unit_cost)}</strong></p><p>Nhà cung cấp <strong>{batch.supplier || "Chưa có thông tin"}</strong></p></article>;
+  const tone = { empty: "danger", low: "warning", ok: "success", expired: "danger", locked: "neutral", soon: "warning", available: "success" }[status.key] || "neutral";
+  return <article className="inventory-preview-record"><div><strong>{batch.batch_code || "Lô chưa có mã"}</strong><StatusBadge tone={tone} label={status.label} /></div><p>Hạn sử dụng <strong>{formatDate(batch.expires_at)}</strong></p><p>Số lượng còn <strong>{Number(batch.quantity_remaining).toLocaleString("vi-VN")}</strong></p><p>Giá nhập / đơn vị <strong>{formatMoney(batch.unit_cost)}</strong></p><p>Nhà cung cấp <strong>{batch.supplier || "Chưa có thông tin"}</strong></p></article>;
 }
 
 function TransactionPreview({ transaction }) {

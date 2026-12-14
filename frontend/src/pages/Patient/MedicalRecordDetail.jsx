@@ -95,6 +95,7 @@ function MedicalRecordDetail() {
         <div className="detail-card">
           <h2>Thông tin khám</h2>
           <DetailRow label="Mã lịch" value={record.booking_code} />
+          <DetailRow label="Trạng thái bệnh án" value={record.status_label || "Đang soạn"} />
           <DetailRow label="Bác sĩ" value={record.doctor_name} />
           <DetailRow label="Chuyên khoa" value={record.specialty} />
           <DetailRow label="Phòng khám" value={record.clinic} />
@@ -123,6 +124,23 @@ function MedicalRecordDetail() {
               label="Ngày tái khám"
               value={record.follow_up_date_display || record.follow_up_date}
             />
+          </div>
+        )}
+
+        {Array.isArray(record.addenda) && record.addenda.length > 0 && (
+          <div className="detail-card">
+            <h2>Bổ sung bệnh án</h2>
+            {record.addenda.map((item) => (
+              <div key={item.id} style={{ marginBottom: 12 }}>
+                <DetailRow
+                  label={`${item.created_by_name || "Bác sĩ"} · ${new Date(item.created_at).toLocaleString("vi-VN")}`}
+                  value={item.reason}
+                />
+                <p style={{ margin: "4px 0 0", whiteSpace: "pre-wrap" }}>
+                  {item.content}
+                </p>
+              </div>
+            ))}
           </div>
         )}
 

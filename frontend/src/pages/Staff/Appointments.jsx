@@ -2,25 +2,24 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
-  CalendarCheck,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   Clock3,
   DoorOpen,
   PhoneCall,
-  RefreshCw,
   Search,
   Stethoscope,
   UserRound,
   UsersRound,
+  RefreshCw,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import StaffLayout from "../../components/staff/StaffLayout";
-import appointmentService, {
-  STATUS_CLASS,
-  STATUS_LABEL,
-} from "../../services/appointment.service";
+import KpiCard from "../../components/ui/KpiCard";
+import PanelState from "../../components/ui/PanelState";
+import StatusBadge from "../../components/ui/StatusBadge";
+import appointmentService, { STATUS_LABEL } from "../../services/appointment.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function getVietnamToday() {
@@ -198,13 +197,8 @@ function Appointments() {
   return (
     <StaffLayout title="Check-in & hàng đợi khám">
       <div className="staff-appointments-page">
-        <section className="staff-appointments-hero">
-          <div><span className="staff-appointments-eyebrow"><ClipboardCheck size={15} /> TIẾP NHẬN BỆNH NHÂN</span><h1>Check-in & hàng đợi khám</h1><p>Check-in, cấp số và gọi bệnh nhân theo đúng thứ tự. Quản lý danh sách lịch khám trong ngày.</p></div>
-          <span className="staff-appointments-hero-icon" aria-hidden="true"><CalendarCheck size={36} /></span>
-        </section>
-
         <section className="staff-appointments-stats" aria-label="Thống kê lịch khám hôm nay">
-          <AppointmentStat icon={CalendarDays} tone="blue" label={date === today ? "Tổng lịch khám hôm nay" : "Tổng lịch khám ngày đang xem"} detail="Tất cả trạng thái trong ngày" value={stats.total} loading={queueLoading} />
+          <AppointmentStat emphasis icon={CalendarDays} tone="blue" label={date === today ? "Tổng lịch khám hôm nay" : "Tổng lịch khám ngày đang xem"} detail="Tất cả trạng thái trong ngày" value={stats.total} loading={queueLoading} />
           <AppointmentStat icon={Clock3} tone="amber" label="Đang chờ check-in" detail="Lịch đã xác nhận, khám trực tiếp" value={stats.checkIn} loading={queueLoading} />
           <AppointmentStat icon={UsersRound} tone="green" label="Đang chờ khám" detail="Đã được xếp số vào hàng đợi" value={stats.waiting} loading={queueLoading} />
           <AppointmentStat icon={Stethoscope} tone="violet" label="Đang khám" detail="Đang trong lượt khám" value={stats.inProgress} loading={queueLoading} />
@@ -215,7 +209,7 @@ function Appointments() {
           <form className="staff-appointments-filters" onSubmit={submitSearch}>
             <label className="staff-appointments-search"><Search size={17} /><input aria-label="Tìm kiếm lịch khám" placeholder="Nhập mã lịch, tên bệnh nhân hoặc số điện thoại..." value={searchValue} onChange={(event) => setSearchValue(event.target.value)} /></label>
             <label className="staff-appointments-date"><span>Ngày khám</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
-            <label className="staff-appointments-status"><span>Trạng thái</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tất cả trạng thái</option>{statusOptions.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]}</option>)}</select></label>
+            <label className="staff-appointments-status-field"><span>Trạng thái</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="">Tất cả trạng thái</option>{statusOptions.map((value) => <option key={value} value={value}>{STATUS_LABEL[value]}</option>)}</select></label>
             <div className="staff-appointments-filter-actions"><button type="submit" className="staff-appointments-search-button"><Search size={15} /> Tìm kiếm</button><button type="button" className="staff-appointments-today-button" onClick={() => setDate(today)}>Hôm nay</button>{(search || status || date !== today || searchValue) && <button type="button" className="staff-appointments-clear-button" onClick={clearFilters}>Xóa lọc</button>}</div>
           </form>
         </section>
@@ -224,7 +218,7 @@ function Appointments() {
           <main className="staff-appointments-list-card">
             <div className="staff-appointments-card-heading"><div><span>DANH SÁCH</span><h2>Danh sách lịch khám</h2><p>{date === today ? "Lịch khám hôm nay" : `Lịch khám ngày ${date}`} · {filteredTotal.toLocaleString("vi-VN")} lịch</p></div><button type="button" aria-label="Tải lại danh sách" onClick={() => { setReloadToken((token) => token + 1); setQueueToken((token) => token + 1); }} disabled={loading || queueLoading}><RefreshCw size={16} /></button></div>
             {loading ? <AppointmentTableSkeleton /> : error ? <AppointmentError message={error} onRetry={() => setReloadToken((token) => token + 1)} /> : appointments.length === 0 ? <AppointmentEmpty filtered={Boolean(search || status)} date={date} onClear={clearFilters} /> : <>
-              <div className="staff-appointments-table-wrap"><table className="staff-appointments-table"><thead><tr><th>STT</th><th>Bệnh nhân</th><th>Bác sĩ</th><th>Giờ khám</th><th>Phòng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+              <div className="staff-appointments-table-wrap"><table className="staff-appointments-table"><caption className="sr-only">Danh sách lịch khám</caption><thead><tr><th scope="col">STT</th><th scope="col">Bệnh nhân</th><th scope="col">Bác sĩ</th><th scope="col">Giờ khám</th><th scope="col">Phòng</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead><tbody>
                 {appointments.map((item) => {
                   const actions = (actionsByStatus[item.status] || []).filter((action) => item.consultation_type !== "ONLINE" || !["check-in", "enqueue"].includes(action.action));
                   return <tr key={item.id}>
@@ -259,14 +253,12 @@ function Appointments() {
   );
 }
 
-function AppointmentStat({ icon: Icon, tone, label, detail, value, loading }) {
-  return <article className="staff-appointments-stat"><span className={`staff-appointments-stat-icon staff-appointments-stat-icon--${tone}`}><Icon size={19} /></span><div><small>{label}</small><strong>{loading ? <i /> : Number(value || 0).toLocaleString("vi-VN")}</strong><span>{detail}</span></div></article>;
+function AppointmentStat({ icon: Icon, label, detail, value, loading, emphasis = false }) {
+  return <KpiCard label={label} value={value} note={detail} icon={<Icon size={18} strokeWidth={1.5} aria-hidden="true" />} loading={loading} emphasis={emphasis} />;
 }
 
 function AppointmentStatus({ status }) {
-  const label = STATUS_LABEL[status] || status || "Chưa rõ";
-  const tone = STATUS_CLASS[status] || "pending";
-  return <span className={`staff-appointments-status staff-appointments-status--${tone}`}><i />{label}</span>;
+  return <StatusBadge status={status} />;
 }
 
 function AppointmentTableSkeleton() {
@@ -278,11 +270,30 @@ function AppointmentQueueSkeleton() {
 }
 
 function AppointmentError({ message, onRetry }) {
-  return <div className="staff-appointments-error" role="alert"><span>{message}</span><button type="button" onClick={onRetry}><RefreshCw size={14} /> Thử lại</button></div>;
+  return <PanelState variant="error" title="Không tải được lịch khám" description={message} onRetry={onRetry} />;
 }
 
 function AppointmentEmpty({ filtered, date, onClear }) {
-  return <div className="staff-appointments-empty"><CalendarDays size={30} /><strong>{filtered ? "Không tìm thấy lịch khám phù hợp" : "Không có lịch khám"}</strong><span>{filtered ? "Thử xóa hoặc thay đổi bộ lọc." : date === today ? "Hôm nay chưa có lịch khám cần tiếp nhận." : `Không có lịch khám ngày ${date}.`}</span>{filtered && <button type="button" onClick={onClear}>Xóa bộ lọc</button>}</div>;
+  return (
+    <PanelState
+      icon={CalendarDays}
+      title={filtered ? "Không tìm thấy lịch khám phù hợp" : "Không có lịch khám"}
+      description={
+        filtered
+          ? "Thử xóa hoặc thay đổi bộ lọc."
+          : date === today
+            ? "Hôm nay chưa có lịch khám cần tiếp nhận."
+            : `Không có lịch khám ngày ${date}.`
+      }
+      action={
+        filtered && (
+          <button type="button" className="portal-panel-state-retry" onClick={onClear}>
+            Xóa bộ lọc
+          </button>
+        )
+      }
+    />
+  );
 }
 
 export default Appointments;

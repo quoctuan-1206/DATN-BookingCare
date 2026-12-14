@@ -12,23 +12,34 @@ router.use(
   preventSensitiveCaching,
 );
 
-router.get(
-  "/by-medical-record/:medicalRecordId",
-  prescriptionController.getByMedicalRecordId,
-);
+router.get("/by-medical-record/:medicalRecordId", prescriptionController.getByMedicalRecordId);
+
+router.get("/:id/versions", prescriptionController.getVersions);
 
 router.get("/:id", prescriptionController.getById);
 
+router.post("/", authorize("Doctor"), prescriptionController.create);
+
+router.put("/:id", authorize("Doctor"), prescriptionController.update);
+
+router.post("/:id/issue", authorize("Doctor"), prescriptionController.issue);
+
 router.post(
-  "/",
-  authorize("Doctor", "Admin"),
-  prescriptionController.create,
+  "/:id/void",
+  authorize("Doctor"),
+  prescriptionController.voidPrescription,
 );
 
-router.put(
-  "/:id",
-  authorize("Doctor", "Admin"),
-  prescriptionController.update,
+router.post(
+  "/:id/versions",
+  authorize("Doctor"),
+  prescriptionController.createVersion,
+);
+
+router.post(
+  "/:id/reissue",
+  authorize("Doctor"),
+  prescriptionController.reissue,
 );
 
 export default router;

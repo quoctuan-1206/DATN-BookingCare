@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import toast from "react-hot-toast";
 import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout";
+import PanelState from "../../components/ui/PanelState";
+import StatusBadge from "../../components/ui/StatusBadge";
 import scheduleService from "../../services/schedule.service";
 import { getApiErrorMessage } from "../../api/axios";
 import { useAuth } from "../../context/auth-context";
@@ -9,10 +10,13 @@ function Schedule() {
   const { user } = useAuth();
   const userId = user?.id;
   const [schedules, setSchedules] = useState([]);
-  const [loaded, setLoaded] = useState(false);
+  const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [error, setError] = useState("");
 
-  const loading = !loaded;
   const today = new Date().toISOString().slice(0, 10);
+  const requestKey = `${today}|${userId ?? ""}|${reloadToken}`;
+  const loading = appliedKey !== requestKey;
 
   useEffect(() => {
     if (!userId) return undefined;
@@ -28,39 +32,48 @@ function Schedule() {
       .then((result) => {
         if (cancelled) return;
         setSchedules(result.data);
-        setLoaded(true);
+        setError("");
+        setAppliedKey(requestKey);
       })
       .catch((error) => {
         if (cancelled) return;
-        toast.error(getApiErrorMessage(error, "Không tải được lịch hôm nay"));
+        setError(getApiErrorMessage(error, "Không tải được lịch hôm nay"));
         setSchedules([]);
-        setLoaded(true);
+        setAppliedKey(requestKey);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [today, userId]);
+  }, [requestKey, today, userId]);
 
   return (
     <DoctorLayout title="Lịch hôm nay">
       <div className="doctor-page">
         <div className="doctor-card">
-          <h3 style={{ marginBottom: 8 }}>Lịch khám ngày {today}</h3>
+          <h2 style={{ marginBottom: 8 }}>Lịch khám ngày {today}</h2>
           {loading ? (
-            <p>Đang tải...</p>
+            <PanelState variant="loading" />
+          ) : error ? (
+            <PanelState
+              variant="error"
+              title="Không tải được lịch hôm nay"
+              description={error}
+              onRetry={() => setReloadToken((token) => token + 1)}
+            />
           ) : schedules.length === 0 ? (
             <p>Hôm nay chưa có khung giờ khám.</p>
           ) : (
             <div className="table-wrapper">
               <table className="admin-table">
+                <caption className="sr-only">Lịch khám trong ngày</caption>
                 <thead>
                   <tr>
-                    <th>Giờ</th>
-                    <th>Phòng khám</th>
-                    <th>Chuyên khoa</th>
-                    <th>Đã đặt / Tối đa</th>
-                    <th>Trạng thái</th>
+                    <th scope="col">Giờ</th>
+                    <th scope="col">Phòng khám</th>
+                    <th scope="col">Chuyên khoa</th>
+                    <th scope="col">Đã đặt / Tối đa</th>
+                    <th scope="col">Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -73,13 +86,10 @@ function Schedule() {
                         {item.booked_patients}/{item.max_patients}
                       </td>
                       <td>
-                        <span
-                          className={`status ${
-                            item.available ? "confirmed" : "cancelled"
-                          }`}
-                        >
-                          {item.available ? "Còn chỗ" : "Hết chỗ"}
-                        </span>
+                        <StatusBadge
+                          tone={item.available ? "success" : "danger"}
+                          label={item.available ? "Còn chỗ" : "Hết chỗ"}
+                        />
                       </td>
                     </tr>
                   ))}

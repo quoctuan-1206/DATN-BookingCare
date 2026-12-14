@@ -7,34 +7,9 @@ import {
     Inbox,
     RefreshCw,
 } from "lucide-react";
-import appointmentService, {
-    STATUS_LABEL,
-} from "../../../services/appointment.service";
+import appointmentService from "../../../services/appointment.service";
 import { getApiErrorMessage } from "../../../api/axios";
-
-const STATUS_TONE = {
-    PENDING: "warning",
-    CONFIRMED: "info",
-    CHECKED_IN: "amber",
-    WAITING: "amber",
-    CALLED: "violet",
-    IN_PROGRESS: "blue",
-    COMPLETED: "success",
-    CANCELLED: "danger",
-    NO_SHOW: "neutral",
-};
-
-function StatusBadge({ status }) {
-    const label = STATUS_LABEL[status] || status || "—";
-    const tone = STATUS_TONE[status] || "neutral";
-
-    return (
-        <span className={`mda-status mda-status--${tone}`}>
-            <span className="mda-status-dot" aria-hidden="true" />
-            {label}
-        </span>
-    );
-}
+import StatusBadge from "../../ui/StatusBadge";
 
 function RecentAppointments() {
     const [appointments, setAppointments] = useState([]);

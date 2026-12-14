@@ -12,15 +12,14 @@ import toast from "react-hot-toast";
 import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout";
 import DoctorPatientInfo from "../../components/doctor-dashboard/DoctorPatientInfo";
 import MedicalRecordForm from "../../components/doctor-dashboard/MedicalRecordForm";
+import MedicalRecordAddenda from "../../components/doctor-dashboard/MedicalRecordAddenda";
 import FollowUpCard from "../../components/doctor-dashboard/FollowUpCard";
 import PrescriptionForm from "../../components/doctor-dashboard/PrescriptionForm";
 import AppointmentClinicalOrders from "../../components/doctor-dashboard/AppointmentClinicalOrders";
 import DoctorHealthRecordSummary from "../../components/doctor-dashboard/DoctorHealthRecordSummary";
 import CollapseToggle from "../../components/doctor-dashboard/CollapseToggle";
-import appointmentService, {
-  STATUS_CLASS,
-  STATUS_LABEL,
-} from "../../services/appointment.service";
+import StatusBadge from "../../components/ui/StatusBadge";
+import appointmentService, { STATUS_LABEL } from "../../services/appointment.service";
 import medicalRecordService from "../../services/medical-record.service";
 import prescriptionService from "../../services/prescription.service";
 import healthRecordService from "../../services/health-record.service";
@@ -93,6 +92,7 @@ function AppointmentDetail() {
     if (medicalRecord) return true;
     return (
       (examStarted && appointment.status === "IN_PROGRESS") ||
+      appointment.status === "COMPLETED" ||
       (appointment.consultation_type === "ONLINE" &&
         appointment.consultation_completed)
     );
@@ -309,7 +309,7 @@ function AppointmentDetail() {
       <DoctorLayout title="Chi tiết lịch hẹn">
         <div className="doctor-page">
           <div className="doctor-card">
-            <h3>Không tìm thấy lịch hẹn</h3>
+            <h2>Không tìm thấy lịch hẹn</h2>
             <Link to="/doctor/appointments" className="admin-btn admin-btn-secondary">
               Quay lại danh sách
             </Link>
@@ -340,14 +340,8 @@ function AppointmentDetail() {
         <div className="doctor-appointment-detail-heading">
           <div>
             <div className="doctor-appointment-title-line">
-              <h3>Chi tiết lịch hẹn #{appointment.booking_code}</h3>
-              <span
-                className={`status ${
-                  STATUS_CLASS[appointment.status] || "pending"
-                }`}
-              >
-                {STATUS_LABEL[appointment.status]}
-              </span>
+              <h2>Chi tiết lịch hẹn #{appointment.booking_code}</h2>
+              <StatusBadge status={appointment.status} />
             </div>
           </div>
           <Link
@@ -616,11 +610,21 @@ function AppointmentDetail() {
               <MedicalRecordForm
                 key={medicalRecord?.id || "new"}
                 appointmentId={appointment.id}
+                appointmentStatus={appointment.status}
                 initialRecord={medicalRecord}
                 onSaved={handleRecordSaved}
-                readOnly={appointment.status === "CANCELLED"}
+                readOnly={appointment.status === "CANCELLED" || medicalRecord?.status === "FINALIZED"}
               />
             </div>
+
+            {medicalRecord?.status === "FINALIZED" ? (
+              <div className="doctor-card" style={{ marginTop: 20 }}>
+                <MedicalRecordAddenda
+                  medicalRecordId={medicalRecord.id}
+                  addenda={medicalRecord.addenda || []}
+                />
+              </div>
+            ) : null}
 
             <div style={{ marginTop: 20 }}>
               <AppointmentClinicalOrders

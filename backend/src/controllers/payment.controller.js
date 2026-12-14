@@ -1,10 +1,14 @@
 import paymentService from "../services/payment.service.js";
-import { listPaymentsQuerySchema } from "../validators/payment.validator.js";
+import {
+  assertNoPaymentStateOverride,
+  listPaymentsQuerySchema,
+} from "../validators/payment.validator.js";
 
 class PaymentController {
   // Tạo link thanh toán VNPAY (POST /api/payments/vnpay/:invoiceId/create)
   async createPaymentUrl(req, res, next) {
     try {
+      assertNoPaymentStateOverride(req);
       const clientIp = req.ip || req.connection?.remoteAddress;
       const data = await paymentService.createPaymentUrl(
         req.user,
@@ -42,6 +46,7 @@ class PaymentController {
 
   async createClinicalPaymentUrl(req, res, next) {
     try {
+      assertNoPaymentStateOverride(req);
       const data = await paymentService.createClinicalPaymentUrl(req.user, req.params.orderId, req.ip || req.connection?.remoteAddress);
       return res.status(200).json({ success: true, data });
     } catch (error) { next(error); }
@@ -56,6 +61,7 @@ class PaymentController {
 
   async mockCompleteClinicalPayment(req, res, next) {
     try {
+      assertNoPaymentStateOverride(req);
       const data = await paymentService.mockCompleteClinicalPayment(req.user, req.params.orderId);
       return res.status(200).json({ success: true, data });
     } catch (error) { next(error); }
@@ -63,6 +69,7 @@ class PaymentController {
 
   async mockFailClinicalPayment(req, res, next) {
     try {
+      assertNoPaymentStateOverride(req);
       const data = await paymentService.mockFailClinicalPayment(req.user, req.params.orderId);
       return res.status(200).json({ success: true, data });
     } catch (error) { next(error); }
@@ -115,6 +122,7 @@ class PaymentController {
   // Giả lập hoàn tất thanh toán (POST /api/payments/mock-complete/:invoiceId)
   async mockCompletePayment(req, res, next) {
     try {
+      assertNoPaymentStateOverride(req);
       const data = await paymentService.mockCompletePayment(
         req.user,
         req.params.invoiceId,
@@ -132,6 +140,7 @@ class PaymentController {
 
   async mockFailPayment(req, res, next) {
     try {
+      assertNoPaymentStateOverride(req);
       const data = await paymentService.mockFailPayment(
         req.user,
         req.params.invoiceId,

@@ -25,6 +25,11 @@ const relationshipLabel = {
   Other: "Khác",
 };
 
+const statusLabel = {
+  DRAFT: "Đang soạn",
+  FINALIZED: "Đã xác nhận",
+};
+
 const medicalRecordAuditFields = [
   "appointment_id",
   "symptoms",
@@ -43,6 +48,11 @@ const medicalRecordAuditFields = [
   "follow_up_date",
   "conclusion",
   "note",
+  "status",
+  "finalized_at",
+  "finalized_by",
+  "created_by",
+  "late_entry_reason",
 ];
 
 function medicalRecordAuditSnapshot(record, fields = medicalRecordAuditFields) {
@@ -53,6 +63,20 @@ function medicalRecordAuditSnapshot(record, fields = medicalRecordAuditFields) {
       .filter((field) => Object.prototype.hasOwnProperty.call(record, field))
       .map((field) => [field, record[field]]),
   );
+}
+
+function addendumAuditSnapshot(addendum) {
+  if (!addendum) return null;
+
+  return {
+    id: addendum.id,
+    medical_record_id: addendum.medical_record_id,
+    content: addendum.content,
+    reason: addendum.reason,
+    created_by: addendum.created_by,
+    created_at: addendum.created_at,
+    references_addendum_id: addendum.references_addendum_id ?? null,
+  };
 }
 
 class MedicalRecordService {
@@ -81,10 +105,23 @@ class MedicalRecordService {
     };
   }
 
-  formatPrescriptionSummary(prescription) {
-    if (!prescription?.id) return null;
+  formatPrescriptionSummary(prescription, viewerRole = null) {
+    const list = Array.isArray(prescription)
+      ? prescription
+      : prescription
+        ? [prescription]
+        : [];
+    const visible =
+      viewerRole === "Patient"
+        ? list.filter((item) => item.status !== "DRAFT")
+        : list;
+    const current = visible
+      .slice()
+      .sort((a, b) => (b.version_number || 1) - (a.version_number || 1))[0];
 
-    const items = (prescription.prescription_details || []).map((detail) => ({
+    if (!current?.id) return null;
+
+    const items = (current.prescription_details || []).map((detail) => ({
       id: detail.id,
       medicine_id: detail.medicine_id,
       medicine_name: detail.medicines?.name || null,
@@ -97,11 +134,25 @@ class MedicalRecordService {
     }));
 
     return {
-      id: prescription.id,
-      note: prescription.note || null,
+      id: current.id,
+      status: current.status || "DRAFT",
+      status_label:
+        current.status === "ISSUED"
+          ? "Đã phát hành"
+          : current.status === "VOIDED"
+            ? "Đã hủy"
+            : "Đang soạn",
+      status_source: current.status_source || "USER",
+      version_number: current.version_number || 1,
+      previous_prescription_id: current.previous_prescription_id ?? null,
+      issued_at: current.issued_at || null,
+      voided_at: current.voided_at || null,
+      void_reason: current.void_reason || null,
+      late_entry_reason: current.late_entry_reason || null,
+      note: current.note || null,
       items,
       total_amount: items.reduce((sum, item) => sum + item.line_total, 0),
-      created_at: prescription.created_at || null,
+      created_at: current.created_at || null,
     };
   }
 
@@ -158,6 +209,25 @@ class MedicalRecordService {
     });
   }
 
+  formatAddendum(addendum) {
+    if (!addendum) return null;
+    const user = addendum.users;
+    const createdByName = user
+      ? [user.last_name, user.first_name].filter(Boolean).join(" ").trim()
+      : null;
+
+    return {
+      id: addendum.id,
+      medical_record_id: addendum.medical_record_id,
+      content: addendum.content,
+      reason: addendum.reason,
+      created_by: addendum.created_by,
+      created_by_name: createdByName || user?.email || null,
+      created_at: addendum.created_at,
+      references_addendum_id: addendum.references_addendum_id ?? null,
+    };
+  }
+
   // Chuẩn hóa định dạng dữ liệu bệnh án trả về cho API
   formatRecord(record, viewerRole = null) {
     if (!record) return null;
@@ -178,15 +248,23 @@ class MedicalRecordService {
     const startTime = formatTimeOnly(schedule?.start_time);
     const endTime = formatTimeOnly(schedule?.end_time);
     const patient = appointment?.patient_profiles;
-    const prescription = this.formatPrescriptionSummary(record.prescriptions);
+    const prescription = this.formatPrescriptionSummary(
+      record.prescriptions,
+      viewerRole,
+    );
     const clinicalServices = this.formatClinicalServices(
       appointment?.lab_orders,
       viewerRole === "Patient",
     );
+    const finalizedBy = record.finalized_by_user;
+    const createdBy = record.created_by_user;
+    const status = record.status || "DRAFT";
 
     return {
       id: record.id,
       appointment_id: record.appointment_id,
+      status,
+      status_label: statusLabel[status] || status,
       symptoms: record.symptoms || null,
       blood_pressure: record.blood_pressure || null,
       heart_rate: record.heart_rate ?? null,
@@ -223,6 +301,21 @@ class MedicalRecordService {
       prescription,
       has_clinical_services: clinicalServices.length > 0,
       clinical_services: clinicalServices,
+      created_by: record.created_by ?? null,
+      created_by_name: createdBy
+        ? [createdBy.last_name, createdBy.first_name].filter(Boolean).join(" ").trim() ||
+          createdBy.email
+        : null,
+      finalized_by: record.finalized_by ?? null,
+      finalized_by_name: finalizedBy
+        ? [finalizedBy.last_name, finalizedBy.first_name].filter(Boolean).join(" ").trim() ||
+          finalizedBy.email
+        : null,
+      finalized_at: record.finalized_at || null,
+      late_entry_reason: record.late_entry_reason || null,
+      addenda: (record.medical_record_addenda || []).map((item) =>
+        this.formatAddendum(item),
+      ),
       created_at: record.created_at,
     };
   }
@@ -236,6 +329,77 @@ class MedicalRecordService {
       throw error;
     }
     return n;
+  }
+
+  requireText(value, message) {
+    if (typeof value !== "string" || !value.trim()) {
+      const error = new Error(message);
+      error.statusCode = 400;
+      throw error;
+    }
+    return value.trim();
+  }
+
+  getDoctorId(record) {
+    return (
+      record.appointments?.schedules?.doctor_workplaces?.doctor_id ||
+      record.appointments?.schedules?.doctor_workplaces?.doctor_profiles?.users
+        ?.id
+    );
+  }
+
+  assertDoctorOwner(user, record) {
+    if (user.role?.name !== "Doctor") {
+      const error = new Error("Chỉ bác sĩ phụ trách được thực hiện thao tác này");
+      error.statusCode = 403;
+      throw error;
+    }
+
+    if (Number(this.getDoctorId(record)) !== Number(user.id)) {
+      const error = new Error("Bạn không có quyền thao tác bệnh án này");
+      error.statusCode = 403;
+      throw error;
+    }
+  }
+
+  assertCanEditDraft(user, record) {
+    const role = user.role?.name;
+    if (role === "Admin") return;
+    if (role !== "Doctor") {
+      const error = new Error("Bạn không có quyền sửa bệnh án này");
+      error.statusCode = 403;
+      throw error;
+    }
+    this.assertDoctorOwner(user, record);
+  }
+
+  assertCanManageFollowUp(user, record) {
+    const role = user.role?.name;
+    if (role === "Admin") return;
+    if (role !== "Doctor") {
+      const error = new Error("Bạn không có quyền cập nhật lịch tái khám");
+      error.statusCode = 403;
+      throw error;
+    }
+    this.assertDoctorOwner(user, record);
+  }
+
+  assertNotCancelled(record) {
+    if (record.appointments?.status === "CANCELLED") {
+      const error = new Error("Không thể thay đổi bệnh án của lịch hẹn đã hủy");
+      error.statusCode = 409;
+      throw error;
+    }
+  }
+
+  assertDraft(record) {
+    if (record.status !== "DRAFT") {
+      const error = new Error(
+        "Bệnh án đã xác nhận, không thể chỉnh sửa trực tiếp. Vui lòng tạo bổ sung bệnh án.",
+      );
+      error.statusCode = 409;
+      throw error;
+    }
   }
 
   // Xây điều kiện lọc bệnh án theo quyền người dùng
@@ -292,10 +456,7 @@ class MedicalRecordService {
     const role = user.role?.name;
     if (role === "Admin") return;
 
-    const doctorId =
-      record.appointments?.schedules?.doctor_workplaces?.doctor_id ||
-      record.appointments?.schedules?.doctor_workplaces?.doctor_profiles?.users
-        ?.id;
+    const doctorId = this.getDoctorId(record);
     const accountId = record.appointments?.patient_profiles?.account_id;
 
     if (role === "Doctor" && Number(doctorId) === Number(user.id)) return;
@@ -377,7 +538,7 @@ class MedicalRecordService {
     return response;
   }
 
-  // Tạo bệnh án mới
+  // Tạo bệnh án mới ở trạng thái DRAFT
   async create(user, data) {
     if (user.role?.name !== "Doctor" && user.role?.name !== "Admin") {
       const error = new Error("Chỉ bác sĩ được tạo bệnh án");
@@ -394,9 +555,7 @@ class MedicalRecordService {
       throw error;
     }
 
-    const doctorId =
-      appointment.schedules?.doctor_workplaces?.doctor_id ||
-      appointment.schedules?.doctor_workplaces?.doctor_profiles?.users?.id;
+    const doctorId = this.getDoctorId({ appointments: appointment });
 
     if (
       user.role?.name === "Doctor" &&
@@ -428,6 +587,14 @@ class MedicalRecordService {
       throw error;
     }
 
+    const lateEntryReason =
+      appointment.status === "COMPLETED"
+        ? this.requireText(
+            data.late_entry_reason,
+            "Vui lòng nhập lý do ghi nhận bệnh án muộn",
+          )
+        : null;
+
     const existing = await medicalRecordRepository.findByAppointmentId(
       data.appointment_id,
     );
@@ -437,33 +604,38 @@ class MedicalRecordService {
       throw error;
     }
 
+    let record;
     try {
-      const record = await medicalRecordRepository.create(data);
+      record = await prisma.$transaction(async (tx) => {
+        const created = await medicalRecordRepository.create(
+          {
+            ...data,
+            late_entry_reason: lateEntryReason,
+            created_by: user.id,
+          },
+          tx,
+        );
 
-      const accountId = record.appointments?.patient_profiles?.account_id;
-      if (accountId) {
-        try {
-          await notificationService.notify(accountId, {
-            title: "Có bệnh án mới",
-            content: `Bác sĩ đã tạo bệnh án cho lịch ${record.appointments?.booking_code || ""}.`,
-            link: `/patient/medical-records/${record.id}`,
-            type: "MEDICAL_RECORD",
-          });
-        } catch {
-          // Không chặn tạo bệnh án nếu gửi thông báo lỗi
-        }
-      }
+        await auditLogService.create(
+          {
+            userId: user.id,
+            action: "CREATE_MEDICAL_RECORD",
+            resource: "MEDICAL_RECORD",
+            resourceId: created.id,
+            newValue: medicalRecordAuditSnapshot(created),
+            metadata: {
+              appointmentId: created.appointment_id,
+              lateEntry: Boolean(lateEntryReason),
+              ...(lateEntryReason
+                ? { lateEntryReason }
+                : {}),
+            },
+          },
+          { db: tx },
+        );
 
-      const response = this.formatRecord(record, user.role?.name);
-      await auditLogService.record({
-        userId: user.id,
-        action: "CREATE_MEDICAL_RECORD",
-        resource: "MEDICAL_RECORD",
-        resourceId: record.id,
-        newValue: medicalRecordAuditSnapshot(record),
-        metadata: { appointmentId: record.appointment_id },
+        return created;
       });
-      return response;
     } catch (error) {
       if (error.code === "P2002") {
         const err = new Error("Lịch hẹn này đã có bệnh án");
@@ -472,57 +644,293 @@ class MedicalRecordService {
       }
       throw error;
     }
+
+    const accountId = record.appointments?.patient_profiles?.account_id;
+    if (accountId) {
+      try {
+        await notificationService.notify(accountId, {
+          title: "Có bệnh án mới",
+          content: `Bác sĩ đã tạo bệnh án cho lịch ${record.appointments?.booking_code || ""}.`,
+          link: `/patient/medical-records/${record.id}`,
+          type: "MEDICAL_RECORD",
+        });
+      } catch {
+        // Không chặn tạo bệnh án nếu gửi thông báo lỗi
+      }
+    }
+
+    return this.formatRecord(record, user.role?.name);
   }
 
-  // Cập nhật bệnh án
+  // Cập nhật bệnh án DRAFT
   async update(user, id, data) {
     const recordId = this.parseId(id);
-    const existing = await medicalRecordRepository.findById(recordId);
 
-    if (!existing) {
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await medicalRecordRepository.findById(recordId, tx);
+      if (!existing) {
+        const error = new Error("Không tìm thấy bệnh án");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      this.assertCanEditDraft(user, existing);
+      this.assertNotCancelled(existing);
+      this.assertDraft(existing);
+
+      const changed = await medicalRecordRepository.update(recordId, data, tx);
+      const changedFields = Object.keys(data);
+
+      await auditLogService.create(
+        {
+          userId: user.id,
+          action: "UPDATE_MEDICAL_RECORD",
+          resource: "MEDICAL_RECORD",
+          resourceId: recordId,
+          oldValue: medicalRecordAuditSnapshot(existing, changedFields),
+          newValue: medicalRecordAuditSnapshot(changed, changedFields),
+          metadata: {
+            appointmentId: changed.appointment_id,
+            changedFields,
+          },
+        },
+        { db: tx },
+      );
+
+      return changed;
+    });
+
+    return this.formatRecord(updated, user.role?.name);
+  }
+
+  // Xác nhận bệnh án, khóa nội dung gốc
+  async finalize(user, id) {
+    const recordId = this.parseId(id);
+
+    if (user.role?.name !== "Doctor") {
+      const error = new Error("Chỉ bác sĩ phụ trách được xác nhận bệnh án");
+      error.statusCode = 403;
+      throw error;
+    }
+
+    const finalized = await prisma.$transaction(async (tx) => {
+      const existing = await medicalRecordRepository.findById(recordId, tx);
+      if (!existing) {
+        const error = new Error("Không tìm thấy bệnh án");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      this.assertDoctorOwner(user, existing);
+      this.assertNotCancelled(existing);
+      this.assertDraft(existing);
+
+      if (!existing.diagnosis?.trim()) {
+        const error = new Error(
+          "Cần bổ sung chẩn đoán trước khi xác nhận bệnh án",
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const updated = await medicalRecordRepository.finalize(
+        recordId,
+        user.id,
+        tx,
+      );
+
+      await auditLogService.create(
+        {
+          userId: user.id,
+          action: "FINALIZE_MEDICAL_RECORD",
+          resource: "MEDICAL_RECORD",
+          resourceId: recordId,
+          oldValue: {
+            status: existing.status,
+            finalized_at: existing.finalized_at ?? null,
+            finalized_by: existing.finalized_by ?? null,
+          },
+          newValue: {
+            status: updated.status,
+            finalized_at: updated.finalized_at ?? null,
+            finalized_by: updated.finalized_by ?? null,
+          },
+          metadata: { appointmentId: updated.appointment_id },
+        },
+        { db: tx },
+      );
+
+      return updated;
+    });
+
+    return this.formatRecord(finalized, user.role?.name);
+  }
+
+  // Cập nhật lịch tái khám, không sửa nội dung lâm sàng
+  async updateFollowUp(user, id, followUpDate) {
+    const recordId = this.parseId(id);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await medicalRecordRepository.findById(recordId, tx);
+      if (!existing) {
+        const error = new Error("Không tìm thấy bệnh án");
+        error.statusCode = 404;
+        throw error;
+      }
+
+      this.assertCanManageFollowUp(user, existing);
+      this.assertNotCancelled(existing);
+
+      const changed = await medicalRecordRepository.updateFollowUp(
+        recordId,
+        followUpDate,
+        tx,
+      );
+
+      await auditLogService.create(
+        {
+          userId: user.id,
+          action: "UPDATE_MEDICAL_RECORD",
+          resource: "MEDICAL_RECORD",
+          resourceId: recordId,
+          oldValue: { follow_up_date: existing.follow_up_date ?? null },
+          newValue: { follow_up_date: changed.follow_up_date ?? null },
+          metadata: {
+            appointmentId: changed.appointment_id,
+            changedFields: ["follow_up_date"],
+          },
+        },
+        { db: tx },
+      );
+
+      return changed;
+    });
+
+    return this.formatRecord(updated, user.role?.name);
+  }
+
+  async getAddenda(user, medicalRecordId) {
+    const recordId = this.parseId(medicalRecordId);
+    const record = await medicalRecordRepository.findById(recordId);
+    if (!record) {
       const error = new Error("Không tìm thấy bệnh án");
       error.statusCode = 404;
       throw error;
     }
+    this.assertCanView(user, record);
 
-    const doctorId =
-      existing.appointments?.schedules?.doctor_workplaces?.doctor_id ||
-      existing.appointments?.schedules?.doctor_workplaces?.doctor_profiles
-        ?.users?.id;
+    const addenda = await medicalRecordRepository.findAddenda(recordId);
+    return addenda.map((item) => this.formatAddendum(item));
+  }
 
-    if (
-      user.role?.name === "Doctor" &&
-      Number(doctorId) !== Number(user.id)
-    ) {
-      const error = new Error("Bạn không có quyền sửa bệnh án này");
+  async getAddendum(user, medicalRecordId, addendumId) {
+    const recordId = this.parseId(medicalRecordId);
+    const addendumKey = this.parseId(addendumId);
+    const record = await medicalRecordRepository.findById(recordId);
+    if (!record) {
+      const error = new Error("Không tìm thấy bệnh án");
+      error.statusCode = 404;
+      throw error;
+    }
+    this.assertCanView(user, record);
+
+    const addendum = await medicalRecordRepository.findAddendum(
+      recordId,
+      addendumKey,
+    );
+    if (!addendum) {
+      const error = new Error("Không tìm thấy bổ sung bệnh án");
+      error.statusCode = 404;
+      throw error;
+    }
+    return this.formatAddendum(addendum);
+  }
+
+  // Bổ sung bệnh án đã xác nhận; chỉ tạo mới, không sửa/xóa
+  async createAddendum(user, medicalRecordId, data) {
+    const recordId = this.parseId(medicalRecordId);
+
+    if (user.role?.name !== "Doctor") {
+      const error = new Error("Chỉ bác sĩ phụ trách được bổ sung bệnh án");
       error.statusCode = 403;
       throw error;
     }
 
-    if (user.role?.name === "Patient") {
-      const error = new Error("Bệnh nhân không được sửa bệnh án");
-      error.statusCode = 403;
-      throw error;
-    }
+    const content = this.requireText(
+      data.content,
+      "Nội dung bổ sung không được để trống",
+    );
+    const reason = this.requireText(
+      data.reason,
+      "Lý do bổ sung không được để trống",
+    );
 
-    const updated = await medicalRecordRepository.update(recordId, data);
-    const changedFields = Object.keys(data);
-    const response = this.formatRecord(updated, user.role?.name);
+    const addendum = await prisma.$transaction(async (tx) => {
+      const record = await medicalRecordRepository.findById(recordId, tx);
+      if (!record) {
+        const error = new Error("Không tìm thấy bệnh án");
+        error.statusCode = 404;
+        throw error;
+      }
 
-    await auditLogService.record({
-      userId: user.id,
-      action: "UPDATE_MEDICAL_RECORD",
-      resource: "MEDICAL_RECORD",
-      resourceId: recordId,
-      oldValue: medicalRecordAuditSnapshot(existing, changedFields),
-      newValue: medicalRecordAuditSnapshot(updated, changedFields),
-      metadata: {
-        appointmentId: updated.appointment_id,
-        changedFields,
-      },
+      this.assertDoctorOwner(user, record);
+      if (record.status !== "FINALIZED") {
+        const error = new Error(
+          "Chỉ có thể bổ sung bệnh án đã được xác nhận",
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      let referencesAddendumId = null;
+      if (data.references_addendum_id != null) {
+        const referenced = await medicalRecordRepository.findAddendum(
+          recordId,
+          data.references_addendum_id,
+          tx,
+        );
+        if (!referenced) {
+          const error = new Error(
+            "Bổ sung được tham chiếu không thuộc bệnh án này",
+          );
+          error.statusCode = 400;
+          throw error;
+        }
+        referencesAddendumId = referenced.id;
+      }
+
+      const created = await medicalRecordRepository.createAddendum(
+        {
+          medical_record_id: recordId,
+          content,
+          reason,
+          created_by: user.id,
+          references_addendum_id: referencesAddendumId,
+        },
+        tx,
+      );
+
+      await auditLogService.create(
+        {
+          userId: user.id,
+          action: "CREATE_MEDICAL_RECORD_ADDENDUM",
+          resource: "MEDICAL_RECORD",
+          resourceId: recordId,
+          newValue: addendumAuditSnapshot(created),
+          metadata: {
+            medicalRecordId: recordId,
+            addendumId: created.id,
+            reason,
+            referencesAddendumId,
+          },
+        },
+        { db: tx },
+      );
+
+      return created;
     });
 
-    return response;
+    return this.formatAddendum(addendum);
   }
 }
 

@@ -36,4 +36,29 @@ router.put(
   medicalRecordController.update,
 );
 
+router.patch(
+  "/:id/follow-up",
+  authorize("Doctor", "Admin"),
+  medicalRecordController.updateFollowUp,
+);
+
+router.post(
+  "/:id/finalize",
+  authorize("Doctor"),
+  medicalRecordController.finalize,
+);
+
+router.get("/:id/addenda", medicalRecordController.getAddenda);
+
+router.get(
+  "/:id/addenda/:addendumId",
+  medicalRecordController.getAddendum,
+);
+
+router.post(
+  "/:id/addenda",
+  authorize("Doctor"),
+  medicalRecordController.createAddendum,
+);
+
 export default router;

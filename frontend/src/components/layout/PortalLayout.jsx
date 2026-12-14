@@ -68,8 +68,10 @@ function PortalLayout({
   const [showUserMenu, setShowUserMenu] = useState(false);
 
   const sidebarRef = useRef(null);
+  const menuTriggerRef = useRef(null);
   const searchRef = useRef(null);
   const userMenuRef = useRef(null);
+  const sidebarFocusRef = useRef(false);
 
   const navItems = useMemo(
     () =>
@@ -98,6 +100,7 @@ function PortalLayout({
   const initials = displayName.charAt(0).toUpperCase();
   const homePath = navItems[0]?.path || "/";
   const sidebarCollapsed = isMobile ? false : collapsed;
+  const drawerHidden = isMobile && !mobileOpen;
 
   useEffect(() => {
     try {
@@ -110,6 +113,11 @@ function PortalLayout({
   useEffect(() => {
     const mediaQuery = window.matchMedia(MOBILE_QUERY);
     const onChange = (event) => {
+      if (event.matches) {
+        sidebarFocusRef.current = Boolean(
+          sidebarRef.current?.contains(document.activeElement),
+        );
+      }
       setIsMobile(event.matches);
       if (!event.matches) setMobileOpen(false);
     };
@@ -148,6 +156,25 @@ function PortalLayout({
       document.removeEventListener("keydown", onKeyDown);
     };
   }, []);
+
+  useEffect(() => {
+    if (mobileOpen) {
+      sidebarFocusRef.current = false;
+      return;
+    }
+    if (!isMobile) {
+      sidebarFocusRef.current = false;
+      return;
+    }
+    const panel = sidebarRef.current;
+    if (
+      sidebarFocusRef.current ||
+      (panel && panel.contains(document.activeElement))
+    ) {
+      sidebarFocusRef.current = false;
+      menuTriggerRef.current?.focus();
+    }
+  }, [isMobile, mobileOpen]);
 
   useEffect(() => {
     if (!mobileOpen) return undefined;
@@ -239,6 +266,8 @@ function PortalLayout({
           .filter(Boolean)
           .join(" ")}
         aria-label={`Điều hướng ${sectionLabel}`}
+        aria-hidden={drawerHidden ? "true" : undefined}
+        inert={drawerHidden}
       >
         <div className="sidebar-top">
           <Link
@@ -396,6 +425,7 @@ function PortalLayout({
           <div className="admin-header-left">
             <button
               type="button"
+              ref={menuTriggerRef}
               className="admin-menu-trigger"
               aria-label="Mở menu"
               aria-controls="portal-sidebar"

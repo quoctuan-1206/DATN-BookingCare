@@ -2,6 +2,8 @@ import medicalRecordService from "../services/medical-record.service.js";
 import {
   createMedicalRecordSchema,
   updateMedicalRecordSchema,
+  updateFollowUpSchema,
+  createMedicalRecordAddendumSchema,
   queryMedicalRecordSchema,
 } from "../validators/medical-record.validator.js";
 
@@ -86,6 +88,92 @@ class MedicalRecordController {
       return res.status(200).json({
         success: true,
         message: "Cập nhật bệnh án thành công",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+  // Xác nhận bệnh án (POST /api/medical-records/:id/finalize)
+  async finalize(req, res, next) {
+    try {
+      const data = await medicalRecordService.finalize(req.user, req.params.id);
+      return res.status(200).json({
+        success: true,
+        message: "Xác nhận bệnh án thành công",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Cập nhật lịch tái khám (PATCH /api/medical-records/:id/follow-up)
+  async updateFollowUp(req, res, next) {
+    try {
+      const validated = updateFollowUpSchema.parse(req.body);
+      const data = await medicalRecordService.updateFollowUp(
+        req.user,
+        req.params.id,
+        validated.follow_up_date,
+      );
+      return res.status(200).json({
+        success: true,
+        message: "Cập nhật lịch tái khám thành công",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Danh sách bổ sung bệnh án (GET /api/medical-records/:id/addenda)
+  async getAddenda(req, res, next) {
+    try {
+      const data = await medicalRecordService.getAddenda(
+        req.user,
+        req.params.id,
+      );
+      return res.status(200).json({
+        success: true,
+        message: "Lấy danh sách bổ sung bệnh án thành công",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Chi tiết bổ sung bệnh án (GET /api/medical-records/:id/addenda/:addendumId)
+  async getAddendum(req, res, next) {
+    try {
+      const data = await medicalRecordService.getAddendum(
+        req.user,
+        req.params.id,
+        req.params.addendumId,
+      );
+      return res.status(200).json({
+        success: true,
+        message: "Lấy chi tiết bổ sung bệnh án thành công",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Tạo bổ sung bệnh án (POST /api/medical-records/:id/addenda)
+  async createAddendum(req, res, next) {
+    try {
+      const validated = createMedicalRecordAddendumSchema.parse(req.body);
+      const data = await medicalRecordService.createAddendum(
+        req.user,
+        req.params.id,
+        validated,
+      );
+      return res.status(201).json({
+        success: true,
+        message: "Bổ sung bệnh án thành công",
         data,
       });
     } catch (error) {

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Pill } from "lucide-react";
-import prescriptionService from "../../services/prescription.service";
+import prescriptionService, {
+  PRESCRIPTION_STATUS_LABEL,
+} from "../../services/prescription.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function PatientPrescriptionView({ medicalRecordId, hasPrescription = false }) {
@@ -54,6 +56,40 @@ function PatientPrescriptionView({ medicalRecordId, hasPrescription = false }) {
         </p>
       ) : (
         <>
+          <div className="patient-prescription-status">
+            <span
+              className={`prescription-status prescription-status--${String(
+                prescription.status || "ISSUED",
+              ).toLowerCase()}`}
+            >
+              {prescription.status_label ||
+                PRESCRIPTION_STATUS_LABEL[prescription.status] ||
+                prescription.status}
+            </span>
+            {prescription.version_number ? (
+              <span>Phiên bản {prescription.version_number}</span>
+            ) : null}
+            {prescription.status === "ISSUED" ? (
+              <span>
+                Phát hành:{" "}
+                {prescription.issued_at
+                  ? new Date(prescription.issued_at).toLocaleString("vi-VN")
+                  : "Không xác định (dữ liệu cũ)"}
+              </span>
+            ) : null}
+            {prescription.status === "VOIDED" ? (
+              <span>
+                Hủy:{" "}
+                {prescription.voided_at
+                  ? new Date(prescription.voided_at).toLocaleString("vi-VN")
+                  : "—"}
+              </span>
+            ) : null}
+          </div>
+          {prescription.status === "VOIDED" && prescription.void_reason ? (
+            <p className="patient-muted">Lý do hủy: {prescription.void_reason}</p>
+          ) : null}
+
           <div className="patient-prescription-table-wrap">
             <table className="patient-prescription-table">
               <thead>

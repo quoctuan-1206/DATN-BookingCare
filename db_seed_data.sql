@@ -2,7 +2,7 @@
 -- BOOKING CARE / MediUTE - DỮ LIỆU MẪU ĐẦY ĐỦ
 -- ============================================================================
 -- Mục đích : Nạp dữ liệu demo cho toàn bộ 35 bảng của hệ thống.
--- Điều kiện: Schema đã được tạo bằng db.txt + `npm run db:prepare`.
+-- Điều kiện: Schema đã được tạo bằng Prisma migrations (`npm run db:migrate:deploy`).
 -- Cách dùng: mysql -u root -p --default-character-set=utf8mb4 booking_care_db < db_seed_data.sql
 --
 -- LƯU Ý: File này XÓA TOÀN BỘ dữ liệu hiện có trước khi nạp dữ liệu mẫu.

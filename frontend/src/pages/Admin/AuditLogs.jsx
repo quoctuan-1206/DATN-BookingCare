@@ -65,6 +65,7 @@ function AuditLogs() {
   });
   const [error, setError] = useState("");
   const [listAppliedKey, setListAppliedKey] = useState(null);
+  const [listReloadToken, setListReloadToken] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
   const [detailAppliedKey, setDetailAppliedKey] = useState(null);
@@ -76,7 +77,7 @@ function AuditLogs() {
     [filters, page, limit],
   );
 
-  const listKey = JSON.stringify(params);
+  const listKey = `${JSON.stringify(params)}|${listReloadToken}`;
   const loading = isAdmin && listAppliedKey !== listKey;
   const detailKey = `${selectedId ?? ""}|${detailReloadKey}`;
   const detailLoading = Boolean(selectedId) && isAdmin && detailAppliedKey !== detailKey;
@@ -162,7 +163,7 @@ function AuditLogs() {
       <div className="admin-page audit-page">
         <div className="admin-page-header">
           <div>
-            <h3>Nhật ký hệ thống</h3>
+            <h2>Nhật ký hệ thống</h2>
             <p>Theo dõi các thao tác quan trọng được ghi nhận tại backend.</p>
           </div>
           <span className="audit-readonly-label">Chỉ đọc</span>
@@ -298,24 +299,42 @@ function AuditLogs() {
             </label>
           </div>
 
-          {error && <div className="audit-error" role="alert">{error}</div>}
+          {error && (
+            <div className="audit-error" role="alert">
+              <span>{error}</span>
+              <button
+                type="button"
+                className="admin-btn admin-btn-secondary"
+                style={{ marginLeft: 8 }}
+                onClick={() => {
+                  setError("");
+                  setListReloadToken((token) => token + 1);
+                }}
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
 
           <div className="table-wrapper">
             <table className="admin-table audit-table">
+              <caption className="sr-only">Nhật ký hệ thống</caption>
               <thead>
                 <tr>
-                  <th>User</th>
-                  <th>Action</th>
-                  <th>Resource</th>
-                  <th>Resource ID</th>
-                  <th>IP</th>
-                  <th>Time</th>
-                  <th>Detail</th>
+                  <th scope="col">User</th>
+                  <th scope="col">Action</th>
+                  <th scope="col">Resource</th>
+                  <th scope="col">Resource ID</th>
+                  <th scope="col">IP</th>
+                  <th scope="col">Time</th>
+                  <th scope="col">Detail</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr><td colSpan="7" className="audit-table-state">Đang tải Audit Log...</td></tr>
+                ) : error ? (
+                  <tr><td colSpan="7" className="audit-table-state">Không tải được Audit Log.</td></tr>
                 ) : logs.length === 0 ? (
                   <tr><td colSpan="7" className="audit-table-state">Không có Audit Log phù hợp.</td></tr>
                 ) : (

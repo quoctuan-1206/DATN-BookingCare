@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, ClipboardClock, Layers3, PlayCircle } from "lucide-react";
+import { CheckCircle2, ClipboardClock, PlayCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import { Navigate } from "react-router-dom";
 import ClinicalOrderWorkspace from "../../components/clinical/ClinicalOrderWorkspace";
@@ -201,14 +201,6 @@ function StaffClinical() {
   return (
     <StaffLayout title="Phiếu cận lâm sàng">
       <div className="clinical-page">
-        <section className="clinical-page-hero">
-          <div>
-            <span className="clinical-eyebrow"><Layers3 size={16} /> Bàn làm việc</span>
-            <h1>Phiếu cần thực hiện</h1>
-            <p>Tiếp nhận, nhập kết quả và đính kèm tài liệu cho mọi dịch vụ cận lâm sàng.</p>
-          </div>
-        </section>
-
         <div className="clinical-summary-grid">
           <article className="clinical-summary-card clinical-summary-card--warning">
             <ClipboardClock size={21} /><div><strong>{stats.pending}</strong><span>Chờ tiếp nhận</span></div>

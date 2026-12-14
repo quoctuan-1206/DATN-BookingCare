@@ -31,24 +31,11 @@ import {
 import axiosClient, { tokenStorage } from "../../api/axios";
 import appointmentService from "../../services/appointment.service";
 import {
+  buildIceServers,
   isConsultationCompleted,
   shouldRedirectToConsultationEnd,
 } from "../../utils/consultation";
 import "../../styles/consultation-room.css";
-
-function iceServers() {
-  const parse = (value) => (value || "").split(",").map((item) => item.trim()).filter(Boolean);
-  const servers = [];
-  const stun = parse(import.meta.env.VITE_WEBRTC_STUN_URLS);
-  const turn = parse(import.meta.env.VITE_WEBRTC_TURN_URLS);
-  if (stun.length) servers.push({ urls: stun });
-  if (turn.length) servers.push({
-    urls: turn,
-    username: import.meta.env.VITE_WEBRTC_TURN_USERNAME,
-    credential: import.meta.env.VITE_WEBRTC_TURN_CREDENTIAL,
-  });
-  return servers;
-}
 
 function getInitials(name = "") {
   return name.trim().split(/\s+/).slice(-2).map((part) => part[0]).join("").toUpperCase() || "?";
@@ -209,9 +196,10 @@ export default function ConsultationRoom() {
         if (localVideo.current) localVideo.current.srcObject = stream;
         await refreshDevices();
 
-        peer = new RTCPeerConnection({ iceServers: iceServers() });
+        const createPeer = () => {
+        peer = new RTCPeerConnection({ iceServers: buildIceServers(import.meta.env) });
         pcRef.current = peer;
-        stream.getTracks().forEach((track) => peer.addTrack(track, stream));
+        localStreamRef.current?.getTracks().forEach((track) => peer.addTrack(track, localStreamRef.current));
         peer.ontrack = (event) => {
           const [remoteStream] = event.streams;
           if (remoteVideo.current && remoteStream) remoteVideo.current.srcObject = remoteStream;
@@ -236,6 +224,20 @@ export default function ConsultationRoom() {
           else if (state === "failed") setConnection("Mất kết nối");
           else if (state === "connecting") setConnection("Đang kết nối media");
         };
+        };
+        const resetPeer = () => {
+          if (peer) {
+            peer.ontrack = null;
+            peer.onicecandidate = null;
+            peer.onconnectionstatechange = null;
+            peer.close();
+          }
+          pendingIce.current = [];
+          setRemoteHasVideo(false);
+          if (remoteVideo.current) remoteVideo.current.srcObject = null;
+          createPeer();
+        };
+        createPeer();
 
         socket = io(import.meta.env.VITE_SOCKET_URL || (import.meta.env.VITE_API_URL || "http://localhost:3000/api").replace(/\/api\/?$/, ""), {
           auth: { token: tokenStorage.getAccessToken() },
@@ -269,6 +271,7 @@ export default function ConsultationRoom() {
         socket.on("disconnect", () => {
           setConnected(false);
           setConnection("Đang kết nối lại");
+          resetPeer();
         });
         socket.on("connect_error", () => {
           setError("Không thể kết nối phòng tư vấn. Hãy kiểm tra mạng hoặc đăng nhập lại.");
@@ -280,8 +283,8 @@ export default function ConsultationRoom() {
         });
         socket.on("consultation:peer-left", () => {
           setConnected(false);
-          setRemoteHasVideo(false);
           setConnection("Đối phương đã rời phòng · đang chờ kết nối lại");
+          resetPeer();
         });
         socket.on("consultation:status", (event = {}) => {
           const { status: nextStatus } = event;
@@ -298,6 +301,11 @@ export default function ConsultationRoom() {
           }
           else if (nextStatus === "RECONNECTING") setConnection("Đang kết nối lại");
           else if (nextStatus === "IN_PROGRESS") setConnection("Cuộc gọi đang diễn ra");
+          else if (nextStatus === "CANCELLED" || nextStatus === "RESCHEDULED") {
+            setConnection(nextStatus === "CANCELLED" ? "Lịch hẹn đã bị hủy" : "Lịch hẹn đã được đổi");
+            closeMedia();
+            navigate(`/${isDoctor ? "doctor" : "patient"}/appointments/${id}`, { replace: true });
+          }
         });
         socket.on("webrtc:offer", async ({ data }) => {
           try {
@@ -319,7 +327,7 @@ export default function ConsultationRoom() {
             const candidate = new RTCIceCandidate(data);
             if (peer.remoteDescription) await peer.addIceCandidate(candidate);
             else pendingIce.current.push(candidate);
-          } catch { setError("Kết nối mạng không ổn định. Hãy thử kết nối lại."); }
+          } catch { /* Ứng viên ICE của kết nối trước đã bị thay thế; bỏ qua. */ }
         });
       } catch (e) {
         const message = e?.response?.data?.message || (

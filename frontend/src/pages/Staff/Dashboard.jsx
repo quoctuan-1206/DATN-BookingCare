@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Activity,
   ArrowUpRight,
   CalendarDays,
   CheckCircle2,
@@ -9,11 +8,13 @@ import {
   ClipboardList,
   FlaskConical,
   Package,
-  RefreshCw,
   UsersRound,
 } from "lucide-react";
 import api, { getApiErrorMessage } from "../../api/axios";
 import StaffLayout from "../../components/staff/StaffLayout";
+import KpiCard from "../../components/ui/KpiCard";
+import PanelState from "../../components/ui/PanelState";
+import StatusBadge from "../../components/ui/StatusBadge";
 import clinicalService from "../../services/clinical.service";
 import { CLINICAL_STATUS } from "../../components/clinical/clinical.constants";
 import { useAuth } from "../../context/auth-context";
@@ -48,10 +49,6 @@ const quickLinks = [
     tone: "amber",
   },
 ];
-
-function getPersonName(user) {
-  return user?.name || [user?.last_name, user?.first_name].filter(Boolean).join(" ") || "Nhân viên";
-}
 
 function formatDate(value) {
   if (!value) return "—";
@@ -107,8 +104,6 @@ function Dashboard() {
   }, [canLoad, requestKey]);
 
   const resultCount = orders.reduce((count, order) => count + (order.results?.length || 0), 0);
-  const staffName = getPersonName(user);
-  const clinicName = user?.clinics?.name || inventory?.clinic_name || "Cơ sở làm việc";
   const stats = [
     { label: "Phiếu cận lâm sàng", value: orderTotal, detail: "Phiếu trong hệ thống", icon: ClipboardList, tone: "violet" },
     { label: "Lịch thực hiện", value: scheduleTotal, detail: "Khung giờ đã thiết lập", icon: CalendarDays, tone: "blue" },
@@ -119,23 +114,16 @@ function Dashboard() {
   return (
     <StaffLayout title="Tổng quan STAFF">
       <div className="staff-dashboard-page">
-        <section className="staff-dashboard-hero">
-          <div>
-            <span className="staff-dashboard-eyebrow"><Activity size={15} /> TỔNG QUAN HOẠT ĐỘNG</span>
-            <h1>Xin chào, {staffName}!</h1>
-            <strong className="staff-dashboard-clinic">{clinicName}</strong>
-            <p>Theo dõi hoạt động và điều phối dịch vụ tại cơ sở của bạn.</p>
-          </div>
-          <div className="staff-dashboard-hero-icon" aria-hidden="true"><Activity size={38} /></div>
-        </section>
-
-        {error && <div className="staff-dashboard-error" role="alert"><span>{error}</span><button type="button" onClick={() => setReloadToken((token) => token + 1)}><RefreshCw size={15} /> Thử lại</button></div>}
-
         <section className="staff-dashboard-stats" aria-label="Chỉ số hoạt động">
-          {stats.map(({ label, value, detail, icon: Icon, tone }) => <article className="staff-dashboard-stat" key={label}>
-            <span className={`staff-dashboard-stat-icon staff-dashboard-stat-icon--${tone}`}><Icon size={20} /></span>
-            <div><small>{label}</small><strong>{loading ? <i className="staff-dashboard-skeleton-value" /> : error ? "—" : Number(value ?? 0).toLocaleString("vi-VN")}</strong><span>{detail}</span></div>
-          </article>)}
+          {stats.map(({ label, value, detail, icon: Icon }, index) => <KpiCard
+            key={label}
+            label={label}
+            value={error ? "—" : value}
+            note={detail}
+            icon={<Icon size={18} strokeWidth={1.5} aria-hidden="true" />}
+            loading={loading}
+            emphasis={index === 0}
+          />)}
         </section>
 
         <section className="staff-dashboard-quick" aria-labelledby="staff-dashboard-quick-title">
@@ -156,7 +144,7 @@ function Dashboard() {
               const status = CLINICAL_STATUS[order.status] || { label: order.status || "Chưa rõ", tone: "pending" };
               return <article className="staff-dashboard-order" key={order.id}>
                 <span className="staff-dashboard-order-icon"><FlaskConical size={18} /></span>
-                <div className="staff-dashboard-order-main"><div><strong>{order.booking_code || `#${order.id}`}</strong><span className={`staff-dashboard-status staff-dashboard-status--${status.tone}`}>{status.label}</span></div><p>{order.patient_name || "Chưa có tên bệnh nhân"}</p><small>{order.service_type_label || order.service_type || "Cận lâm sàng"}</small></div>
+                <div className="staff-dashboard-order-main"><div><strong>{order.booking_code || `#${order.id}`}</strong><StatusBadge tone={status.tone} label={status.label} /></div><p>{order.patient_name || "Chưa có tên bệnh nhân"}</p><small>{order.service_type_label || order.service_type || "Cận lâm sàng"}</small></div>
                 <span className="staff-dashboard-result-count">{order.results?.length || 0}<small>Kết quả</small></span>
               </article>;
             })}</div>}
@@ -173,7 +161,7 @@ function Dashboard() {
               const status = isPaused ? "Tạm ngừng" : isAvailable ? "Đang nhận lịch" : "Đã đầy";
               const statusTone = isPaused ? "paused" : isAvailable ? "available" : "full";
               return <article className="staff-dashboard-schedule" key={schedule.id}>
-                <div className="staff-dashboard-schedule-top"><span className="staff-dashboard-service"><FlaskConical size={15} />{schedule.service_type_label || schedule.service_type || "Cận lâm sàng"}</span><span className={`staff-dashboard-status staff-dashboard-status--${statusTone}`}>{status}</span></div>
+                <div className="staff-dashboard-schedule-top"><span className="staff-dashboard-service"><FlaskConical size={15} />{schedule.service_type_label || schedule.service_type || "Cận lâm sàng"}</span><StatusBadge tone={statusTone} label={status} /></div>
                 <div className="staff-dashboard-schedule-meta"><span><CalendarDays size={14} />{schedule.date_display || formatDate(schedule.work_date)}</span><span><Clock3 size={14} />{schedule.start_time && schedule.end_time ? `${schedule.start_time} – ${schedule.end_time}` : schedule.time || "—"}</span></div>
                 <div className="staff-dashboard-capacity"><div><span>Số lượt đã đặt</span><strong>{booked} / {capacity}</strong></div><div className="staff-dashboard-progress"><span style={{ width: `${progress}%` }} /></div></div>
               </article>;
@@ -190,11 +178,11 @@ function DashboardListSkeleton() {
 }
 
 function DashboardInlineError({ onRetry }) {
-  return <div className="staff-dashboard-inline-error"><span>Không tải được nội dung.</span><button type="button" onClick={onRetry}>Thử lại</button></div>;
+  return <PanelState variant="error" title="Không tải được nội dung" onRetry={onRetry} />;
 }
 
 function DashboardEmpty({ icon: Icon, text }) {
-  return <div className="staff-dashboard-empty"><Icon size={28} /><strong>{text}</strong></div>;
+  return <PanelState icon={Icon} title={text} />;
 }
 
 export default Dashboard;

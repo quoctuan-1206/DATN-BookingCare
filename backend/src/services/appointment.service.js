@@ -3,6 +3,8 @@ import patientProfileRepository from "../repositories/patient-profile.repository
 import userRepository from "../repositories/user.repository.js";
 import notificationService from "./notification.service.js";
 import auditLogService from "./audit-log.service.js";
+import consultationService from "./consultation.service.js";
+import { closeConsultationRoom } from "../realtime/consultation-socket.js";
 import { assertStaffClinicAccess, getStaffClinicId } from "../utils/facility-scope.js";
 import {
   formatDateOnly,
@@ -459,30 +461,15 @@ class AppointmentService {
     return response;
   }
 
-  async deleteAppointment(user, id) {
-    const appointmentId = this.parseId(id);
-    const existing = await appointmentRepository.findById(appointmentId);
-    if (!existing) {
-      const error = new Error("Không tìm thấy lịch hẹn");
-      error.statusCode = 404;
-      throw error;
-    }
-
-    const deleted = await appointmentRepository.deleteById(appointmentId);
-    await auditLogService.record({
-      userId: user.id,
-      action: "DELETE",
-      resource: "APPOINTMENT",
-      resourceId: appointmentId,
-      oldValue: appointmentAuditSnapshot(existing),
-      metadata: { bookingCode: deleted.booking_code || null },
-    });
-
-    return {
-      id: deleted.id,
-      booking_code: deleted.booking_code,
-      deleted: true,
-    };
+  async deleteAppointment(_user, id) {
+    // C-01: hard delete is permanently disabled. Appointment data is part of
+    // the medical/financial record; use the cancellation flow instead.
+    this.parseId(id);
+    const error = new Error(
+      "Không thể xóa vĩnh viễn lịch hẹn. Vui lòng sử dụng chức năng hủy lịch nếu phù hợp.",
+    );
+    error.statusCode = 409;
+    throw error;
   }
 
   // Kiểm tra quyền xem lịch hẹn
@@ -640,6 +627,10 @@ class AppointmentService {
       { shouldReleaseSlot: releasing },
     );
 
+    if (status === "CANCELLED") {
+      await this.closeActiveConsultation(appointmentId, "CANCELLED", { cancelSession: true });
+    }
+
     try {
       await this.notifyStatusChange(updated, status, role);
     } catch {
@@ -695,6 +686,7 @@ class AppointmentService {
       priorStatus,
       "PENDING",
     );
+    await this.closeActiveConsultation(appointmentId, "RESCHEDULED");
     const formatted = this.formatAppointment(updated);
     const parties = this.getParties(updated);
     const oldFormatted = this.formatAppointment(existing);
@@ -730,6 +722,18 @@ class AppointmentService {
       metadata: { bookingCode: updated.booking_code || null },
     });
     return this.formatAppointment(updated);
+  }
+
+  // Đưa mọi bên ra khỏi phòng tư vấn của lịch hẹn; hủy phiên nếu lịch bị hủy
+  async closeActiveConsultation(appointmentId, status, { cancelSession = false } = {}) {
+    try {
+      const session = cancelSession
+        ? await consultationService.cancelActiveSession(appointmentId)
+        : await consultationService.findActiveSession(appointmentId);
+      if (session) closeConsultationRoom(session.room_id, status);
+    } catch (error) {
+      console.error("[AppointmentService] Không thể đóng phòng tư vấn:", error);
+    }
   }
 
   assertOperationalDate(appointment) {

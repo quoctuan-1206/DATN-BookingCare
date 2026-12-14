@@ -80,6 +80,17 @@ function nameOf(user) {
   return [user?.last_name, user?.first_name].filter(Boolean).join(" ").trim() || null;
 }
 
+function latestPrescriptionPerRecord(rows = []) {
+  const latest = new Map();
+  for (const row of rows) {
+    const current = latest.get(row.medical_record_id);
+    if (!current || (row.version_number || 1) > (current.version_number || 1)) {
+      latest.set(row.medical_record_id, row);
+    }
+  }
+  return [...latest.values()];
+}
+
 function dateOfAppointment(appointment) {
   return appointment?.completed_at || appointment?.schedules?.work_date || appointment?.created_at;
 }
@@ -138,7 +149,7 @@ export class HealthRecordService {
     const profile = await this.assertProfileAccess(user, patientId);
     const staffClinicId = user.role?.name === "STAFF" ? Number(user.clinic_id) : null;
     const appointmentScope = staffClinicId ? { schedules: { doctor_workplaces: { clinic_id: staffClinicId } } } : {};
-    const [appointments, records, prescriptionCount, tests, conditions, allergies, nextAppointment] = await Promise.all([
+    const [appointments, records, prescriptionRows, tests, conditions, allergies, nextAppointment] = await Promise.all([
       this.db.appointments.findMany({
         where: { patient_profile_id: profile.id, status: "COMPLETED", ...appointmentScope },
         include: {
@@ -157,7 +168,10 @@ export class HealthRecordService {
         orderBy: { completed_at: "desc" },
       }),
       this.db.medical_records.findMany({ where: { appointments: { patient_profile_id: profile.id, ...appointmentScope } }, select: { diagnosis: true, secondary_diagnosis: true } }),
-      this.db.prescriptions.count({ where: { medical_records: { appointments: { patient_profile_id: profile.id, ...appointmentScope } } } }),
+      this.db.prescriptions.findMany({
+        where: { medical_records: { appointments: { patient_profile_id: profile.id, ...appointmentScope } } },
+        select: { medical_record_id: true, version_number: true, status: true },
+      }),
       this.db.lab_orders.count({ where: { patient_id: profile.id, ...(staffClinicId ? { clinic_id: staffClinicId } : {}) } }),
       staffClinicId ? Promise.resolve([]) : this.db.patient_conditions.findMany({ where: { patient_profile_id: profile.id, deleted_at: null, status: "MONITORING" }, select: { id: true, name: true, status: true } }),
       staffClinicId ? Promise.resolve([]) : this.db.patient_allergies.findMany({ where: { patient_profile_id: profile.id, deleted_at: null }, select: { id: true, allergen: true, confirmation_status: true } }),
@@ -181,6 +195,9 @@ export class HealthRecordService {
       }),
     ]);
     const latest = appointments[0];
+    const prescriptionCount = latestPrescriptionPerRecord(
+      prescriptionRows.filter((item) => item.status !== "DRAFT"),
+    ).filter((item) => item.status === "ISSUED").length;
     const lastAppointment = latest ? {
       id: latest.id,
       date: dateOfAppointment(latest),
@@ -238,13 +255,17 @@ export class HealthRecordService {
         include: {
           medical_records: { include: { appointments: { include: APPOINTMENT_DETAILS_INCLUDE } } },
         },
+        orderBy: [{ medical_record_id: "asc" }, { version_number: "desc" }],
       }),
       this.db.lab_orders.findMany({ where: { patient_id: profile.id, ...(staffClinicId ? { clinic_id: staffClinicId } : {}) }, include: { clinics: true, users: true, lab_results: { include: { lab_tests: true } } } }),
     ]);
+    const currentPrescriptions = latestPrescriptionPerRecord(
+      prescriptions.filter((item) => item.status !== "DRAFT"),
+    );
     const events = [
       ...appointments.map((item) => ({ id: `appointment-${item.id}`, source_id: item.id, type: "APPOINTMENT", date: dateOfAppointment(item), doctor: nameOf(item.schedules?.doctor_workplaces?.doctor_profiles?.users), clinic: item.schedules?.doctor_workplaces?.clinics?.name || null, description: item.reason || "Lịch khám", diagnosis: item.medical_records?.diagnosis || null, status: item.status, detail_url: `/patient/appointments/${item.id}` })),
       ...records.map((item) => ({ id: `record-${item.id}`, source_id: item.id, type: "MEDICAL_RECORD", date: item.created_at, doctor: nameOf(item.appointments?.schedules?.doctor_workplaces?.doctor_profiles?.users), clinic: item.appointments?.schedules?.doctor_workplaces?.clinics?.name || null, description: item.diagnosis || item.symptoms || "Bệnh án", status: item.appointments?.status, detail_url: `/patient/medical-records/${item.id}` })),
-      ...prescriptions.map((item) => ({ id: `prescription-${item.id}`, source_id: item.id, type: "PRESCRIPTION", date: item.created_at, doctor: nameOf(item.medical_records?.appointments?.schedules?.doctor_workplaces?.doctor_profiles?.users), clinic: item.medical_records?.appointments?.schedules?.doctor_workplaces?.clinics?.name || null, description: item.note || "Đơn thuốc", status: "ISSUED", detail_url: `/patient/medical-records/${item.medical_record_id}` })),
+      ...currentPrescriptions.map((item) => ({ id: `prescription-${item.id}`, source_id: item.id, type: "PRESCRIPTION", date: item.created_at, doctor: nameOf(item.medical_records?.appointments?.schedules?.doctor_workplaces?.doctor_profiles?.users), clinic: item.medical_records?.appointments?.schedules?.doctor_workplaces?.clinics?.name || null, description: item.note || "Đơn thuốc", status: item.status, detail_url: `/patient/medical-records/${item.medical_record_id}` })),
       ...orders.map((item) => ({ id: `${item.service_type === "LAB" ? "lab" : "clinical"}-${item.id}`, source_id: item.id, type: item.service_type === "LAB" ? "LAB" : "CLINICAL", date: item.performed_at || item.ordered_at, doctor: nameOf(item.users), clinic: item.clinics?.name || null, description: item.lab_results.map((result) => result.service_name_snapshot || result.lab_tests?.name).filter(Boolean).join(", ") || item.indication || "Dịch vụ cận lâm sàng", status: item.status, detail_url: `/patient/clinical` })),
     ];
     const sortedEvents = sortTimelineEvents(events);
@@ -261,17 +282,23 @@ export class HealthRecordService {
         prescription_details: { include: { medicines: true } },
         medical_records: { include: { appointments: { include: APPOINTMENT_DETAILS_INCLUDE } } },
       },
-      orderBy: { created_at: "desc" },
+      orderBy: [{ medical_record_id: "asc" }, { version_number: "desc" }],
     });
-    return records.map((prescription) => ({
-      id: prescription.id,
-      date: prescription.created_at,
-      doctor: nameOf(prescription.medical_records?.appointments?.schedules?.doctor_workplaces?.doctor_profiles?.users),
-      medical_record_id: prescription.medical_record_id,
-      note: prescription.note,
-      items: prescription.prescription_details.map((item) => ({ id: item.id, name: item.medicines?.name, unit: item.medicines?.unit, quantity: item.quantity, dosage: item.dosage, instruction: item.instruction })),
-      patient_reported_in_use: null,
-    }));
+    return latestPrescriptionPerRecord(
+      records.filter((prescription) => prescription.status !== "DRAFT"),
+    )
+      .filter((prescription) => prescription.status === "ISSUED")
+      .map((prescription) => ({
+        id: prescription.id,
+        date: prescription.created_at,
+        doctor: nameOf(prescription.medical_records?.appointments?.schedules?.doctor_workplaces?.doctor_profiles?.users),
+        medical_record_id: prescription.medical_record_id,
+        version_number: prescription.version_number,
+        status: prescription.status,
+        note: prescription.note,
+        items: prescription.prescription_details.map((item) => ({ id: item.id, name: item.medicines?.name, unit: item.medicines?.unit, quantity: item.quantity, dosage: item.dosage, instruction: item.instruction })),
+        patient_reported_in_use: null,
+      }));
   }
 
   async tests(patientId, user) {

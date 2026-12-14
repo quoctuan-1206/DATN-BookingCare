@@ -3,6 +3,7 @@ import prisma from "../config/prisma.js";
 import { hasPaidClinicFee } from "../utils/consultation-payment.js";
 
 const activeAppointmentStatuses = ["CONFIRMED", "IN_PROGRESS"];
+const activeSessionStatuses = ["WAITING", "CONNECTING", "IN_PROGRESS"];
 
 function fail(message, statusCode = 400) {
   const error = new Error(message);
@@ -116,7 +117,6 @@ export class ConsultationService {
     if (["COMPLETED", "CANCELLED"].includes(session.status)) {
       return { session, completedNow: false };
     }
-    const activeSessionStatuses = ["WAITING", "CONNECTING", "IN_PROGRESS"];
     if (!activeSessionStatuses.includes(session.status)) fail("Phiên tư vấn không ở trạng thái có thể kết thúc", 409);
 
     const endedAt = new Date();
@@ -132,6 +132,30 @@ export class ConsultationService {
     if (result.count) return { session: latestSession, completedNow: true };
     if (latestSession?.status === "COMPLETED") return { session: latestSession, completedNow: false };
     fail("Phiên tư vấn đã thay đổi trạng thái; vui lòng tải lại lịch hẹn", 409);
+  }
+
+  async findActiveSession(appointmentId) {
+    const session = await this.prisma.consultation_sessions.findUnique({
+      where: { appointment_id: Number(appointmentId) },
+    });
+    return session && activeSessionStatuses.includes(session.status) ? session : null;
+  }
+
+  async cancelActiveSession(appointmentId, now = new Date()) {
+    const session = await this.findActiveSession(appointmentId);
+    if (!session) return null;
+    const result = await this.prisma.consultation_sessions.updateMany({
+      where: { id: session.id, status: { in: activeSessionStatuses } },
+      data: {
+        status: "CANCELLED",
+        ended_at: now,
+        duration_seconds: session.started_at
+          ? Math.max(0, Math.floor((now - session.started_at) / 1000))
+          : null,
+      },
+    });
+    if (!result.count) return null;
+    return { ...session, status: "CANCELLED" };
   }
 
   async markInProgress(sessionId) {

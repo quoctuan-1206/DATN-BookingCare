@@ -23,6 +23,12 @@ export function publishConsultationStatus(roomId, status, details = {}) {
   emitConsultationStatus(socketServer, roomId, status, details);
 }
 
+export function closeConsultationRoom(roomId, status, details = {}) {
+  if (!roomId) return;
+  emitConsultationStatus(socketServer, roomId, status, details);
+  socketServer?.in(roomId).socketsLeave(roomId);
+}
+
 export function attachConsultationSocket(httpServer) {
   const origins = (process.env.FRONTEND_URL || "http://localhost:5173")
     .split(",").map((origin) => origin.trim()).filter(Boolean);

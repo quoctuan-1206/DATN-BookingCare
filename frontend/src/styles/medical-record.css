@@ -302,3 +302,206 @@
     width: 100%;
   }
 }
+
+.medical-record-component__title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.medical-record-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.medical-record-status--draft {
+  color: #8a5a00;
+  background: #fff4d6;
+  border: 1px solid #f0d48c;
+}
+
+.medical-record-status--finalized {
+  color: #126b47;
+  background: #e7f7ef;
+  border: 1px solid #a9dfc5;
+}
+
+.medical-record-component__finalized-meta {
+  margin-top: 5px !important;
+  color: #5d766f !important;
+  font-size: 12px !important;
+}
+
+.medical-record-form-finalize {
+  min-width: 160px;
+  height: 42px;
+  padding: 0 17px;
+  color: #126b47;
+  border: 1px solid #8fd3b5;
+  border-radius: 9px;
+  background: #e9f8f1;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.medical-record-form-finalize:hover:not(:disabled) {
+  border-color: #54b98f;
+  background: #dff4ea;
+}
+
+.medical-record-form-finalize:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.medical-record-addenda {
+  color: var(--medical-record-ink);
+}
+
+.medical-record-addenda__header h4 {
+  margin: 0;
+  color: #164e48;
+  font-size: 18px;
+}
+
+.medical-record-addenda__header p {
+  margin: 4px 0 0;
+  color: var(--medical-record-muted);
+  font-size: 13px;
+}
+
+.medical-record-addenda__empty {
+  margin: 16px 0;
+  padding: 13px 15px;
+  color: #667b77;
+  border: 1px dashed #cadfd9;
+  border-radius: 10px;
+  background: #f8fcfb;
+  font-size: 13px;
+}
+
+.medical-record-addenda__list {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.medical-record-addenda__item {
+  padding: 13px 15px;
+  border: 1px solid #dce9e6;
+  border-left: 4px solid #20a66a;
+  border-radius: 10px;
+  background: #fbfefd;
+}
+
+.medical-record-addenda__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: #667b77;
+  font-size: 12px;
+}
+
+.medical-record-addenda__meta strong {
+  color: #274640;
+  font-size: 13px;
+}
+
+.medical-record-addenda__reason {
+  margin: 8px 0 4px;
+  color: #5b716c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.medical-record-addenda__content {
+  margin: 0;
+  white-space: pre-wrap;
+  color: #274640;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.medical-record-addenda__reference {
+  margin: 8px 0 0;
+  color: #7a5a00;
+  font-size: 12px;
+}
+
+.medical-record-addenda__form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #e5efed;
+}
+
+.medical-record-addenda__form h5 {
+  margin: 0;
+  color: #31514c;
+  font-size: 15px;
+}
+
+.medical-record-addenda__form p {
+  margin: 4px 0 0;
+  color: #667b77;
+  font-size: 12px;
+}
+
+.medical-record-addenda__form label {
+  display: grid;
+  gap: 6px;
+  color: #46615b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.medical-record-addenda__form input,
+.medical-record-addenda__form textarea,
+.medical-record-addenda__form select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  color: #274640;
+  border: 1px solid #cfddda;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+
+.medical-record-addenda__form textarea {
+  resize: vertical;
+}
+
+.medical-record-addenda__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+  .medical-record-form-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .medical-record-form-finalize {
+    width: 100%;
+  }
+
+  .medical-record-addenda__meta {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+}

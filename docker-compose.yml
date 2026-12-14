@@ -11,7 +11,7 @@ services:
       - "3308:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./db.txt:/docker-entrypoint-initdb.d/01_init.sql
+      # db.txt is legacy documentation only; do not auto-init MySQL with it.
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
       interval: 5s
@@ -34,11 +34,11 @@ services:
       JWT_REFRESH_SECRET: "super_secret_refresh_key_booking_care"
       JWT_REFRESH_EXPIRES_IN: "7d"
       FRONTEND_URL: "http://localhost:5173"
-      VNPAY_MOCK: "true"
-      VNPAY_TMN_CODE: "LOCALMOCK"
-      VNPAY_HASH_SECRET: "local-mock-secret"
-      VNPAY_RETURN_URL: "http://localhost:3000/api/payments/vnpay/return"
-      VNPAY_IPN_URL: "http://localhost:3000/api/payments/vnpay/ipn"
+      VNPAY_MOCK: "${VNPAY_MOCK:-false}"
+      VNPAY_TMN_CODE: "${VNPAY_TMN_CODE:?VNPAY_TMN_CODE must be provided via environment and must not be a placeholder}"
+      VNPAY_HASH_SECRET: "${VNPAY_HASH_SECRET:?VNPAY_HASH_SECRET must be provided via environment and must not be a placeholder}"
+      VNPAY_RETURN_URL: "${VNPAY_RETURN_URL:-http://localhost:3000/api/payments/vnpay/return}"
+      VNPAY_IPN_URL: "${VNPAY_IPN_URL:-http://localhost:3000/api/payments/vnpay/ipn}"
     depends_on:
       mysql_db:
         condition: service_healthy

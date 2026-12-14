@@ -646,6 +646,7 @@ function ClinicalOrderWorkspace({
 
   return (
     <div className="clinical-workspace">
+      <h2 className="sr-only">Danh sách phiếu cận lâm sàng</h2>
       <div className="clinical-tabs" role="tablist" aria-label="Loại cận lâm sàng">
         {CLINICAL_TYPES.map((item) => (
           <button

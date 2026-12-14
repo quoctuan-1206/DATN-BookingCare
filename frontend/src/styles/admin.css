@@ -1833,7 +1833,7 @@
 
   flex-direction: column;
 
-  gap: 24px;
+  gap: 20px;
 }
 
 .admin-page-header {
@@ -1846,6 +1846,7 @@
   gap: 16px;
 }
 
+.admin-page-header h2,
 .admin-page-header h3 {
   margin: 0 0 6px;
 

@@ -221,7 +221,7 @@ function AdminClinicalServices() {
         <section className="clinical-page-hero">
           <div>
             <span className="clinical-eyebrow"><Activity size={16} /> Cấu hình hệ thống</span>
-            <h1>Dịch vụ cận lâm sàng</h1>
+            <h2>Dịch vụ cận lâm sàng</h2>
             <p>Quản lý loại dịch vụ, hình thức đặt, mức giá, thời lượng và trạng thái cung cấp.</p>
           </div>
           <button type="button" className="clinical-button clinical-button--primary" onClick={openCreate} disabled={loading || saving}>
@@ -296,7 +296,8 @@ function AdminClinicalServices() {
             <>
               <div className="clinical-catalog-table-wrap">
                 <table className="clinical-catalog-table">
-                  <thead><tr><th>Dịch vụ</th><th>Loại</th><th>Thời lượng</th><th>Đơn giá</th><th>Trạng thái</th><th /></tr></thead>
+                  <caption className="sr-only">Danh sách dịch vụ cận lâm sàng</caption>
+                  <thead><tr><th scope="col">Dịch vụ</th><th scope="col">Loại</th><th scope="col">Thời lượng</th><th scope="col">Đơn giá</th><th scope="col">Trạng thái</th><th scope="col" aria-label="Thao tác" /></tr></thead>
                   <tbody>
                     {services.map((service) => (
                       <tr key={service.id}>

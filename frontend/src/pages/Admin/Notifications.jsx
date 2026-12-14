@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import PanelState from "../../components/ui/PanelState";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
 import NotificationCard from "../../components/patient/NotificationCard";
 import notificationService from "../../services/notification.service";
@@ -11,6 +12,7 @@ function AdminNotifications() {
   const [reloadToken, setReloadToken] = useState(0);
   const [showUnread, setShowUnread] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [error, setError] = useState("");
 
   const requestKey = `${showUnread ? "unread" : "all"}|${reloadToken}`;
   const loading = appliedKey !== requestKey;
@@ -28,11 +30,12 @@ function AdminNotifications() {
         if (cancelled) return;
         setItems(result.data);
         setUnreadCount(result.unread_count);
+        setError("");
         setAppliedKey(requestKey);
       })
       .catch((error) => {
         if (cancelled) return;
-        toast.error(getApiErrorMessage(error, "Không tải được thông báo"));
+        setError(getApiErrorMessage(error, "Không tải được thông báo"));
         setItems([]);
         setAppliedKey(requestKey);
       });
@@ -89,7 +92,7 @@ function AdminNotifications() {
       <div className="admin-page">
         <div className="admin-page-header">
           <div>
-            <h3>Thông báo</h3>
+            <h2>Thông báo</h2>
             <p>
               Cập nhật lịch hẹn và sự kiện hệ thống
               {unreadCount > 0 ? ` · ${unreadCount} chưa đọc` : ""}.
@@ -118,7 +121,14 @@ function AdminNotifications() {
         <div className="dashboard-card">
           <div className="notification-list">
             {loading ? (
-              <p>Đang tải...</p>
+              <PanelState variant="loading" />
+            ) : error ? (
+              <PanelState
+                variant="error"
+                title="Không tải được thông báo"
+                description={error}
+                onRetry={() => setReloadToken((token) => token + 1)}
+              />
             ) : items.length > 0 ? (
               items.map((notification) => (
                 <NotificationCard
@@ -129,7 +139,10 @@ function AdminNotifications() {
                 />
               ))
             ) : (
-              <p>Không có thông báo.</p>
+              <PanelState
+                title="Không có thông báo"
+                description="Thông báo mới sẽ xuất hiện tại đây."
+              />
             )}
           </div>
         </div>

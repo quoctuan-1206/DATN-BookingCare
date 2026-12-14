@@ -9,7 +9,7 @@ import appointmentService from "../../services/appointment.service";
 import scheduleService from "../../services/schedule.service";
 import medicalRecordService from "../../services/medical-record.service";
 import reviewService from "../../services/review.service";
-import { CalendarCheck, Users, Clock3, Star } from "lucide-react";
+import { CalendarCheck, Users, Clock3, Star, AlertTriangle } from "lucide-react";
 
 function toYMD(date) {
   const y = date.getFullYear();
@@ -43,6 +43,8 @@ function Dashboard() {
     total_reviews: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
 
   const today = toYMD(new Date());
   const weekStart = useMemo(() => startOfWeek(), []);
@@ -90,6 +92,8 @@ function Dashboard() {
           setSchedules([]);
           setRecords([]);
           setReviews([]);
+          setReviewStats({ average_rating: 0, total_reviews: 0 });
+          setError(true);
         }
       } finally {
         if (alive) setLoading(false);
@@ -99,7 +103,7 @@ function Dashboard() {
     return () => {
       alive = false;
     };
-  }, [user?.id, fromDate, toDate]);
+  }, [user?.id, fromDate, toDate, reloadToken]);
 
   const todayAppointments = useMemo(
     () =>
@@ -180,40 +184,66 @@ function Dashboard() {
     {
       title: "Lịch hẹn hôm nay",
       value: loading ? "…" : todayAppointments.length,
-      icon: <CalendarCheck size={26} />,
-      color: "#0d9488",
+      icon: <CalendarCheck size={18} strokeWidth={1.5} aria-hidden="true" />,
+      accent: true,
       note: loading
         ? "Đang tải..."
-        : `${waitingToday.length} đang chờ / đã xác nhận`,
+        : `${waitingToday.length} ca đang chờ hoặc đang khám`,
     },
     {
       title: "Bệnh nhân trong tuần",
       value: loading ? "…" : uniquePatientsWeek,
-      icon: <Users size={26} />,
-      color: "#2563eb",
+      icon: <Users size={18} strokeWidth={1.5} aria-hidden="true" />,
       note: loading
         ? "Đang tải..."
         : `${weekAppointments.length} lịch hẹn tuần này`,
     },
     {
-      title: "Giờ làm việc hôm nay",
-      value: loading ? "…" : workingHours,
-      icon: <Clock3 size={26} />,
-      color: "#f59e0b",
-      note: `${todaySchedules.length} khung giờ`,
+      title: "Khung giờ hôm nay",
+      value: loading ? "…" : todaySchedules.length,
+      icon: <Clock3 size={18} strokeWidth={1.5} aria-hidden="true" />,
+      note: loading ? "Đang tải..." : workingHours,
     },
     {
       title: "Đánh giá trung bình",
-      value: loading ? "…" : avgRating > 0 ? avgRating.toFixed(1) : "—",
-      icon: <Star size={26} />,
-      color: "#ef4444",
+      value: loading
+        ? "…"
+        : avgRating > 0
+          ? avgRating.toLocaleString("vi-VN", {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1,
+            })
+          : "—",
+      icon: <Star size={18} strokeWidth={1.5} aria-hidden="true" />,
       note: `${reviewStats.total_reviews || 0} đánh giá`,
     },
   ];
 
   return (
     <DoctorLayout title="Dashboard">
-      <div className="doctor-dashboard">
+      <div className="doctor-dashboard" aria-busy={loading}>
+        {error && (
+          <div className="doctor-dashboard-error" role="alert">
+            <AlertTriangle size={18} strokeWidth={1.5} aria-hidden="true" />
+            <div>
+              <strong>Không tải được dữ liệu</strong>
+              <span>Kiểm tra kết nối và thử lại</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setError(false);
+                setLoading(true);
+                setReloadToken((current) => current + 1);
+              }}
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
+
+        {!error && (
+          <>
         <div className="doctor-dashboard-stats">
           {stats.map((item) => (
             <DoctorStatCard key={item.title} {...item} />
@@ -240,6 +270,8 @@ function Dashboard() {
           selectedDate={today}
           loading={loading}
         />
+          </>
+        )}
       </div>
     </DoctorLayout>
   );

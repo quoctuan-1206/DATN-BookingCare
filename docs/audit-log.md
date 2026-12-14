@@ -5,7 +5,7 @@
 - Backend: Node.js 20, JavaScript ESM, Express 5, Prisma 6 và MySQL 8.
 - Luồng backend hiện tại: `route -> controller -> service -> repository -> Prisma`.
 - Xác thực: Bearer access token; `verifyAccessTokenMiddleware` nạp lại user và role từ database. Phân quyền dùng `authorize(...roles)`.
-- Database được bootstrap theo hai đường: `db.txt` cho MySQL container mới và các script `ensure-*` cho database đang tồn tại. Dự án chưa dùng Prisma migrations làm nguồn deploy chính.
+- Database được quản lý bằng Prisma migrations; baseline `00000000000000_init` đã được resolve trên staging. `db.txt` chỉ là snapshot legacy và không còn mount vào Docker init. Các script `ensure-*` được giữ tham khảo, không chạy khi startup (chỉ `db:legacy:ensure` thủ công).
 - Frontend: React 19, Vite, React Router và Axios interceptor. Frontend chỉ đọc Audit Log qua API; session auth hiện dùng localStorage nhưng dữ liệu Audit Log không dùng localStorage.
 
 ## B. Database/schema
@@ -29,7 +29,7 @@ Index phục vụ truy vấn chính:
 - `(resource_id, created_at)`.
 - `(resource, resource_id, created_at)`.
 
-Schema được khai báo trong Prisma, `db.txt`, và script idempotent `ensure-audit-log-schema.js` cho database hiện hữu.
+Schema được khai báo trong Prisma và baseline migration. `ensure-audit-log-schema.js` chỉ còn là legacy/manual, không chạy khi startup.
 
 ## C. API
 
@@ -71,7 +71,7 @@ Route `/admin/audit-logs` có:
 Backend core:
 
 - `backend/prisma/schema.prisma`
-- `backend/scripts/ensure-audit-log-schema.js`
+- `backend/scripts/ensure-audit-log-schema.js` (legacy/manual; không chạy startup)
 - `backend/src/constants/audit-log.constants.js`
 - `backend/src/context/request-context.js`
 - `backend/src/utils/audit-log.js`

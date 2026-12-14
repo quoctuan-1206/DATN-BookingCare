@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
+import StatusBadge from "../../components/ui/StatusBadge";
+import PanelState from "../../components/ui/PanelState";
 import articleService from "../../services/article.service";
 import { getApiErrorMessage } from "../../api/axios";
 
@@ -22,6 +24,7 @@ function Articles() {
   const [search, setSearch] = useState("");
   const [articleType, setArticleType] = useState("");
   const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
   const [filters, setFilters] = useState({
     search: "",
     article_type: "",
@@ -44,11 +47,12 @@ function Articles() {
       .then((result) => {
         if (cancelled) return;
         setArticles(result.data.filter((a) => a.is_active !== false));
+        setError("");
         setAppliedKey(requestKey);
       })
       .catch((error) => {
         if (cancelled) return;
-        toast.error(
+        setError(
           getApiErrorMessage(error, "Không tải được danh sách bài viết"),
         );
         setArticles([]);
@@ -86,7 +90,7 @@ function Articles() {
       <div className="admin-page">
         <div className="admin-page-header">
           <div>
-            <h3>Quản lý bài viết</h3>
+            <h2>Quản lý bài viết</h2>
             <p>Danh sách bài viết trên hệ thống</p>
           </div>
           <div className="admin-page-actions">
@@ -106,6 +110,7 @@ function Articles() {
               className="admin-input"
               type="text"
               placeholder="Tìm bài viết..."
+              aria-label="Tìm bài viết theo tiêu đề"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
@@ -116,6 +121,7 @@ function Articles() {
               className="admin-select"
               style={{ maxWidth: 180 }}
               value={articleType}
+              aria-label="Lọc bài viết theo loại"
               onChange={(e) => setArticleType(e.target.value)}
             >
               <option value="">Tất cả loại</option>
@@ -128,6 +134,7 @@ function Articles() {
               className="admin-select"
               style={{ maxWidth: 160 }}
               value={status}
+              aria-label="Lọc bài viết theo trạng thái"
               onChange={(e) => setStatus(e.target.value)}
             >
               <option value="">Tất cả trạng thái</option>
@@ -145,19 +152,30 @@ function Articles() {
 
           <div className="table-wrapper">
             {loading ? (
-              <p>Đang tải...</p>
+              <PanelState variant="loading" />
+            ) : error ? (
+              <PanelState
+                variant="error"
+                title="Không tải được bài viết"
+                description={error}
+                onRetry={() => setReloadToken((token) => token + 1)}
+              />
             ) : articles.length === 0 ? (
-              <p>Không có bài viết nào.</p>
+              <PanelState
+                title="Không có bài viết"
+                description="Thử thay đổi bộ lọc hoặc từ khóa"
+              />
             ) : (
               <table className="admin-table">
+                <caption className="sr-only">Danh sách bài viết</caption>
                 <thead>
                   <tr>
-                    <th>Tiêu đề</th>
-                    <th>Tác giả</th>
-                    <th>Loại</th>
-                    <th>Ngày</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th scope="col">Tiêu đề</th>
+                    <th scope="col">Tác giả</th>
+                    <th scope="col">Loại</th>
+                    <th scope="col">Ngày</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -170,17 +188,10 @@ function Articles() {
                       <td>{article.category}</td>
                       <td>{formatDate(article.created_at)}</td>
                       <td>
-                        <span
-                          className={`status ${
-                            article.status === "published"
-                              ? "confirmed"
-                              : "pending"
-                          }`}
-                        >
-                          {article.status === "published"
-                            ? "Đã đăng"
-                            : "Nháp"}
-                        </span>
+                        <StatusBadge
+                          tone={article.status === "published" ? "success" : "warning"}
+                          label={article.status === "published" ? "Đã đăng" : "Nháp"}
+                        />
                       </td>
                       <td style={{ display: "flex", gap: 8 }}>
                         <Link

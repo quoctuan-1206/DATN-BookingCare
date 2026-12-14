@@ -9,37 +9,37 @@ datasource db {
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model appointments {
-  id                 Int                  @id @default(autoincrement())
-  schedule_id        Int
-  patient_profile_id Int
-  consultation_type  consultation_type @default(IN_PERSON)
-  reason             String?              @db.Text
-  status             appointments_status? @default(PENDING)
-  booking_code       String?              @unique(map: "booking_code") @db.VarChar(50)
-  exam_started_at    DateTime?            @db.DateTime(0)
-  queue_number       Int?
-  queue_key          String?              @db.VarChar(100)
-  check_in_at        DateTime?            @db.DateTime(0)
-  called_at          DateTime?            @db.DateTime(0)
-  started_at         DateTime?            @db.DateTime(0)
-  completed_at       DateTime?            @db.DateTime(0)
-  no_show_at         DateTime?            @db.DateTime(0)
-  created_at         DateTime?            @default(now()) @db.Timestamp(0)
-  updated_at         DateTime?            @default(now()) @db.Timestamp(0)
-  schedules          schedules            @relation(fields: [schedule_id], references: [id], onUpdate: NoAction, map: "appointments_ibfk_1")
-  patient_profiles   patient_profiles     @relation(fields: [patient_profile_id], references: [id], onUpdate: NoAction, map: "appointments_ibfk_2")
-  invoices           invoices[]
-  medical_records    medical_records?
-  reviews            reviews?
-  lab_orders         lab_orders[]
+  id                   Int                           @id @default(autoincrement())
+  schedule_id          Int
+  patient_profile_id   Int
+  consultation_type    consultation_type             @default(IN_PERSON)
+  reason               String?                       @db.Text
+  status               appointments_status?          @default(PENDING)
+  booking_code         String?                       @unique(map: "booking_code") @db.VarChar(50)
+  exam_started_at      DateTime?                     @db.DateTime(0)
+  queue_number         Int?
+  queue_key            String?                       @db.VarChar(100)
+  check_in_at          DateTime?                     @db.DateTime(0)
+  called_at            DateTime?                     @db.DateTime(0)
+  started_at           DateTime?                     @db.DateTime(0)
+  completed_at         DateTime?                     @db.DateTime(0)
+  no_show_at           DateTime?                     @db.DateTime(0)
+  created_at           DateTime?                     @default(now()) @db.Timestamp(0)
+  updated_at           DateTime?                     @default(now()) @db.Timestamp(0)
+  schedules            schedules                     @relation(fields: [schedule_id], references: [id], onUpdate: NoAction, map: "appointments_ibfk_1")
+  patient_profiles     patient_profiles              @relation(fields: [patient_profile_id], references: [id], onUpdate: NoAction, map: "appointments_ibfk_2")
+  invoices             invoices[]
+  medical_records      medical_records?
+  reviews              reviews?
+  lab_orders           lab_orders[]
   consultation_session consultation_sessions?
-  reminder_emails    appointment_reminder_emails[]
+  reminder_emails      appointment_reminder_emails[]
 
+  @@unique([queue_key, queue_number], map: "uk_appointments_queue_number")
   @@index([patient_profile_id], map: "patient_profile_id")
   @@index([schedule_id], map: "schedule_id")
   @@index([status], map: "idx_appointments_status")
   @@index([check_in_at], map: "idx_appointments_check_in_at")
-  @@unique([queue_key, queue_number], map: "uk_appointments_queue_number")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
@@ -65,23 +65,23 @@ model articles {
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model clinics {
-  id                    Int                 @id @default(autoincrement())
-  name                  String              @db.VarChar(255)
-  address               String              @db.VarChar(255)
-  phone                 String?             @db.VarChar(20)
-  email                 String?             @db.VarChar(100)
-  description           String?             @db.Text
-  specialties_content   String?             @db.Text
-  equipment_content     String?             @db.Text
-  image                 String?             @db.Text
-  is_active             Boolean?            @default(true)
-  created_at            DateTime?           @default(now()) @db.Timestamp(0)
-  updated_at            DateTime?           @default(now()) @db.Timestamp(0)
-  doctor_workplaces     doctor_workplaces[]
-  lab_schedules         lab_schedules[]
-  staff_users           users[]              @relation("StaffClinic")
-  lab_orders            lab_orders[]
-  inventory_batches     inventory_batches[]
+  id                     Int                      @id @default(autoincrement())
+  name                   String                   @db.VarChar(255)
+  address                String                   @db.VarChar(255)
+  phone                  String?                  @db.VarChar(20)
+  email                  String?                  @db.VarChar(100)
+  description            String?                  @db.Text
+  specialties_content    String?                  @db.Text
+  equipment_content      String?                  @db.Text
+  image                  String?                  @db.Text
+  is_active              Boolean?                 @default(true)
+  created_at             DateTime?                @default(now()) @db.Timestamp(0)
+  updated_at             DateTime?                @default(now()) @db.Timestamp(0)
+  doctor_workplaces      doctor_workplaces[]
+  lab_schedules          lab_schedules[]
+  staff_users            users[]                  @relation("StaffClinic")
+  lab_orders             lab_orders[]
+  inventory_batches      inventory_batches[]
   inventory_transactions inventory_transactions[]
 }
 
@@ -124,19 +124,19 @@ model doctor_workplaces {
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model invoices {
-  id             Int                      @id @default(autoincrement())
-  appointment_id Int
-  invoice_type   invoices_invoice_type
-  amount         Decimal                  @db.Decimal(10, 2)
-  payment_method invoices_payment_method? @default(CASH)
-  payment_status invoices_payment_status? @default(UNPAID)
-  transaction_id String?                  @db.VarChar(100)
+  id                 Int                      @id @default(autoincrement())
+  appointment_id     Int
+  invoice_type       invoices_invoice_type
+  amount             Decimal                  @db.Decimal(10, 2)
+  payment_method     invoices_payment_method? @default(CASH)
+  payment_status     invoices_payment_status? @default(UNPAID)
+  transaction_id     String?                  @db.VarChar(100)
   payment_date       DateTime?                @db.DateTime(0)
   payment_expires_at DateTime?                @db.DateTime(0)
   vnp_txn_ref        String?                  @unique(map: "uk_invoices_vnp_txn_ref") @db.VarChar(100)
   created_at         DateTime?                @default(now()) @db.Timestamp(0)
   updated_at         DateTime?                @default(now()) @db.Timestamp(0)
-  appointments       appointments             @relation(fields: [appointment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "invoices_ibfk_1")
+  appointments       appointments             @relation(fields: [appointment_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "invoices_ibfk_1")
 
   @@index([appointment_id], map: "appointment_id")
   @@index([payment_status, payment_expires_at], map: "idx_invoices_payment_expiry")
@@ -144,92 +144,122 @@ model invoices {
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model medical_records {
-  id                   Int            @id @default(autoincrement())
-  appointment_id       Int            @unique(map: "appointment_id")
-  symptoms             String?        @db.Text
-  blood_pressure       String?        @db.VarChar(20)
-  heart_rate           Int?
-  temperature          Decimal?       @db.Decimal(4, 1)
-  spo2                 Int?
-  respiratory_rate     Int?
-  weight               Decimal?       @db.Decimal(5, 2)
-  height               Decimal?       @db.Decimal(5, 2)
-  clinical_examination String?        @db.Text
-  diagnosis            String?        @db.Text
-  icd10_code           String?        @db.VarChar(20)
-  secondary_diagnosis  String?        @db.Text
-  assessment           String?        @db.Text
-  follow_up_date       DateTime?      @db.Date
-  conclusion           String?        @db.Text
-  note                 String?        @db.Text
-  created_at           DateTime?      @default(now()) @db.Timestamp(0)
-  appointments         appointments   @relation(fields: [appointment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "medical_records_ibfk_1")
-  prescriptions        prescriptions?
-  patient_conditions   patient_conditions[]
+  id                     Int                      @id @default(autoincrement())
+  appointment_id         Int                      @unique(map: "appointment_id")
+  symptoms               String?                  @db.Text
+  blood_pressure         String?                  @db.VarChar(20)
+  heart_rate             Int?
+  temperature            Decimal?                 @db.Decimal(4, 1)
+  spo2                   Int?
+  respiratory_rate       Int?
+  weight                 Decimal?                 @db.Decimal(5, 2)
+  height                 Decimal?                 @db.Decimal(5, 2)
+  clinical_examination   String?                  @db.Text
+  diagnosis              String?                  @db.Text
+  icd10_code             String?                  @db.VarChar(20)
+  secondary_diagnosis    String?                  @db.Text
+  assessment             String?                  @db.Text
+  follow_up_date         DateTime?                @db.Date
+  conclusion             String?                  @db.Text
+  note                   String?                  @db.Text
+  created_at             DateTime?                @default(now()) @db.Timestamp(0)
+  status                 medical_record_status    @default(DRAFT)
+  finalized_at           DateTime?                @db.DateTime(0)
+  finalized_by           Int?
+  created_by             Int?
+  late_entry_reason      String?                  @db.Text
+  appointments           appointments             @relation(fields: [appointment_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "medical_records_ibfk_1")
+  finalized_by_user      users?                   @relation("MedicalRecordFinalizedBy", fields: [finalized_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_medical_records_finalized_by")
+  created_by_user        users?                   @relation("MedicalRecordCreatedBy", fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_medical_records_created_by")
+  prescriptions          prescriptions[]
+  patient_conditions     patient_conditions[]
+  medical_record_addenda medical_record_addenda[]
+
+  @@index([status], map: "idx_medical_records_status")
+}
+
+model medical_record_addenda {
+  id                     Int                      @id @default(autoincrement())
+  medical_record_id      Int
+  content                String                   @db.Text
+  reason                 String                   @db.Text
+  created_by             Int
+  created_at             DateTime                 @default(now()) @db.Timestamp(0)
+  references_addendum_id Int?
+  medical_records        medical_records          @relation(fields: [medical_record_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_medical_record_addenda_record")
+  users                  users                    @relation(fields: [created_by], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_medical_record_addenda_created_by")
+  referenced_addendum    medical_record_addenda?  @relation("MedicalRecordAddendumReference", fields: [references_addendum_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_medical_record_addenda_reference")
+  referencing_addenda    medical_record_addenda[] @relation("MedicalRecordAddendumReference")
+
+  @@index([medical_record_id, created_at], map: "idx_medical_record_addenda_record_created")
+  @@index([created_by], map: "idx_medical_record_addenda_created_by")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model medicines {
-  id                   Int                    @id @default(autoincrement())
-  name                 String                 @db.VarChar(255)
-  unit                 String?                @db.VarChar(50)
-  price                Decimal?               @db.Decimal(10, 2)
-  description          String?                @db.Text
-  created_at           DateTime?              @default(now()) @db.Timestamp(0)
-  prescription_details prescription_details[]
+  id                     Int                      @id @default(autoincrement())
+  name                   String                   @db.VarChar(255)
+  unit                   String?                  @db.VarChar(50)
+  price                  Decimal?                 @db.Decimal(10, 2)
+  description            String?                  @db.Text
+  created_at             DateTime?                @default(now()) @db.Timestamp(0)
+  prescription_details   prescription_details[]
   inventory_batches      inventory_batches[]
   inventory_transactions inventory_transactions[]
-  minimum_stock          Int                    @default(0)
+  minimum_stock          Int                      @default(0)
   issue_strategy         inventory_issue_strategy @default(FEFO)
 }
 
 model inventory_batches {
-  id                  Int                     @id @default(autoincrement())
-  medicine_id         Int
-  clinic_id           Int?
-  batch_code          String                  @db.VarChar(100)
-  received_at         DateTime                @default(now()) @db.DateTime(0)
-  expires_at          DateTime?               @db.Date
-  quantity_received   Int
-  quantity_remaining  Int
-  unit_cost           Decimal                 @default(0) @db.Decimal(10, 2)
-  supplier            String?                 @db.VarChar(255)
-  is_locked           Boolean                 @default(false)
-  created_at          DateTime                @default(now()) @db.Timestamp(0)
-  medicines           medicines               @relation(fields: [medicine_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  clinics             clinics?                @relation(fields: [clinic_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_inventory_batches_clinic")
-  allocations         inventory_allocations[]
+  id                 Int                     @id @default(autoincrement())
+  medicine_id        Int
+  clinic_id          Int?
+  batch_code         String                  @db.VarChar(100)
+  received_at        DateTime                @default(now()) @db.DateTime(0)
+  expires_at         DateTime?               @db.Date
+  quantity_received  Int
+  quantity_remaining Int
+  unit_cost          Decimal                 @default(0) @db.Decimal(10, 2)
+  supplier           String?                 @db.VarChar(255)
+  is_locked          Boolean                 @default(false)
+  created_at         DateTime                @default(now()) @db.Timestamp(0)
+  medicines          medicines               @relation(fields: [medicine_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_inventory_batch_medicine")
+  clinics            clinics?                @relation(fields: [clinic_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_inventory_batches_clinic")
+  allocations        inventory_allocations[]
+
   @@unique([medicine_id, batch_code], map: "uk_inventory_batch_medicine_code")
   @@index([medicine_id, expires_at, received_at], map: "idx_inventory_batch_issue")
   @@index([clinic_id, medicine_id], map: "idx_inventory_batches_clinic_medicine")
 }
 
 model inventory_transactions {
-  id            Int                       @id @default(autoincrement())
-  medicine_id   Int
-  clinic_id     Int?
-  kind          inventory_transaction_kind
-  quantity      Int
-  reference_type String?                   @db.VarChar(40)
-  reference_id  Int?
-  note          String?                   @db.Text
-  actor_id      Int?
-  created_at    DateTime                  @default(now()) @db.Timestamp(0)
-  medicines     medicines                 @relation(fields: [medicine_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  clinics       clinics?                  @relation(fields: [clinic_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_inventory_transactions_clinic")
-  allocations   inventory_allocations[]
+  id             Int                        @id @default(autoincrement())
+  medicine_id    Int
+  clinic_id      Int?
+  kind           inventory_transaction_kind
+  quantity       Int
+  reference_type String?                    @db.VarChar(40)
+  reference_id   Int?
+  note           String?                    @db.Text
+  actor_id       Int?
+  created_at     DateTime                   @default(now()) @db.Timestamp(0)
+  medicines      medicines                  @relation(fields: [medicine_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_inventory_tx_medicine")
+  clinics        clinics?                   @relation(fields: [clinic_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_inventory_transactions_clinic")
+  allocations    inventory_allocations[]
+
   @@index([medicine_id, created_at], map: "idx_inventory_tx_medicine_created")
   @@index([reference_type, reference_id], map: "idx_inventory_tx_reference")
   @@index([clinic_id, created_at], map: "idx_inventory_transactions_clinic_created")
 }
 
 model inventory_allocations {
-  id                       Int                    @id @default(autoincrement())
-  transaction_id           Int
-  batch_id                 Int
-  quantity                 Int
-  inventory_transactions   inventory_transactions @relation(fields: [transaction_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  inventory_batches        inventory_batches      @relation(fields: [batch_id], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  id                     Int                    @id @default(autoincrement())
+  transaction_id         Int
+  batch_id               Int
+  quantity               Int
+  inventory_transactions inventory_transactions @relation(fields: [transaction_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_inventory_allocation_tx")
+  inventory_batches      inventory_batches      @relation(fields: [batch_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_inventory_allocation_batch")
+
   @@index([batch_id], map: "idx_inventory_allocation_batch")
 }
 
@@ -250,22 +280,22 @@ model notifications {
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model patient_profiles {
-  id                Int                     @id @default(autoincrement())
+  id                Int                       @id @default(autoincrement())
   account_id        Int
-  full_name         String                  @db.VarChar(150)
-  phone             String?                 @db.VarChar(20)
+  full_name         String                    @db.VarChar(150)
+  phone             String?                   @db.VarChar(20)
   gender            patient_profiles_gender
-  date_of_birth     DateTime                @db.Date
-  relationship      String?                 @default("Self") @db.VarChar(50)
-  blood_type        String?                 @db.VarChar(5)
-  height            Decimal?                @db.Decimal(5, 2)
-  weight            Decimal?                @db.Decimal(5, 2)
-  insurance_number  String?                 @db.VarChar(100)
-  emergency_contact String?                 @db.VarChar(100)
-  created_at        DateTime?               @default(now()) @db.Timestamp(0)
-  updated_at        DateTime?               @default(now()) @db.Timestamp(0)
+  date_of_birth     DateTime                  @db.Date
+  relationship      String?                   @default("Self") @db.VarChar(50)
+  blood_type        String?                   @db.VarChar(5)
+  height            Decimal?                  @db.Decimal(5, 2)
+  weight            Decimal?                  @db.Decimal(5, 2)
+  insurance_number  String?                   @db.VarChar(100)
+  emergency_contact String?                   @db.VarChar(100)
+  created_at        DateTime?                 @default(now()) @db.Timestamp(0)
+  updated_at        DateTime?                 @default(now()) @db.Timestamp(0)
   appointments      appointments[]
-  users             users                   @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "patient_profiles_ibfk_1")
+  users             users                     @relation(fields: [account_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "patient_profiles_ibfk_1")
   reviews           reviews[]
   lab_orders        lab_orders[]
   medical_history   patient_medical_history[]
@@ -277,70 +307,70 @@ model patient_profiles {
 }
 
 model patient_medical_history {
-  id                 Int              @id @default(autoincrement())
-  patient_profile_id Int
-  title              String           @db.VarChar(255)
-  discovered_at      DateTime?        @db.Date
-  description        String?          @db.Text
-  surgery_history    String?          @db.Text
-  family_history     String?          @db.Text
-  source             String           @default("PATIENT") @db.VarChar(30)
-  reported_by        Int?
-  confirmation_status String          @default("PENDING") @db.VarChar(20)
-  confirmed_by       Int?
-  confirmed_at       DateTime?        @db.DateTime(0)
-  deleted_at         DateTime?        @db.DateTime(0)
-  created_at         DateTime         @default(now()) @db.DateTime(0)
-  updated_at         DateTime         @updatedAt @db.DateTime(0)
-  patient_profiles   patient_profiles @relation(fields: [patient_profile_id], references: [id], onDelete: Cascade)
-  confirmer          users?           @relation("HistoryConfirmer", fields: [confirmed_by], references: [id], onDelete: SetNull)
-  reporter           users?           @relation("HistoryReporter", fields: [reported_by], references: [id], onDelete: SetNull)
+  id                  Int              @id @default(autoincrement())
+  patient_profile_id  Int
+  title               String           @db.VarChar(255)
+  discovered_at       DateTime?        @db.Date
+  description         String?          @db.Text
+  surgery_history     String?          @db.Text
+  family_history      String?          @db.Text
+  source              String           @default("PATIENT") @db.VarChar(30)
+  reported_by         Int?
+  confirmation_status String           @default("PENDING") @db.VarChar(20)
+  confirmed_by        Int?
+  confirmed_at        DateTime?        @db.DateTime(0)
+  deleted_at          DateTime?        @db.DateTime(0)
+  created_at          DateTime         @default(now()) @db.DateTime(0)
+  updated_at          DateTime         @default(now()) @updatedAt @db.DateTime(0)
+  patient_profiles    patient_profiles @relation(fields: [patient_profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_patient_history_profile")
+  confirmer           users?           @relation("HistoryConfirmer", fields: [confirmed_by], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_patient_history_confirmer")
+  reporter            users?           @relation("HistoryReporter", fields: [reported_by], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_patient_history_reporter")
 
   @@index([patient_profile_id, deleted_at, created_at], map: "idx_patient_history_profile")
 }
 
 model patient_allergies {
-  id                 Int              @id @default(autoincrement())
-  patient_profile_id Int
-  allergen           String           @db.VarChar(255)
-  allergy_type       String           @default("OTHER") @db.VarChar(30)
-  source             String           @default("PATIENT") @db.VarChar(30)
-  reported_by        Int?
-  reaction           String?          @db.Text
-  severity           String?          @db.VarChar(20)
-  reported_at        DateTime         @default(now()) @db.DateTime(0)
-  confirmation_status String         @default("PENDING") @db.VarChar(30)
-  confirmed_by       Int?
-  confirmed_at       DateTime?        @db.DateTime(0)
-  deleted_at         DateTime?        @db.DateTime(0)
-  created_at         DateTime         @default(now()) @db.DateTime(0)
-  updated_at         DateTime         @updatedAt @db.DateTime(0)
-  patient_profiles   patient_profiles @relation(fields: [patient_profile_id], references: [id], onDelete: Cascade)
-  confirmer          users?           @relation("AllergyConfirmer", fields: [confirmed_by], references: [id], onDelete: SetNull)
-  reporter           users?           @relation("AllergyReporter", fields: [reported_by], references: [id], onDelete: SetNull)
+  id                  Int              @id @default(autoincrement())
+  patient_profile_id  Int
+  allergen            String           @db.VarChar(255)
+  allergy_type        String           @default("OTHER") @db.VarChar(30)
+  source              String           @default("PATIENT") @db.VarChar(30)
+  reported_by         Int?
+  reaction            String?          @db.Text
+  severity            String?          @db.VarChar(20)
+  reported_at         DateTime         @default(now()) @db.DateTime(0)
+  confirmation_status String           @default("PENDING") @db.VarChar(30)
+  confirmed_by        Int?
+  confirmed_at        DateTime?        @db.DateTime(0)
+  deleted_at          DateTime?        @db.DateTime(0)
+  created_at          DateTime         @default(now()) @db.DateTime(0)
+  updated_at          DateTime         @default(now()) @updatedAt @db.DateTime(0)
+  patient_profiles    patient_profiles @relation(fields: [patient_profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_patient_allergies_profile")
+  confirmer           users?           @relation("AllergyConfirmer", fields: [confirmed_by], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_patient_allergies_confirmer")
+  reporter            users?           @relation("AllergyReporter", fields: [reported_by], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_patient_allergies_reporter")
 
   @@index([patient_profile_id, deleted_at, created_at], map: "idx_patient_allergies_profile")
 }
 
 model patient_conditions {
-  id                 Int              @id @default(autoincrement())
-  patient_profile_id Int
-  name               String           @db.VarChar(255)
-  recorded_at        DateTime         @default(now()) @db.DateTime(0)
-  status             String           @default("MONITORING") @db.VarChar(20)
-  note               String?          @db.Text
-  medical_record_id  Int?
-  recorded_by        Int?
-  confirmed_by       Int?
-  confirmed_at       DateTime?        @db.DateTime(0)
-  confirmation_status String          @default("PENDING") @db.VarChar(20)
-  deleted_at         DateTime?        @db.DateTime(0)
-  created_at         DateTime         @default(now()) @db.DateTime(0)
-  updated_at         DateTime         @updatedAt @db.DateTime(0)
-  patient_profiles   patient_profiles @relation(fields: [patient_profile_id], references: [id], onDelete: Cascade)
-  recorder           users?           @relation("ConditionRecorder", fields: [recorded_by], references: [id], onDelete: SetNull)
-  confirmer          users?           @relation("ConditionConfirmer", fields: [confirmed_by], references: [id], onDelete: SetNull)
-  medical_records    medical_records? @relation(fields: [medical_record_id], references: [id], onDelete: SetNull)
+  id                  Int              @id @default(autoincrement())
+  patient_profile_id  Int
+  name                String           @db.VarChar(255)
+  recorded_at         DateTime         @default(now()) @db.DateTime(0)
+  status              String           @default("MONITORING") @db.VarChar(20)
+  note                String?          @db.Text
+  medical_record_id   Int?
+  recorded_by         Int?
+  confirmed_by        Int?
+  confirmed_at        DateTime?        @db.DateTime(0)
+  confirmation_status String           @default("PENDING") @db.VarChar(20)
+  deleted_at          DateTime?        @db.DateTime(0)
+  created_at          DateTime         @default(now()) @db.DateTime(0)
+  updated_at          DateTime         @default(now()) @updatedAt @db.DateTime(0)
+  patient_profiles    patient_profiles @relation(fields: [patient_profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_patient_conditions_profile")
+  recorder            users?           @relation("ConditionRecorder", fields: [recorded_by], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_patient_conditions_recorded_by")
+  confirmer           users?           @relation("ConditionConfirmer", fields: [confirmed_by], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_patient_conditions_confirmer")
+  medical_records     medical_records? @relation(fields: [medical_record_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_patient_conditions_medical_record")
 
   @@index([patient_profile_id, deleted_at, status], map: "idx_patient_conditions_profile")
 }
@@ -357,8 +387,8 @@ model patient_vitals {
   recorded_by        Int?
   deleted_at         DateTime?        @db.DateTime(0)
   created_at         DateTime         @default(now()) @db.DateTime(0)
-  patient_profiles   patient_profiles @relation(fields: [patient_profile_id], references: [id], onDelete: Cascade)
-  recorder           users?           @relation("VitalRecorder", fields: [recorded_by], references: [id], onDelete: SetNull)
+  patient_profiles   patient_profiles @relation(fields: [patient_profile_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "fk_patient_vitals_profile")
+  recorder           users?           @relation("VitalRecorder", fields: [recorded_by], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "fk_patient_vitals_recorder")
 
   @@index([patient_profile_id, deleted_at, measured_at], map: "idx_patient_vitals_profile")
 }
@@ -372,7 +402,7 @@ model prescription_details {
   price_at_sale   Decimal       @db.Decimal(10, 2)
   dosage          String?       @db.VarChar(255)
   instruction     String?       @db.Text
-  prescriptions   prescriptions @relation(fields: [prescription_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "prescription_details_ibfk_1")
+  prescriptions   prescriptions @relation(fields: [prescription_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "prescription_details_ibfk_1")
   medicines       medicines     @relation(fields: [medicine_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "prescription_details_ibfk_2")
 
   @@index([medicine_id], map: "medicine_id")
@@ -381,12 +411,34 @@ model prescription_details {
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model prescriptions {
-  id                   Int                    @id @default(autoincrement())
-  medical_record_id    Int                    @unique(map: "medical_record_id")
-  note                 String?                @db.Text
-  created_at           DateTime?              @default(now()) @db.Timestamp(0)
-  prescription_details prescription_details[]
-  medical_records      medical_records        @relation(fields: [medical_record_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "prescriptions_ibfk_1")
+  id                       Int                        @id @default(autoincrement())
+  medical_record_id        Int
+  note                     String?                    @db.Text
+  follow_up_days           Int?
+  created_at               DateTime?                  @default(now()) @db.Timestamp(0)
+  updated_at               DateTime?                  @updatedAt @db.Timestamp(0)
+  status                   prescription_status        @default(DRAFT)
+  status_source            prescription_status_source @default(USER)
+  version_number           Int                        @default(1)
+  previous_prescription_id Int?                       @unique(map: "uk_prescriptions_previous")
+  created_by               Int?
+  issued_by                Int?
+  issued_at                DateTime?                  @db.DateTime(0)
+  voided_by                Int?
+  voided_at                DateTime?                  @db.DateTime(0)
+  void_reason              String?                    @db.Text
+  late_entry_reason        String?                    @db.Text
+  prescription_details     prescription_details[]
+  medical_records          medical_records            @relation(fields: [medical_record_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "prescriptions_ibfk_1")
+  previous_prescription    prescriptions?             @relation("PrescriptionVersion", fields: [previous_prescription_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_prescriptions_previous")
+  next_prescription        prescriptions?             @relation("PrescriptionVersion")
+  created_by_user          users?                     @relation("PrescriptionCreatedBy", fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_prescriptions_created_by")
+  issued_by_user           users?                     @relation("PrescriptionIssuedBy", fields: [issued_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_prescriptions_issued_by")
+  voided_by_user           users?                     @relation("PrescriptionVoidedBy", fields: [voided_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_prescriptions_voided_by")
+
+  @@unique([medical_record_id, version_number], map: "uk_prescriptions_record_version")
+  @@index([medical_record_id, status], map: "idx_prescriptions_record_status")
+  @@index([status], map: "idx_prescriptions_status")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
@@ -447,16 +499,16 @@ model schedules {
 }
 
 model consultation_sessions {
-  id                Int                         @id @default(autoincrement())
-  appointment_id    Int                         @unique(map: "uk_consultation_sessions_appointment")
-  room_id           String                      @unique(map: "uk_consultation_sessions_room") @db.VarChar(64)
-  status            consultation_session_status @default(WAITING)
-  started_at        DateTime?                   @db.DateTime(0)
-  ended_at          DateTime?                   @db.DateTime(0)
-  duration_seconds  Int?
-  created_at        DateTime                    @default(now()) @db.Timestamp(0)
-  updated_at        DateTime                    @updatedAt @db.Timestamp(0)
-  appointments      appointments                @relation(fields: [appointment_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id               Int                         @id @default(autoincrement())
+  appointment_id   Int                         @unique(map: "uk_consultation_sessions_appointment")
+  room_id          String                      @unique(map: "uk_consultation_sessions_room") @db.VarChar(64)
+  status           consultation_session_status @default(WAITING)
+  started_at       DateTime?                   @db.DateTime(0)
+  ended_at         DateTime?                   @db.DateTime(0)
+  duration_seconds Int?
+  created_at       DateTime                    @default(now()) @db.Timestamp(0)
+  updated_at       DateTime                    @default(now()) @updatedAt @db.Timestamp(0)
+  appointments     appointments                @relation(fields: [appointment_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "consultation_sessions_appointment_fk")
 
   @@index([status, started_at], map: "idx_consultation_sessions_status_started")
 }
@@ -475,43 +527,49 @@ model specialties {
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 model users {
-  id               Int                @id @default(autoincrement())
-  email            String             @unique(map: "email") @db.VarChar(100)
-  password         String             @db.VarChar(255)
-  first_name       String             @db.VarChar(100)
-  last_name        String             @db.VarChar(100)
-  phone            String?            @db.VarChar(20)
-  gender           users_gender?
-  date_of_birth    DateTime?          @db.Date
-  address          String?            @db.VarChar(255)
-  avatar           String?            @db.Text
-  role_id          Int
-  clinic_id        Int?
-  is_active        Boolean?           @default(true)
-  created_at       DateTime?          @default(now()) @db.Timestamp(0)
-  updated_at       DateTime?          @default(now()) @db.Timestamp(0)
-  articles         articles[]
-  doctor_profiles  doctor_profiles?
-  notifications    notifications[]
-  patient_profiles patient_profiles[]
-  refresh_tokens   refresh_tokens[]
-  reviews          reviews[]
-  lab_orders                 lab_orders[]            @relation("LabOrderDoctor")
-  accepted_lab_orders        lab_orders[]            @relation("LabOrderAcceptedBy")
-  performed_lab_orders       lab_orders[]            @relation("LabOrderPerformedBy")
-  lab_results                lab_results[]
-  clinical_attachments       clinical_attachments[]
-  clinical_order_events      clinical_order_events[]
-  audit_logs                 audit_logs[]
-  confirmed_histories        patient_medical_history[] @relation("HistoryConfirmer")
-  reported_histories         patient_medical_history[] @relation("HistoryReporter")
-  confirmed_allergies        patient_allergies[]       @relation("AllergyConfirmer")
-  reported_allergies         patient_allergies[]       @relation("AllergyReporter")
-  recorded_conditions        patient_conditions[]      @relation("ConditionRecorder")
-  confirmed_conditions       patient_conditions[]      @relation("ConditionConfirmer")
-  recorded_vitals            patient_vitals[]          @relation("VitalRecorder")
-  role             roles              @relation(fields: [role_id], references: [id], onUpdate: NoAction, map: "users_ibfk_1")
-  clinics          clinics?           @relation("StaffClinic", fields: [clinic_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_users_clinic")
+  id                        Int                       @id @default(autoincrement())
+  email                     String                    @unique(map: "email") @db.VarChar(100)
+  password                  String                    @db.VarChar(255)
+  first_name                String                    @db.VarChar(100)
+  last_name                 String                    @db.VarChar(100)
+  phone                     String?                   @db.VarChar(20)
+  gender                    users_gender?
+  date_of_birth             DateTime?                 @db.Date
+  address                   String?                   @db.VarChar(255)
+  avatar                    String?                   @db.Text
+  role_id                   Int
+  clinic_id                 Int?
+  is_active                 Boolean?                  @default(true)
+  created_at                DateTime?                 @default(now()) @db.Timestamp(0)
+  updated_at                DateTime?                 @default(now()) @db.Timestamp(0)
+  articles                  articles[]
+  doctor_profiles           doctor_profiles?
+  notifications             notifications[]
+  patient_profiles          patient_profiles[]
+  refresh_tokens            refresh_tokens[]
+  reviews                   reviews[]
+  lab_orders                lab_orders[]              @relation("LabOrderDoctor")
+  accepted_lab_orders       lab_orders[]              @relation("LabOrderAcceptedBy")
+  performed_lab_orders      lab_orders[]              @relation("LabOrderPerformedBy")
+  lab_results               lab_results[]
+  clinical_attachments      clinical_attachments[]
+  clinical_order_events     clinical_order_events[]
+  audit_logs                audit_logs[]
+  created_medical_records   medical_records[]         @relation("MedicalRecordCreatedBy")
+  finalized_medical_records medical_records[]         @relation("MedicalRecordFinalizedBy")
+  medical_record_addenda    medical_record_addenda[]
+  created_prescriptions     prescriptions[]           @relation("PrescriptionCreatedBy")
+  issued_prescriptions      prescriptions[]           @relation("PrescriptionIssuedBy")
+  voided_prescriptions      prescriptions[]           @relation("PrescriptionVoidedBy")
+  confirmed_histories       patient_medical_history[] @relation("HistoryConfirmer")
+  reported_histories        patient_medical_history[] @relation("HistoryReporter")
+  confirmed_allergies       patient_allergies[]       @relation("AllergyConfirmer")
+  reported_allergies        patient_allergies[]       @relation("AllergyReporter")
+  recorded_conditions       patient_conditions[]      @relation("ConditionRecorder")
+  confirmed_conditions      patient_conditions[]      @relation("ConditionConfirmer")
+  recorded_vitals           patient_vitals[]          @relation("VitalRecorder")
+  role                      roles                     @relation(fields: [role_id], references: [id], onUpdate: NoAction, map: "users_ibfk_1")
+  clinics                   clinics?                  @relation("StaffClinic", fields: [clinic_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_users_clinic")
 
   @@index([email], map: "idx_user_email")
   @@index([phone], map: "idx_user_phone")
@@ -565,15 +623,15 @@ model lab_schedules {
   id            Int                   @id @default(autoincrement())
   service_type  clinical_service_type @default(LAB)
   clinic_id     Int
-  work_date     DateTime     @db.Date
-  start_time    DateTime     @db.Time(0)
-  end_time      DateTime     @db.Time(0)
-  max_orders    Int          @default(10)
-  booked_orders Int          @default(0)
-  is_active     Boolean      @default(true)
-  created_at    DateTime     @default(now()) @db.Timestamp(0)
-  updated_at    DateTime     @default(now()) @db.Timestamp(0)
-  clinics       clinics      @relation(fields: [clinic_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_lab_schedules_clinic")
+  work_date     DateTime              @db.Date
+  start_time    DateTime              @db.Time(0)
+  end_time      DateTime              @db.Time(0)
+  max_orders    Int                   @default(10)
+  booked_orders Int                   @default(0)
+  is_active     Boolean               @default(true)
+  created_at    DateTime              @default(now()) @db.Timestamp(0)
+  updated_at    DateTime              @default(now()) @db.Timestamp(0)
+  clinics       clinics               @relation(fields: [clinic_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_lab_schedules_clinic")
   lab_orders    lab_orders[]
 
   @@unique([clinic_id, service_type, work_date, start_time], map: "uk_lab_schedule")
@@ -584,49 +642,49 @@ model lab_schedules {
 }
 
 model lab_orders {
-  id                      Int                   @id @default(autoincrement())
-  service_type            clinical_service_type @default(LAB)
-  appointment_id          Int?
-  lab_schedule_id         Int?
-  clinic_id               Int?
-  patient_id              Int
-  doctor_id               Int?
-  accepted_by             Int?
-  performed_by            Int?
-  booking_code            String?               @unique(map: "uk_lab_orders_booking_code") @db.VarChar(50)
-  indication              String?               @db.Text
-  preparation_note        String?               @db.Text
-  patient_note            String?               @db.Text
-  result_file_name        String?               @db.VarChar(255)
-  result_file_path        String?               @db.VarChar(255)
-  result_file_type        String?               @db.VarChar(100)
-  result_file_size        Int?
-  result_uploaded_at      DateTime?             @db.DateTime(0)
-  status                  lab_orders_status     @default(PENDING)
-  payment_amount          Decimal?              @db.Decimal(10, 2)
-  payment_method           invoices_payment_method?
-  payment_status           invoices_payment_status?
-  payment_date             DateTime?             @db.DateTime(0)
-  payment_expires_at        DateTime?             @db.DateTime(0)
-  vnp_txn_ref               String?               @unique(map: "uk_lab_orders_vnp_txn_ref") @db.VarChar(100)
-  transaction_id            String?               @db.VarChar(100)
-  ordered_at              DateTime              @default(now()) @db.Timestamp(0)
-  started_at              DateTime?             @db.DateTime(0)
-  performed_at            DateTime?             @db.DateTime(0)
-  completed_at            DateTime?             @db.DateTime(0)
-  cancelled_at            DateTime?             @db.DateTime(0)
-  cancellation_reason     String?               @db.Text
-  updated_at              DateTime              @default(now()) @updatedAt @db.Timestamp(0)
-  appointments            appointments?         @relation(fields: [appointment_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_lab_orders_appointment")
-  lab_schedules           lab_schedules?        @relation(fields: [lab_schedule_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_lab_orders_schedule")
-  clinics                 clinics?              @relation(fields: [clinic_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_lab_orders_clinic")
-  patient_profiles        patient_profiles      @relation(fields: [patient_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_lab_orders_patient")
-  users                   users?                @relation("LabOrderDoctor", fields: [doctor_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_lab_orders_doctor")
-  accepted_by_user        users?                @relation("LabOrderAcceptedBy", fields: [accepted_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_lab_orders_accepted_by")
-  performed_by_user       users?                @relation("LabOrderPerformedBy", fields: [performed_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_lab_orders_performed_by")
-  lab_results             lab_results[]
-  clinical_attachments    clinical_attachments[]
-  clinical_order_events   clinical_order_events[]
+  id                    Int                      @id @default(autoincrement())
+  service_type          clinical_service_type    @default(LAB)
+  appointment_id        Int?
+  lab_schedule_id       Int?
+  clinic_id             Int?
+  patient_id            Int
+  doctor_id             Int?
+  accepted_by           Int?
+  performed_by          Int?
+  booking_code          String?                  @unique(map: "uk_lab_orders_booking_code") @db.VarChar(50)
+  indication            String?                  @db.Text
+  preparation_note      String?                  @db.Text
+  patient_note          String?                  @db.Text
+  result_file_name      String?                  @db.VarChar(255)
+  result_file_path      String?                  @db.VarChar(255)
+  result_file_type      String?                  @db.VarChar(100)
+  result_file_size      Int?
+  result_uploaded_at    DateTime?                @db.DateTime(0)
+  status                lab_orders_status        @default(PENDING)
+  payment_amount        Decimal?                 @db.Decimal(10, 2)
+  payment_method        invoices_payment_method?
+  payment_status        invoices_payment_status?
+  payment_date          DateTime?                @db.DateTime(0)
+  payment_expires_at    DateTime?                @db.DateTime(0)
+  vnp_txn_ref           String?                  @unique(map: "uk_lab_orders_vnp_txn_ref") @db.VarChar(100)
+  transaction_id        String?                  @db.VarChar(100)
+  ordered_at            DateTime                 @default(now()) @db.Timestamp(0)
+  started_at            DateTime?                @db.DateTime(0)
+  performed_at          DateTime?                @db.DateTime(0)
+  completed_at          DateTime?                @db.DateTime(0)
+  cancelled_at          DateTime?                @db.DateTime(0)
+  cancellation_reason   String?                  @db.Text
+  updated_at            DateTime                 @default(now()) @updatedAt @db.Timestamp(0)
+  appointments          appointments?            @relation(fields: [appointment_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_lab_orders_appointment")
+  lab_schedules         lab_schedules?           @relation(fields: [lab_schedule_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_lab_orders_schedule")
+  clinics               clinics?                 @relation(fields: [clinic_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_lab_orders_clinic")
+  patient_profiles      patient_profiles         @relation(fields: [patient_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_lab_orders_patient")
+  users                 users?                   @relation("LabOrderDoctor", fields: [doctor_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_lab_orders_doctor")
+  accepted_by_user      users?                   @relation("LabOrderAcceptedBy", fields: [accepted_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_lab_orders_accepted_by")
+  performed_by_user     users?                   @relation("LabOrderPerformedBy", fields: [performed_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_lab_orders_performed_by")
+  lab_results           lab_results[]
+  clinical_attachments  clinical_attachments[]
+  clinical_order_events clinical_order_events[]
 
   @@index([appointment_id], map: "idx_lab_orders_appointment")
   @@index([lab_schedule_id], map: "idx_lab_orders_schedule")
@@ -658,7 +716,7 @@ model lab_results {
   created_by            Int?
   created_at            DateTime?  @default(now()) @db.Timestamp(0)
   updated_at            DateTime   @default(now()) @updatedAt @db.Timestamp(0)
-  lab_orders            lab_orders @relation(fields: [lab_order_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_lab_results_order")
+  lab_orders            lab_orders @relation(fields: [lab_order_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_lab_results_order")
   lab_tests             lab_tests  @relation(fields: [test_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_lab_results_test")
   users                 users?     @relation(fields: [created_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_lab_results_creator")
 
@@ -677,7 +735,7 @@ model clinical_attachments {
   file_size     Int
   uploaded_by   Int?
   created_at    DateTime                 @default(now()) @db.Timestamp(0)
-  lab_orders    lab_orders               @relation(fields: [lab_order_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_clinical_attachments_order")
+  lab_orders    lab_orders               @relation(fields: [lab_order_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_clinical_attachments_order")
   users         users?                   @relation(fields: [uploaded_by], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_clinical_attachments_uploader")
 
   @@index([lab_order_id, kind], map: "idx_clinical_attachments_order_kind")
@@ -694,7 +752,7 @@ model clinical_order_events {
   reason       String?                   @db.Text
   metadata     Json?
   created_at   DateTime                  @default(now()) @db.Timestamp(0)
-  lab_orders   lab_orders                @relation(fields: [lab_order_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_clinical_order_events_order")
+  lab_orders   lab_orders                @relation(fields: [lab_order_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_clinical_order_events_order")
   users        users?                    @relation(fields: [actor_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_clinical_order_events_actor")
 
   @@index([lab_order_id, created_at], map: "idx_clinical_order_events_order_created")
@@ -743,6 +801,22 @@ enum consultation_session_status {
   COMPLETED
   FAILED
   CANCELLED
+}
+
+enum medical_record_status {
+  DRAFT
+  FINALIZED
+}
+
+enum prescription_status {
+  DRAFT
+  ISSUED
+  VOIDED
+}
+
+enum prescription_status_source {
+  USER
+  BACKFILL
 }
 
 enum invoices_payment_method {
@@ -812,22 +886,21 @@ enum clinical_order_event_type {
   ATTACHMENT_REMOVED
   REOPENED
 }
+
 model otp_verifications {
+  id Int @id @default(autoincrement())
 
-  id         Int      @id @default(autoincrement())
+  email String
 
-  email      String
-
-  otp        String
+  otp String
 
   expires_at DateTime
 
-  verified   Boolean  @default(false)
+  verified Boolean @default(false)
 
   created_at DateTime @default(now())
 
   @@index([email])
-
 }
 
 model appointment_reminder_emails {
@@ -838,8 +911,8 @@ model appointment_reminder_emails {
   attempts       Int          @default(0)
   last_error     String?      @db.Text
   sent_at        DateTime?    @db.DateTime(0)
-  created_at     DateTime?    @default(now()) @db.Timestamp(0)
-  updated_at     DateTime?    @default(now()) @db.Timestamp(0)
+  created_at     DateTime?    @default(now()) @db.DateTime(0)
+  updated_at     DateTime?    @default(now()) @db.DateTime(0)
   appointments   appointments @relation(fields: [appointment_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "appointment_reminder_emails_ibfk_1")
 
   @@unique([appointment_id, reminder_key], map: "uk_appointment_reminder_email")
@@ -847,7 +920,7 @@ model appointment_reminder_emails {
 }
 
 model system_settings {
-  id            Int      @id @default(1)
+  id            Int      @id
   site_name     String   @default("MediUTE") @db.VarChar(150)
   support_email String?  @db.VarChar(150)
   hotline       String?  @db.VarChar(50)

@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout";
 import DoctorPrescriptionTable from "../../components/doctor-dashboard/DoctorPrescriptionTable";
 import medicalRecordService from "../../services/medical-record.service";
+import { PRESCRIPTION_STATUS_LABEL } from "../../services/prescription.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function Prescriptions() {
@@ -38,12 +39,18 @@ function Prescriptions() {
   }, []);
 
   const pendingRecords = useMemo(
-    () => records.filter((item) => !item.has_prescription),
+    () =>
+      records.filter(
+        (item) =>
+          !item.has_prescription ||
+          item.prescription?.status === "DRAFT" ||
+          item.prescription?.status === "VOIDED",
+      ),
     [records],
   );
 
   const issuedRecords = useMemo(
-    () => records.filter((item) => item.has_prescription),
+    () => records.filter((item) => item.prescription?.status === "ISSUED"),
     [records],
   );
 
@@ -111,6 +118,17 @@ function Prescriptions() {
                       <h4>
                         {item.booking_code} · {item.patient_name}
                       </h4>
+                      {item.prescription ? (
+                        <span
+                          className={`prescription-status prescription-status--${String(
+                            item.prescription.status || "DRAFT",
+                          ).toLowerCase()}`}
+                        >
+                          {item.prescription.status_label ||
+                            PRESCRIPTION_STATUS_LABEL[item.prescription.status] ||
+                            item.prescription.status}
+                        </span>
+                      ) : null}
                       <p>
                         {item.date_display} · Giờ bắt đầu{" "}
                         <strong>{item.start_time || "—"}</strong>
@@ -125,7 +143,11 @@ function Prescriptions() {
                           to={`/doctor/appointments/${item.appointment_id}?prescribe=1`}
                           className="admin-btn admin-btn-primary"
                         >
-                          Kê đơn thuốc
+                          {item.prescription?.status === "DRAFT"
+                            ? "Tiếp tục đơn nháp"
+                            : item.prescription?.status === "VOIDED"
+                              ? "Tạo đơn thay thế"
+                              : "Kê đơn thuốc"}
                         </Link>
                       ) : (
                         <Link

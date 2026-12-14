@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
-import appointmentService, {
-  STATUS_CLASS,
-  STATUS_LABEL,
-} from "../../services/appointment.service";
+import StatusBadge from "../../components/ui/StatusBadge";
+import PanelState from "../../components/ui/PanelState";
+import appointmentService, { STATUS_LABEL } from "../../services/appointment.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function Appointments() {
@@ -14,7 +13,7 @@ function Appointments() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [filters, setFilters] = useState({ search: "", status: "" });
-  const [deletingId, setDeletingId] = useState(null);
+  const [error, setError] = useState("");
 
   const requestKey = `${JSON.stringify(filters)}|${reloadToken}`;
   const loading = appliedKey !== requestKey;
@@ -30,11 +29,12 @@ function Appointments() {
       .then((result) => {
         if (cancelled) return;
         setAppointments(result.data);
+        setError("");
         setAppliedKey(requestKey);
       })
       .catch((error) => {
         if (cancelled) return;
-        toast.error(getApiErrorMessage(error, "Không tải được lịch hẹn"));
+        setError(getApiErrorMessage(error, "Không tải được lịch hẹn"));
         setAppointments([]);
         setAppliedKey(requestKey);
       });
@@ -69,30 +69,12 @@ function Appointments() {
     }
   };
 
-  const handleDelete = async (item) => {
-    const ok = window.confirm(
-      `Xóa vĩnh viễn lịch ${item.booking_code || `#${item.id}`}? Hóa đơn, bệnh án, phiên tư vấn và đánh giá liên kết sẽ bị xóa. Đơn xét nghiệm/cận lâm sàng vẫn được giữ lại.`,
-    );
-    if (!ok) return;
-
-    setDeletingId(item.id);
-    try {
-      await appointmentService.deleteAppointment(item.id);
-      setAppointments((current) => current.filter((appointment) => appointment.id !== item.id));
-      toast.success("Đã xóa lịch hẹn");
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không xóa được lịch hẹn"));
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
   return (
     <AdminLayout title="Lịch hẹn">
       <div className="admin-page">
         <div className="admin-page-header">
           <div>
-            <h3>Quản lý lịch hẹn</h3>
+            <h2>Quản lý lịch hẹn</h2>
             <p>Theo dõi và xử lý lịch hẹn trên hệ thống</p>
           </div>
         </div>
@@ -103,6 +85,7 @@ function Appointments() {
               className="admin-input"
               type="text"
               placeholder="Tìm mã / bệnh nhân..."
+              aria-label="Tìm mã lịch hoặc bệnh nhân"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
@@ -115,6 +98,7 @@ function Appointments() {
               className="admin-select"
               style={{ maxWidth: 200 }}
               value={status}
+              aria-label="Lọc theo trạng thái lịch hẹn"
               onChange={(e) => setStatus(e.target.value)}
             >
               <option value="">Tất cả trạng thái</option>
@@ -139,20 +123,31 @@ function Appointments() {
 
           <div className="table-wrapper">
             {loading ? (
-              <p>Đang tải...</p>
+              <PanelState variant="loading" />
+            ) : error ? (
+              <PanelState
+                variant="error"
+                title="Không tải được lịch hẹn"
+                description={error}
+                onRetry={() => setReloadToken((token) => token + 1)}
+              />
             ) : appointments.length === 0 ? (
-              <p>Không có lịch hẹn.</p>
+              <PanelState
+                title="Không có lịch hẹn"
+                description="Lịch hẹn mới sẽ xuất hiện tại đây"
+              />
             ) : (
               <table className="admin-table">
+                <caption className="sr-only">Danh sách lịch hẹn</caption>
                 <thead>
                   <tr>
-                    <th>Mã</th>
-                    <th>Bệnh nhân</th>
-                    <th>Bác sĩ</th>
-                    <th>Ngày</th>
-                    <th>Giờ</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th scope="col">Mã</th>
+                    <th scope="col">Bệnh nhân</th>
+                    <th scope="col">Bác sĩ</th>
+                    <th scope="col">Ngày</th>
+                    <th scope="col">Giờ</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -164,13 +159,7 @@ function Appointments() {
                       <td>{item.date_display}</td>
                       <td>{item.start_time}</td>
                       <td>
-                        <span
-                          className={`status ${
-                            STATUS_CLASS[item.status] || "pending"
-                          }`}
-                        >
-                          {STATUS_LABEL[item.status]}
-                        </span>
+                        <StatusBadge status={item.status} />
                       </td>
                       <td style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         {item.status === "PENDING" && (
@@ -210,15 +199,6 @@ function Appointments() {
                         {item.status === "IN_PROGRESS" && item.can_complete_exam && (
                           <button type="button" className="admin-btn admin-btn-primary" onClick={() => handleWorkflow(item, "complete")}>Hoàn thành</button>
                         )}
-                        <button
-                          type="button"
-                          className="admin-btn admin-btn-danger"
-                          onClick={() => handleDelete(item)}
-                          disabled={deletingId === item.id}
-                          aria-label={`Xóa lịch ${item.booking_code || item.id}`}
-                        >
-                          {deletingId === item.id ? "Đang xóa..." : "Xóa"}
-                        </button>
                       </td>
                     </tr>
                   ))}

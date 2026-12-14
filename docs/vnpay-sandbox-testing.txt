@@ -37,13 +37,12 @@ and set VNPAY_RETURN_URL and VNPAY_IPN_URL to your ngrok forwarding URL.
 3. DATABASE MIGRATION & PRISMA GENERATION
 -----------------------------------------
 Execute from `backend/`:
-  npm run db:migrate
+  npm run db:migrate:deploy
   npm run db:generate
 
-The migration script `ensure-payment-schema.js` idempotently verifies and creates:
-  - `invoices.payment_expires_at` (DATETIME NULL)
-  - `invoices.vnp_txn_ref` (VARCHAR(100) NULL, UNIQUE)
-  - Index `idx_invoices_payment_expiry` on `(payment_status, payment_expires_at)`
+Schema is managed by Prisma migrations (baseline `00000000000000_init`). The legacy
+`ensure-payment-schema.js` is not called at startup; it remains only for manual
+historical checks. Startup (`npm run dev` / `npm start`) does not run DDL.
 
 
 4. AUTOMATED TEST SUITE VERIFICATION

@@ -472,9 +472,9 @@ test("PaymentController.getPaymentStatus sends status 200 and data", async () =>
   }
 });
 
-test("createPaymentUrl generates mock gateway URL when isMock is true", async () => {
+test("createPaymentUrl generates mock gateway URL when isMock is true in development", async () => {
   const repo = createMockRepo();
-  const mockConfig = { ...config, isMock: true };
+  const mockConfig = { ...config, isMock: true, environment: "development" };
   const service = new PaymentService({ config: mockConfig, repository: repo });
   const patient = { id: 1, role: { name: "Patient" } };
 
@@ -487,11 +487,33 @@ test("createPaymentUrl generates mock gateway URL when isMock is true", async ()
 
   assert.ok(result.payment_url.includes("/payment/mock-gateway?"));
   assert.ok(result.payment_url.includes("invoiceId=42"));
+  assert.match(result.txn_ref, /^MOCK_INV/);
 });
 
-test("mockCompletePayment marks invoice paid and returns success", async () => {
+test("mockCompletePayment rejects with 404 by default when isMock is not explicitly true", async () => {
   const repo = createMockRepo();
   const service = new PaymentService({ config, repository: repo });
+  const patient = { id: 1, role: { name: "Patient" } };
+
+  await assert.rejects(
+    () =>
+      service.mockCompletePayment(
+        patient,
+        42,
+        new Date("2026-09-25T03:00:00.000Z"),
+      ),
+    (err) => {
+      assert.equal(err.statusCode, 404);
+      return true;
+    },
+  );
+  assert.equal(repo.currentInvoice.payment_status, "UNPAID");
+});
+
+test("mockCompletePayment marks invoice paid with identifiable mock transaction in explicit dev mock mode", async () => {
+  const repo = createMockRepo();
+  const devMockConfig = { ...config, isMock: true, environment: "development" };
+  const service = new PaymentService({ config: devMockConfig, repository: repo });
   const patient = { id: 1, role: { name: "Patient" } };
 
   const result = await service.mockCompletePayment(
@@ -501,14 +523,18 @@ test("mockCompletePayment marks invoice paid and returns success", async () => {
   );
 
   assert.equal(result.success, true);
+  assert.equal(result.is_mock, true);
   assert.equal(repo.currentInvoice.payment_status, "PAID");
+  assert.match(repo.currentInvoice.transaction_id, /^MOCK_DEV_INV_42_/);
+  assert.match(repo.currentInvoice.vnp_txn_ref, /^MOCK_INV/);
 });
 
-test("mock payment emits success and failure notifications for the invoice owner", async () => {
+test("mock payment emits success and failure notifications for the invoice owner in dev mock mode", async () => {
+  const devMockConfig = { ...config, isMock: true, environment: "development" };
   const successRepo = createMockRepo();
   const successNotifications = [];
   const successService = new PaymentService({
-    config,
+    config: devMockConfig,
     repository: successRepo,
     notifications: {
       notifyOnce: async (userId, payload) =>
@@ -528,7 +554,7 @@ test("mock payment emits success and failure notifications for the invoice owner
   const failureRepo = createMockRepo();
   const failureNotifications = [];
   const failureService = new PaymentService({
-    config,
+    config: devMockConfig,
     repository: failureRepo,
     notifications: {
       notifyOnce: async (userId, payload) =>

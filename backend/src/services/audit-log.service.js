@@ -109,7 +109,7 @@ class AuditLogService {
   }
 
   // Strict API for callers that explicitly want persistence errors to surface.
-  async create(input) {
+  async create(input, { db } = {}) {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
       throw httpError("Du lieu Audit Log khong hop le", 400);
     }
@@ -140,7 +140,7 @@ class AuditLogService {
         explicitUserAgent ? input.userAgent : context?.userAgent,
       ),
       metadata: mergeMetadata(input.metadata, context) ?? undefined,
-    });
+    }, db);
 
     return formatDetail(created);
   }

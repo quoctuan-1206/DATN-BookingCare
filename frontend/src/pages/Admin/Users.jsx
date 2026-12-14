@@ -7,6 +7,8 @@ import FormField from "../../components/admin/forms/FormField";
 import FormActions from "../../components/admin/forms/FormActions";
 import FormErrorSummary from "../../components/admin/forms/FormErrorSummary";
 import PasswordField from "../../components/admin/forms/PasswordField";
+import StatusBadge from "../../components/ui/StatusBadge";
+import PanelState from "../../components/ui/PanelState";
 import {
   clearFieldError,
   focusErrorSummary,
@@ -53,6 +55,7 @@ function Users() {
   const [creatingStaff, setCreatingStaff] = useState(false);
   const [staffErrors, setStaffErrors] = useState({});
   const [staffForm, setStaffForm] = useState({ email: "", password: "", first_name: "", last_name: "", phone: "", clinic_id: "" });
+  const [error, setError] = useState("");
 
   const requestKey = `${JSON.stringify(filters)}|${reloadToken}`;
   const loading = appliedKey !== requestKey;
@@ -72,13 +75,12 @@ function Users() {
       .then((result) => {
         if (cancelled) return;
         setUsers(result.data);
+        setError("");
         setAppliedKey(requestKey);
       })
       .catch((error) => {
         if (cancelled) return;
-        toast.error(
-          getApiErrorMessage(error, "Không tải được danh sách người dùng"),
-        );
+        setError(getApiErrorMessage(error, "Không tải được danh sách người dùng"));
         setUsers([]);
         setAppliedKey(requestKey);
       });
@@ -170,7 +172,7 @@ function Users() {
       <div className="admin-page">
         <div className="admin-page-header">
           <div>
-            <h3>Quản lý người dùng</h3>
+            <h2>Quản lý người dùng</h2>
             <p>Xem, tìm kiếm và khóa/mở tài khoản</p>
           </div>
           <button type="button" className="admin-btn admin-btn-primary" onClick={() => setShowStaffForm((value) => !value)}>
@@ -331,6 +333,7 @@ function Users() {
               className="admin-input"
               type="text"
               placeholder="Tìm theo tên, email, SĐT..."
+              aria-label="Tìm người dùng theo tên, email hoặc số điện thoại"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
@@ -341,6 +344,7 @@ function Users() {
               className="admin-select"
               style={{ maxWidth: 180 }}
               value={role}
+              aria-label="Lọc theo vai trò"
               onChange={(e) => setRole(e.target.value)}
             >
               <option value="">Tất cả vai trò</option>
@@ -354,13 +358,14 @@ function Users() {
               className="admin-select"
               style={{ maxWidth: 160 }}
               value={status}
+              aria-label="Lọc theo trạng thái tài khoản"
               onChange={(e) => setStatus(e.target.value)}
             >
               <option value="">Tất cả trạng thái</option>
               <option value="active">Hoạt động</option>
               <option value="inactive">Tạm khóa</option>
             </select>
-            <select className="admin-select" style={{ maxWidth: 220 }} value={clinicId} onChange={(event) => setClinicId(event.target.value)}>
+            <select className="admin-select" style={{ maxWidth: 220 }} value={clinicId} aria-label="Lọc theo cơ sở" onChange={(event) => setClinicId(event.target.value)}>
               <option value="">Tất cả cơ sở</option>
               <option value="unassigned">Chưa phân công cơ sở</option>
               {clinics.map((clinic) => <option key={clinic.id} value={clinic.id}>{clinic.name}</option>)}
@@ -376,17 +381,28 @@ function Users() {
 
           <div className="table-wrapper">
             {loading ? (
-              <p>Đang tải...</p>
+              <PanelState variant="loading" />
+            ) : error ? (
+              <PanelState
+                variant="error"
+                title="Không tải được người dùng"
+                description={error}
+                onRetry={() => setReloadToken((token) => token + 1)}
+              />
             ) : users.length === 0 ? (
-              <p>Không tìm thấy người dùng.</p>
+              <PanelState
+                title="Không tìm thấy người dùng"
+                description="Thử thay đổi bộ lọc hoặc từ khóa"
+              />
             ) : (
               <table className="admin-table">
+                <caption className="sr-only">Danh sách người dùng</caption>
                 <thead>
                   <tr>
-                    <th>Người dùng</th>
-                    <th>Vai trò</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th scope="col">Người dùng</th>
+                    <th scope="col">Vai trò</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -414,17 +430,10 @@ function Users() {
                         </span>
                       </td>
                       <td>
-                        <span
-                          className={`status ${
-                            user.status === "active"
-                              ? "confirmed"
-                              : "cancelled"
-                          }`}
-                        >
-                          {user.status === "active"
-                            ? "Hoạt động"
-                            : "Tạm khóa"}
-                        </span>
+                        <StatusBadge
+                          tone={user.status === "active" ? "success" : "danger"}
+                          label={user.status === "active" ? "Hoạt động" : "Tạm khóa"}
+                        />
                       </td>
                       <td style={{ display: "flex", gap: 8 }}>
                         <Link

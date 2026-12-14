@@ -14,3 +14,49 @@ export const listPaymentsQuerySchema = z.object({
   dateFrom: dateField.optional(),
   dateTo: dateField.optional(),
 });
+
+const FORBIDDEN_PAYMENT_OVERRIDE_KEYS = new Set([
+  "payment_status",
+  "paymentStatus",
+  "status",
+  "paid",
+  "is_paid",
+  "isPaid",
+  "amount",
+  "payment_amount",
+  "paymentAmount",
+  "payment_method",
+  "paymentMethod",
+  "transaction_id",
+  "transactionId",
+  "payment_date",
+  "paymentDate",
+  "vnp_txn_ref",
+  "txn_ref",
+  "txnRef",
+  "isMock",
+  "is_mock",
+  "mock",
+  "vnp_ResponseCode",
+  "vnp_TransactionStatus",
+  "vnp_SecureHash",
+]);
+
+export const emptyPaymentMutationBodySchema = z.object({}).strict();
+
+export function assertNoPaymentStateOverride(req) {
+  if (req?.body !== undefined && req?.body !== null) {
+    emptyPaymentMutationBodySchema.parse(req.body);
+  }
+  if (req?.query && typeof req.query === "object") {
+    for (const key of Object.keys(req.query)) {
+      if (FORBIDDEN_PAYMENT_OVERRIDE_KEYS.has(key)) {
+        const error = new Error(
+          "Không được phép truyền hoặc ghi đè trạng thái thanh toán qua request",
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+  }
+}

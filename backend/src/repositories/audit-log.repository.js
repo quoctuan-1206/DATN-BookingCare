@@ -75,8 +75,8 @@ class AuditLogRepository {
     this.prisma = prismaClient;
   }
 
-  create(data) {
-    return this.prisma.audit_logs.create({
+  create(data, db = this.prisma) {
+    return db.audit_logs.create({
       data,
       select: auditDetailSelect,
     });

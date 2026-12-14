@@ -249,19 +249,6 @@ function StaffClinicalSchedules() {
   return (
     <StaffLayout title="Lịch cận lâm sàng">
       <div className="clinical-page clinical-schedule-page">
-        <section className="clinical-page-hero clinical-schedule-hero">
-          <div>
-            <span className="clinical-eyebrow">
-              <CalendarClock size={16} /> Điều phối thực hiện
-            </span>
-            <h1>Lịch cận lâm sàng</h1>
-            <p>
-              Tạo và quản lý khung giờ riêng cho Xét nghiệm, X-quang, Siêu âm,
-              Nội soi và Điện tim.
-            </p>
-          </div>
-        </section>
-
         <div className="clinical-summary-grid clinical-summary-grid--admin clinical-schedule-stats">
           <article className="clinical-summary-card">
             <CalendarDays size={21} />
@@ -425,8 +412,9 @@ function StaffClinicalSchedules() {
           ) : (
             <div className="table-wrapper">
               <table className="admin-table clinical-schedule-table">
+                <caption className="sr-only">Danh sách khung giờ cận lâm sàng</caption>
                 <thead>
-                  <tr><th>STT</th><th>Loại</th><th>Cơ sở</th><th>Ngày</th><th>Khung giờ</th><th>Số lượt</th><th>Trạng thái</th><th>Thao tác</th></tr>
+                  <tr><th scope="col">STT</th><th scope="col">Loại</th><th scope="col">Cơ sở</th><th scope="col">Ngày</th><th scope="col">Khung giờ</th><th scope="col">Số lượt</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr>
                 </thead>
                 <tbody>
                   {pageSchedules.map((schedule, index) => (

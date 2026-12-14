@@ -28,7 +28,8 @@
 .doctor-profile-banner__copy { position: relative; z-index: 1; max-width: 710px; }
 .doctor-profile-eyebrow { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 11px; color: var(--dp-primary-dark); font-size: 11px; font-weight: 800; letter-spacing: .11em; }
 .doctor-profile-eyebrow > span { width: 7px; height: 7px; border-radius: 50%; background: #22a35e; box-shadow: 0 0 0 4px #ccebd7; }
-.doctor-profile-banner h1 { margin: 0; color: #102f20; font-size: clamp(24px, 2.2vw, 32px); line-height: 1.2; letter-spacing: -.035em; }
+.doctor-profile-banner h1,
+.doctor-profile-banner h2 { margin: 0; color: #102f20; font-size: clamp(24px, 2.2vw, 32px); line-height: 1.2; letter-spacing: -.035em; }
 .doctor-profile-banner p { margin: 10px 0 0; color: #557064; font-size: 14px; line-height: 1.65; }
 .doctor-profile-banner__art { position: relative; display: grid; width: 182px; height: 120px; place-items: center; margin-right: 12px; color: #16834a; }
 .doctor-profile-banner__icon { position: relative; z-index: 1; display: grid; width: 74px; height: 74px; place-items: center; border: 1px solid rgba(22,131,74,.16); border-radius: 24px; background: rgba(255,255,255,.78); box-shadow: 0 12px 26px rgba(8,107,58,.11); transform: rotate(-7deg); }
@@ -203,7 +204,8 @@
 
 @media (max-width: 520px) {
   .doctor-profile-banner { margin-bottom: 14px; border-radius: 13px; }
-  .doctor-profile-banner h1 { font-size: 23px; }
+  .doctor-profile-banner h1,
+  .doctor-profile-banner h2 { font-size: 23px; }
   .doctor-profile-banner__copy { max-width: 100%; }
   .doctor-profile-banner__art { right: -40px; opacity: .2; }
   .doctor-profile-form-grid, .doctor-profile-modal__grid { grid-template-columns: minmax(0, 1fr); }

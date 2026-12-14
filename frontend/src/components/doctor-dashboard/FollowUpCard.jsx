@@ -46,9 +46,10 @@ function FollowUpCard({ medicalRecord, onSaved, readOnly = false }) {
 
     setSaving(true);
     try {
-      const updated = await medicalRecordService.update(medicalRecord.id, {
-        follow_up_date: enabled ? followUpDate : null,
-      });
+      const updated = await medicalRecordService.updateFollowUp(
+        medicalRecord.id,
+        enabled ? followUpDate : null,
+      );
       toast.success(enabled ? "Đã lưu lịch tái khám" : "Đã bỏ lịch tái khám");
       onSaved?.(updated);
     } catch (error) {

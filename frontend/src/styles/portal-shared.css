@@ -781,3 +781,769 @@
     transform: none;
   }
 }
+
+/*==================================================
+    DOCTOR DASHBOARD — BATCH 1 / 1R REFINEMENT
+    Scope: .admin-content .doctor-dashboard only.
+    Does not affect Admin, Staff or other Doctor pages.
+==================================================*/
+
+.admin-content .doctor-dashboard .doctor-stat-card {
+  padding: 20px;
+  min-width: 0;
+}
+
+.admin-content .doctor-dashboard .doctor-stat-card:hover {
+  transform: none;
+  border-color: var(--portal-border);
+  box-shadow: var(--portal-shadow);
+}
+
+.admin-content .doctor-dashboard .doctor-stat-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--portal-muted);
+  background: #f4f7fc;
+}
+
+.admin-content .doctor-dashboard .doctor-stat-content {
+  min-width: 0;
+}
+
+.admin-content .doctor-dashboard .doctor-stat-title {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.admin-content .doctor-dashboard .doctor-stat-value {
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-stat-card--accent
+  .doctor-stat-value {
+  color: var(--portal-primary);
+}
+
+.admin-content .doctor-dashboard .doctor-stat-note {
+  margin: 4px 0 0;
+  color: var(--portal-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.admin-content .doctor-dashboard .doctor-card-header {
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.admin-content .doctor-dashboard .doctor-card-header h2 {
+  margin: 0 0 4px;
+  color: var(--portal-text);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.admin-content .doctor-dashboard .doctor-card-header p {
+  margin-top: 2px;
+}
+
+.admin-content .doctor-dashboard .doctor-view-all {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-content .doctor-dashboard .doctor-appointment-list {
+  gap: 8px;
+}
+
+.admin-content .doctor-dashboard .doctor-today-appointments {
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-content .doctor-dashboard .doctor-today-appointments .doctor-appointment-list {
+  flex: 1;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-today-appointments
+  .portal-panel-state {
+  flex: 1;
+  justify-content: center;
+}
+
+.admin-content .doctor-dashboard .doctor-appointment-item {
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  transition: background-color 0.16s ease;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-appointment-item:hover {
+  background: var(--portal-primary-soft);
+}
+
+.admin-content .doctor-dashboard .doctor-appointment-time {
+  color: var(--portal-text);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-appointment-time
+  svg {
+  color: var(--portal-muted);
+}
+
+.admin-content .doctor-dashboard .doctor-appointment-info {
+  gap: 2px;
+  min-width: 0;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-appointment-info
+  strong {
+  color: var(--portal-text);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-appointment-info
+  span {
+  color: var(--portal-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.admin-content .doctor-dashboard .doctor-status {
+  gap: 6px;
+  padding: 4px 8px;
+}
+
+.admin-content .doctor-dashboard .doctor-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-status.pending,
+.admin-content
+  .doctor-dashboard
+  .doctor-status.waiting {
+  background: #fff7e6;
+  color: #b45309;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-status.checked-in {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-status.called {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-status.in-progress,
+.admin-content
+  .doctor-dashboard
+  .doctor-status.examining {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-status.cancelled,
+.admin-content
+  .doctor-dashboard
+  .doctor-status.no-show {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.admin-content .doctor-dashboard .doctor-todo-item {
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  transition: background-color 0.16s ease;
+}
+
+.admin-content .doctor-dashboard .doctor-todo-item.done {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-todo-item:hover {
+  background: #f4f8fe;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-todo-item
+  > div {
+  min-width: 0;
+}
+
+.admin-content .doctor-dashboard .doctor-todo-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--portal-muted);
+  background: #f4f7fc;
+}
+
+.admin-content .doctor-dashboard .doctor-todo-item strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--portal-text);
+  overflow-wrap: anywhere;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-todo-item.done
+  strong {
+  color: var(--portal-muted);
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-todo-item
+  > div
+  span {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--portal-muted);
+}
+
+.admin-content .doctor-dashboard .doctor-todo-count {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--portal-primary-soft);
+  color: var(--portal-primary);
+  font-weight: 600;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-content .doctor-dashboard .doctor-todo-done-icon {
+  width: 20px;
+  height: 20px;
+  background: #ecfdf3;
+  color: #15803d;
+}
+
+.admin-content .doctor-dashboard .doctor-todo-arrow {
+  color: var(--portal-muted);
+}
+
+.admin-content .doctor-dashboard .doctor-week-day {
+  padding: 12px 8px;
+  border-radius: 12px;
+  background: #f8fafc;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-week-day:hover {
+  background: #f4f8fe;
+  border-color: #dbeafe;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-week-day.active {
+  background: var(--portal-primary);
+}
+
+.admin-content .doctor-dashboard .doctor-week-label {
+  color: var(--portal-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-week-day.active
+  .doctor-week-label {
+  color: #eff6ff;
+}
+
+.admin-content .doctor-dashboard .doctor-week-date {
+  margin: 4px 0;
+  color: var(--portal-text);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-week-day.active
+  .doctor-week-date {
+  color: #fff;
+}
+
+.admin-content .doctor-dashboard .doctor-week-day small {
+  color: var(--portal-muted);
+  font-size: 11px;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-week-day.active
+  small {
+  color: #eff6ff;
+}
+
+.admin-content .doctor-dashboard .doctor-slot-item {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.admin-content .doctor-dashboard .doctor-slot-item strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--portal-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-content .doctor-dashboard .doctor-slot-item p {
+  font-size: 13px;
+  color: var(--portal-muted);
+}
+
+.admin-content .doctor-dashboard .doctor-slot-badge {
+  min-width: 64px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-slot-badge.busy {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.admin-content
+  .doctor-dashboard
+  .doctor-slot-badge.free {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.admin-content .doctor-dashboard .doctor-state-text {
+  margin: 0;
+  padding: 12px 0;
+  color: var(--portal-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-content .doctor-dashboard .doctor-panel-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px 12px;
+  text-align: center;
+}
+
+.admin-content .doctor-dashboard .doctor-panel-state-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--portal-muted);
+  background: #f4f7fc;
+}
+
+.admin-content .doctor-dashboard .doctor-panel-state-title {
+  margin: 2px 0 0;
+  color: var(--portal-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.admin-content .doctor-dashboard .doctor-panel-state-description {
+  margin: 0;
+  color: var(--portal-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.admin-content .doctor-dashboard .doctor-dashboard-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fff5f5;
+  color: #991b1b;
+}
+
+.admin-content .doctor-dashboard .doctor-dashboard-error > div {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-content .doctor-dashboard .doctor-dashboard-error strong {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.admin-content .doctor-dashboard .doctor-dashboard-error span {
+  color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.admin-content .doctor-dashboard .doctor-dashboard-error button {
+  margin-left: auto;
+  flex: none;
+  padding: 8px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fff;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-content .doctor-dashboard .doctor-dashboard-error button:hover {
+  background: #fee2e2;
+}
+
+.admin-content .doctor-dashboard .doctor-list-more {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--portal-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-content .doctor-dashboard .doctor-list-more:hover {
+  color: var(--portal-primary-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.admin-content .doctor-dashboard a:focus-visible,
+.admin-content .doctor-dashboard button:focus-visible {
+  outline: 2px solid var(--portal-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .admin-content
+    .doctor-dashboard
+    .doctor-appointment-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .admin-content .doctor-dashboard .doctor-status {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-content .doctor-dashboard .doctor-stat-card,
+  .admin-content .doctor-dashboard .doctor-card {
+    padding: 16px;
+  }
+
+  .admin-content .doctor-dashboard .doctor-week-days {
+    gap: 4px;
+  }
+
+  .admin-content .doctor-dashboard .doctor-week-day {
+    padding: 8px 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-content .doctor-dashboard .doctor-appointment-item,
+  .admin-content .doctor-dashboard .doctor-todo-item,
+  .admin-content .doctor-dashboard .doctor-week-day {
+    transition: none;
+  }
+}
+
+/*==================================================
+    SHARED PORTAL UI PRIMITIVES
+    Admin, Staff and Doctor opt in explicitly.
+==================================================*/
+
+.portal-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.portal-status-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.portal-status--warning {
+  background: #fff7e6;
+  color: #b45309;
+}
+
+.portal-status--info {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.portal-status--sky {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.portal-status--violet {
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+
+.portal-status--success {
+  background: #ecfdf3;
+  color: #15803d;
+}
+
+.portal-status--danger {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.portal-status--neutral {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.portal-panel-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px 12px;
+  color: var(--portal-muted);
+  text-align: center;
+}
+
+.portal-panel-state--loading {
+  display: block;
+  padding: 12px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.portal-panel-state-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--portal-muted);
+  background: #f4f7fc;
+}
+
+.portal-panel-state-title {
+  margin: 2px 0 0;
+  color: var(--portal-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.portal-panel-state-description {
+  margin: 0;
+  color: var(--portal-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.portal-panel-state--error {
+  color: #991b1b;
+}
+
+.portal-panel-state--error .portal-panel-state-icon {
+  color: #b91c1c;
+  background: #fef2f2;
+}
+
+.portal-panel-state-retry {
+  margin-top: 4px;
+  padding: 7px 11px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fff;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.portal-panel-state-retry:hover {
+  background: #fee2e2;
+}
+
+.portal-kpi {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--portal-border);
+  border-radius: 16px;
+  background: var(--portal-surface);
+  box-shadow: var(--portal-shadow);
+}
+
+.portal-kpi-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--portal-muted);
+  background: #f4f7fc;
+}
+
+.portal-kpi-body {
+  min-width: 0;
+}
+
+.portal-kpi-label {
+  margin: 0 0 4px;
+  color: var(--portal-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.portal-kpi-value {
+  margin: 0;
+  color: var(--portal-text);
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  font-variant-numeric: tabular-nums;
+}
+
+.portal-kpi--emphasis .portal-kpi-value {
+  color: var(--portal-primary);
+}
+
+.portal-kpi-note {
+  margin: 4px 0 0;
+  color: var(--portal-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.portal-kpi-skeleton {
+  display: block;
+  width: 62px;
+  height: 26px;
+  margin: 3px 0 4px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eef3fa 25%, #f8fafc 37%, #eef3fa 63%);
+  background-size: 400% 100%;
+  animation: portal-kpi-shimmer 1.4s ease infinite;
+}
+
+@keyframes portal-kpi-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+
+.portal-layout .admin-content a:focus-visible,
+.portal-layout .admin-content button:focus-visible,
+.portal-layout .admin-content [tabindex]:focus-visible {
+  outline: 2px solid var(--portal-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-kpi-skeleton {
+    animation: none;
+  }
+
+  .portal-layout .admin-content * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

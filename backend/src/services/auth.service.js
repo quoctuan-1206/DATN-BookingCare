@@ -21,12 +21,43 @@ import {
   verifyRefreshToken,
 } from "../utils/jwt.js";
 import { generateOTP } from "../utils/otp.js";
+import { createAttemptLimiter } from "../utils/attempt-limiter.js";
 import prisma from "../config/prisma.js";
 import auditLogService from "./audit-log.service.js";
 import { sendOtpEmail } from "./email.service.js";
 
 const REFRESH_TOKEN_DAYS = 7;
 const OTP_EXPIRE_MINUTES = 5;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCK_MINUTES = 15;
+
+const loginAttemptLimiter = createAttemptLimiter({
+  maxAttempts: MAX_FAILED_ATTEMPTS,
+  windowMs: LOCK_MINUTES * 60_000,
+  lockMs: LOCK_MINUTES * 60_000,
+});
+const otpAttemptLimiter = createAttemptLimiter({
+  maxAttempts: MAX_FAILED_ATTEMPTS,
+  windowMs: LOCK_MINUTES * 60_000,
+  lockMs: LOCK_MINUTES * 60_000,
+});
+
+function normalizeEmail(email) {
+  return String(email || "").trim().toLowerCase();
+}
+
+function tooManyAttemptsError(retryAfterSeconds) {
+  const minutes = Math.ceil(retryAfterSeconds / 60);
+  return Object.assign(
+    new Error(`Bạn đã nhập sai quá ${MAX_FAILED_ATTEMPTS} lần. Vui lòng thử lại sau ${minutes} phút.`),
+    { statusCode: 429 },
+  );
+}
+
+function assertNotLocked(limiter, key) {
+  const retryAfter = limiter.retryAfterSeconds(key);
+  if (retryAfter > 0) throw tooManyAttemptsError(retryAfter);
+}
 
 // Loại bỏ password khỏi object user trước khi trả về client
 function sanitizeUser(user) {
@@ -152,25 +183,36 @@ export async function register(userData) {
 }
 
 // Đăng nhập — kiểm tra email/password, trả user + tokens
-export async function login(email, password) {
-  const user = await findUserByEmail(email);
+export async function login(email, password, {
+  findUser = findUserByEmail,
+  limiter = loginAttemptLimiter,
+  audit = auditLogService,
+} = {}) {
+  const limiterKey = normalizeEmail(email);
+  assertNotLocked(limiter, limiterKey);
+
+  const user = await findUser(email);
 
   // Không phân biệt email sai hay password sai (bảo mật)
   if (!user || !(await comparePassword(password, user.password))) {
-    await auditLogService.record({
+    const state = limiter.recordFailure(limiterKey);
+    await audit.record({
       userId: user?.id ?? null,
       action: "LOGIN_FAILED",
       resource: "USER",
       resourceId: user?.id ?? null,
       metadata: {
-        attemptedEmail: String(email || "").trim().toLowerCase(),
-        reason: "INVALID_CREDENTIALS",
+        attemptedEmail: limiterKey,
+        reason: state.locked ? "TOO_MANY_ATTEMPTS" : "INVALID_CREDENTIALS",
       },
     });
+    if (state.locked) throw tooManyAttemptsError(state.retryAfterSeconds);
     throw Object.assign(new Error("Email or password is incorrect"), {
       statusCode: 401,
     });
   }
+
+  limiter.reset(limiterKey);
 
   if (!user.is_active) {
     await auditLogService.record({
@@ -331,8 +373,16 @@ export async function forgotPassword(email, {
 }
 
 // Xác thực OTP quên mật khẩu — đánh dấu verified nếu hợp lệ
-export async function verifyOTP(email, otp) {
-  const record = await findOTPByEmail(email);
+export async function verifyOTP(email, otp, {
+  findOTP = findOTPByEmail,
+  markVerified = markOTPVerified,
+  deleteOtps = deleteOTPsByEmail,
+  limiter = otpAttemptLimiter,
+} = {}) {
+  const limiterKey = normalizeEmail(email);
+  assertNotLocked(limiter, limiterKey);
+
+  const record = await findOTP(email);
 
   if (!record) {
     throw Object.assign(new Error("OTP not found"), { statusCode: 400 });
@@ -343,6 +393,11 @@ export async function verifyOTP(email, otp) {
   }
 
   if (record.otp !== otp) {
+    const state = limiter.recordFailure(limiterKey);
+    if (state.locked) {
+      await deleteOtps(email);
+      throw tooManyAttemptsError(state.retryAfterSeconds);
+    }
     throw Object.assign(new Error("OTP is incorrect"), { statusCode: 400 });
   }
 
@@ -350,7 +405,8 @@ export async function verifyOTP(email, otp) {
     throw Object.assign(new Error("OTP expired"), { statusCode: 400 });
   }
 
-  await markOTPVerified(record.id);
+  limiter.reset(limiterKey);
+  await markVerified(record.id);
 
   return { message: "OTP verified" };
 }

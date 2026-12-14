@@ -166,7 +166,7 @@ function DoctorClinicalOrders() {
         <section className="clinical-page-hero">
           <div>
             <span className="clinical-eyebrow"><Layers3 size={16} /> Trung tâm chỉ định</span>
-            <h1>Quản lý cận lâm sàng</h1>
+            <h2>Quản lý cận lâm sàng</h2>
             <p>Tạo và theo dõi xét nghiệm, X-quang, siêu âm, nội soi và điện tim trên một luồng thống nhất.</p>
           </div>
           <button type="button" className="clinical-button clinical-button--primary" onClick={() => setShowForm(true)} disabled={metadataLoading || services.length === 0 || appointments.length === 0}>

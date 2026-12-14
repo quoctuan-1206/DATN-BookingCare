@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
+import StatusBadge from "../../components/ui/StatusBadge";
+import PanelState from "../../components/ui/PanelState";
 import doctorService from "../../services/doctor.service";
 import { getApiErrorMessage } from "../../api/axios";
 
@@ -12,6 +14,7 @@ function Doctors() {
   const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [error, setError] = useState("");
 
   const requestKey = `${keyword.trim()}|${reloadToken}`;
   const loading = appliedKey !== requestKey;
@@ -26,11 +29,12 @@ function Doctors() {
       .then((result) => {
         if (cancelled) return;
         setDoctors(result.data || []);
+        setError("");
         setAppliedKey(requestKey);
       })
       .catch((error) => {
         if (cancelled) return;
-        toast.error(getApiErrorMessage(error, "Không tải được danh sách bác sĩ"));
+        setError(getApiErrorMessage(error, "Không tải được danh sách bác sĩ"));
         setDoctors([]);
         setAppliedKey(requestKey);
       });
@@ -60,7 +64,7 @@ function Doctors() {
       <div className="admin-page">
         <div className="admin-page-header">
           <div>
-            <h3>Quản lý bác sĩ</h3>
+            <h2>Quản lý bác sĩ</h2>
             <p>Danh sách bác sĩ trên hệ thống</p>
           </div>
           <div className="admin-page-actions">
@@ -80,6 +84,7 @@ function Doctors() {
               className="admin-input"
               type="text"
               placeholder="Tìm bác sĩ..."
+              aria-label="Tìm bác sĩ theo tên hoặc email"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
@@ -97,19 +102,30 @@ function Doctors() {
 
           <div className="table-wrapper">
             {loading ? (
-              <p>Đang tải...</p>
+              <PanelState variant="loading" />
+            ) : error ? (
+              <PanelState
+                variant="error"
+                title="Không tải được bác sĩ"
+                description={error}
+                onRetry={() => setReloadToken((token) => token + 1)}
+              />
             ) : doctors.length === 0 ? (
-              <p>Không có bác sĩ nào.</p>
+              <PanelState
+                title="Không có bác sĩ"
+                description="Thử thay đổi từ khóa tìm kiếm"
+              />
             ) : (
               <table className="admin-table">
+                <caption className="sr-only">Danh sách bác sĩ</caption>
                 <thead>
                   <tr>
-                    <th>Bác sĩ</th>
-                    <th>Chuyên khoa</th>
-                    <th>Phòng khám</th>
-                    <th>Giá khám</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th scope="col">Bác sĩ</th>
+                    <th scope="col">Chuyên khoa</th>
+                    <th scope="col">Phòng khám</th>
+                    <th scope="col">Giá khám</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -137,13 +153,10 @@ function Doctors() {
                         đ
                       </td>
                       <td>
-                        <span
-                          className={`status ${
-                            doctor.is_active ? "confirmed" : "cancelled"
-                          }`}
-                        >
-                          {doctor.is_active ? "Hoạt động" : "Tạm khóa"}
-                        </span>
+                        <StatusBadge
+                          tone={doctor.is_active ? "success" : "danger"}
+                          label={doctor.is_active ? "Hoạt động" : "Tạm khóa"}
+                        />
                       </td>
                       <td style={{ display: "flex", gap: 8 }}>
                         <Link

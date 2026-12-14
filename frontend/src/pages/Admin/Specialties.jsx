@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
+import StatusBadge from "../../components/ui/StatusBadge";
+import PanelState from "../../components/ui/PanelState";
 import specialtyService from "../../services/specialty.service";
 import { getApiErrorMessage } from "../../api/axios";
 
@@ -12,6 +14,7 @@ function Specialties() {
   const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [error, setError] = useState("");
 
   const requestKey = `${keyword.trim()}|${reloadToken}`;
   const loading = appliedKey !== requestKey;
@@ -26,11 +29,12 @@ function Specialties() {
       .then((result) => {
         if (cancelled) return;
         setSpecialties(result.data || []);
+        setError("");
         setAppliedKey(requestKey);
       })
       .catch((error) => {
         if (cancelled) return;
-        toast.error(
+        setError(
           getApiErrorMessage(error, "Không tải được danh sách chuyên khoa"),
         );
         setSpecialties([]);
@@ -62,7 +66,7 @@ function Specialties() {
       <div className="admin-page">
         <div className="admin-page-header">
           <div>
-            <h3>Quản lý chuyên khoa</h3>
+            <h2>Quản lý chuyên khoa</h2>
             <p>Danh sách chuyên khoa trên hệ thống</p>
           </div>
           <div className="admin-page-actions">
@@ -82,6 +86,7 @@ function Specialties() {
               className="admin-input"
               type="text"
               placeholder="Tìm chuyên khoa..."
+              aria-label="Tìm chuyên khoa theo tên"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
@@ -99,18 +104,29 @@ function Specialties() {
 
           <div className="table-wrapper">
             {loading ? (
-              <p>Đang tải...</p>
+              <PanelState variant="loading" />
+            ) : error ? (
+              <PanelState
+                variant="error"
+                title="Không tải được chuyên khoa"
+                description={error}
+                onRetry={() => setReloadToken((token) => token + 1)}
+              />
             ) : specialties.length === 0 ? (
-              <p>Không có chuyên khoa nào.</p>
+              <PanelState
+                title="Không có chuyên khoa"
+                description="Thử thay đổi từ khóa tìm kiếm"
+              />
             ) : (
               <table className="admin-table">
+                <caption className="sr-only">Danh sách chuyên khoa</caption>
                 <thead>
                   <tr>
-                    <th>Tên chuyên khoa</th>
-                    <th>Số bác sĩ</th>
-                    <th>Số phòng khám</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th scope="col">Tên chuyên khoa</th>
+                    <th scope="col">Số bác sĩ</th>
+                    <th scope="col">Số phòng khám</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -122,13 +138,10 @@ function Specialties() {
                       <td>{item.doctor_count}</td>
                       <td>{item.clinic_count}</td>
                       <td>
-                        <span
-                          className={`status ${
-                            item.is_active ? "confirmed" : "cancelled"
-                          }`}
-                        >
-                          {item.is_active ? "Hoạt động" : "Tạm khóa"}
-                        </span>
+                        <StatusBadge
+                          tone={item.is_active ? "success" : "danger"}
+                          label={item.is_active ? "Hoạt động" : "Tạm khóa"}
+                        />
                       </td>
                       <td style={{ display: "flex", gap: 8 }}>
                         <Link

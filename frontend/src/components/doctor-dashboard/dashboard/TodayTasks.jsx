@@ -16,7 +16,7 @@ function TaskRow({ item }) {
       to={item.to}
       className={`doctor-todo-item ${isDone ? "done" : ""}`}
     >
-      <span className="doctor-todo-icon" style={{ background: item.tint }}>
+      <span className="doctor-todo-icon" aria-hidden="true">
         {item.icon}
       </span>
 
@@ -26,13 +26,18 @@ function TaskRow({ item }) {
       </div>
 
       {isDone ? (
-        <span className="doctor-todo-done-icon" aria-label="Đã hoàn thành">
-          <Check size={14} strokeWidth={3} />
+        <span className="doctor-todo-done-icon" aria-hidden="true">
+          <Check size={14} strokeWidth={1.5} aria-hidden="true" />
         </span>
       ) : (
         <>
           <em className="doctor-todo-count">{item.count}</em>
-          <ChevronRight size={16} className="doctor-todo-arrow" />
+          <ChevronRight
+            size={16}
+            strokeWidth={1.5}
+            className="doctor-todo-arrow"
+            aria-hidden="true"
+          />
         </>
       )}
     </Link>
@@ -52,11 +57,10 @@ function TodayTasks({
       hint:
         waitingCount > 0
           ? `${waitingCount} bệnh nhân cần xử lý`
-          : "Không có việc cần xử lý/Đã hoàn thành",
+          : "Không có bệnh nhân đang chờ",
       count: waitingCount,
       to: "/doctor/appointments",
-      tint: "rgba(13, 148, 136, 0.12)",
-      icon: <Users size={16} />,
+      icon: <Users size={16} strokeWidth={1.5} aria-hidden="true" />,
     },
     {
       id: "records",
@@ -64,11 +68,10 @@ function TodayTasks({
       hint:
         recordCount > 0
           ? `${recordCount} hồ sơ cần hoàn thành`
-          : "Không có việc cần xử lý/Đã hoàn thành",
+          : "Không còn hồ sơ cần hoàn thành",
       count: recordCount,
       to: "/doctor/medical-records",
-      tint: "rgba(37, 99, 235, 0.12)",
-      icon: <ClipboardPlus size={16} />,
+      icon: <ClipboardPlus size={16} strokeWidth={1.5} aria-hidden="true" />,
     },
     {
       id: "prescriptions",
@@ -76,11 +79,10 @@ function TodayTasks({
       hint:
         prescriptionCount > 0
           ? `${prescriptionCount} đơn thuốc cần ký`
-          : "Không có việc cần xử lý/Đã hoàn thành",
+          : "Không còn đơn thuốc cần ký",
       count: prescriptionCount,
       to: "/doctor/prescriptions",
-      tint: "rgba(245, 158, 11, 0.14)",
-      icon: <Pill size={16} />,
+      icon: <Pill size={16} strokeWidth={1.5} aria-hidden="true" />,
     },
     {
       id: "reviews",
@@ -88,11 +90,10 @@ function TodayTasks({
       hint:
         reviewCount > 0
           ? `${reviewCount} phản hồi cần xem`
-          : "Không có việc cần xử lý/Đã hoàn thành",
+          : "Không có phản hồi mới",
       count: reviewCount,
       to: "/doctor/reviews",
-      tint: "rgba(239, 68, 68, 0.12)",
-      icon: <MessageSquare size={16} />,
+      icon: <MessageSquare size={16} strokeWidth={1.5} aria-hidden="true" />,
     },
   ];
 
@@ -100,7 +101,7 @@ function TodayTasks({
     <div className="doctor-card doctor-today-tasks">
       <div className="doctor-card-header">
         <div>
-          <h3>Việc cần làm hôm nay</h3>
+          <h2>Việc cần làm hôm nay</h2>
           <p>Theo dõi công việc trong ngày</p>
         </div>
       </div>

@@ -2,10 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import DoctorLayout from "../../components/doctor-dashboard/layout/DoctorLayout";
-import appointmentService, {
-  STATUS_CLASS,
-  STATUS_LABEL,
-} from "../../services/appointment.service";
+import StatusBadge from "../../components/ui/StatusBadge";
+import appointmentService, { STATUS_LABEL } from "../../services/appointment.service";
 import { getApiErrorMessage } from "../../api/axios";
 import { isExamDay } from "../../utils/booking";
 
@@ -75,7 +73,7 @@ function Appointments() {
               flexWrap: "wrap",
             }}
           >
-            <h3>Quản lý lịch hẹn</h3>
+            <h2>Quản lý lịch hẹn</h2>
             <select
               className="admin-select"
               style={{ maxWidth: 200 }}
@@ -114,14 +112,15 @@ function Appointments() {
           ) : (
             <div className="table-wrapper">
               <table className="admin-table">
+                <caption className="sr-only">Danh sách lịch hẹn của bác sĩ</caption>
                 <thead>
                   <tr>
-                    <th>Mã</th>
-                    <th>Bệnh nhân</th>
-                    <th>Ngày</th>
-                    <th>Giờ</th>
-                    <th>Trạng thái</th>
-                    <th>Thao tác</th>
+                    <th scope="col">Mã</th>
+                    <th scope="col">Bệnh nhân</th>
+                    <th scope="col">Ngày</th>
+                    <th scope="col">Giờ</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -132,13 +131,7 @@ function Appointments() {
                       <td>{item.date_display}</td>
                       <td>{item.time}</td>
                       <td>
-                        <span
-                          className={`status ${
-                            STATUS_CLASS[item.status] || "pending"
-                          }`}
-                        >
-                          {STATUS_LABEL[item.status]}
-                        </span>
+                        <StatusBadge status={item.status} />
                       </td>
                       <td style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <Link

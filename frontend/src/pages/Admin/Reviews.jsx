@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Star, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
+import PanelState from "../../components/ui/PanelState";
 import reviewService from "../../services/review.service";
 import { getApiErrorMessage } from "../../api/axios";
 
@@ -21,6 +22,7 @@ function Reviews() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [total, setTotal] = useState(0);
+  const [error, setError] = useState("");
 
   const requestKey = `${page}|${reloadToken}`;
   const loading = appliedKey !== requestKey;
@@ -35,11 +37,14 @@ function Reviews() {
         setReviews(result.data || []);
         setTotalPages(result.pagination?.total_pages || 0);
         setTotal(result.pagination?.total || 0);
+        setError("");
         setAppliedKey(requestKey);
       })
       .catch((error) => {
         if (cancelled) return;
-        toast.error(getApiErrorMessage(error, "Không tải được đánh giá"));
+        setError(getApiErrorMessage(error, "Không tải được đánh giá"));
+        setReviews([]);
+        setTotal(0);
         setAppliedKey(requestKey);
       });
 
@@ -66,7 +71,7 @@ function Reviews() {
       <div className="admin-page">
         <div className="admin-page-header">
           <div>
-            <h3>Quản lý đánh giá</h3>
+            <h2>Quản lý đánh giá</h2>
             <p>
               Theo dõi đánh giá của bệnh nhân — {total} đánh giá
             </p>
@@ -74,34 +79,37 @@ function Reviews() {
         </div>
 
         <div className="dashboard-card">
-          <div className="table-wrapper">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>Bệnh nhân</th>
-                  <th>Bác sĩ</th>
-                  <th>Điểm</th>
-                  <th>Nội dung</th>
-                  <th>Mã lịch hẹn</th>
-                  <th>Ngày</th>
-                  <th>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
+          {loading ? (
+            <PanelState variant="loading" />
+          ) : error ? (
+            <PanelState
+              variant="error"
+              title="Không tải được đánh giá"
+              description={error}
+              onRetry={() => setReloadToken((token) => token + 1)}
+            />
+          ) : reviews.length === 0 ? (
+            <PanelState
+              title="Chưa có đánh giá"
+              description="Đánh giá của bệnh nhân sẽ xuất hiện tại đây."
+            />
+          ) : (
+            <div className="table-wrapper">
+              <table className="admin-table">
+                <caption className="sr-only">Danh sách đánh giá</caption>
+                <thead>
                   <tr>
-                    <td colSpan={7} style={{ textAlign: "center" }}>
-                      Đang tải...
-                    </td>
+                    <th scope="col">Bệnh nhân</th>
+                    <th scope="col">Bác sĩ</th>
+                    <th scope="col">Điểm</th>
+                    <th scope="col">Nội dung</th>
+                    <th scope="col">Mã lịch hẹn</th>
+                    <th scope="col">Ngày</th>
+                    <th scope="col">Thao tác</th>
                   </tr>
-                ) : reviews.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ textAlign: "center", color: "#999" }}>
-                      Chưa có đánh giá nào
-                    </td>
-                  </tr>
-                ) : (
-                  reviews.map((review) => (
+                </thead>
+                <tbody>
+                  {reviews.map((review) => (
                     <tr key={review.id}>
                       <td>{review.patient_name || "—"}</td>
                       <td>{review.doctor_name || "—"}</td>
@@ -137,19 +145,20 @@ function Reviews() {
                           type="button"
                           className="admin-btn admin-btn-danger"
                           onClick={() => handleDelete(review.id)}
+                          aria-label="Xóa đánh giá"
                           title="Xóa đánh giá"
                         >
                           <Trash2 size={15} />
                         </button>
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-          {totalPages > 1 && (
+          {!loading && !error && totalPages > 1 && (
             <div
               style={{
                 display: "flex",

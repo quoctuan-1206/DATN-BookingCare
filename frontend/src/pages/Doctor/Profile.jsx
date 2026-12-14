@@ -333,7 +333,7 @@ function Profile() {
         <section className="doctor-profile-banner">
           <div className="doctor-profile-banner__copy">
             <span className="doctor-profile-eyebrow"><span /> THÔNG TIN BÁC SĨ</span>
-            <h1>Quản lý hồ sơ cá nhân</h1>
+            <h2>Quản lý hồ sơ cá nhân</h2>
             <p>Cập nhật thông tin cá nhân, chuyên môn, nơi làm việc và bảo mật tài khoản.</p>
           </div>
           <div className="doctor-profile-banner__art" aria-hidden="true">
@@ -464,7 +464,8 @@ function Profile() {
                 <>
                   <div className="doctor-profile-table-wrap">
                     <table className="doctor-profile-table">
-                      <thead><tr><th>STT</th><th>Cơ sở</th><th>Chuyên khoa</th><th>Phòng khám</th><th>Giá khám</th><th>Thao tác</th></tr></thead>
+                      <caption className="sr-only">Phòng khám đang làm việc</caption>
+                      <thead><tr><th scope="col">STT</th><th scope="col">Cơ sở</th><th scope="col">Chuyên khoa</th><th scope="col">Phòng khám</th><th scope="col">Giá khám</th><th scope="col">Thao tác</th></tr></thead>
                       <tbody>{workplaces.map((workplace, index) => (
                         <tr key={workplace.id}>
                           <td className="doctor-profile-table__number">{String(index + 1).padStart(2, "0")}</td>

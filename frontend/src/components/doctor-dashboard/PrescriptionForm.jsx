@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Pill, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import medicineService from "../../services/medicine.service";
-import prescriptionService from "../../services/prescription.service";
+import prescriptionService, {
+  PRESCRIPTION_STATUS_LABEL,
+} from "../../services/prescription.service";
 import { getApiErrorMessage } from "../../api/axios";
 import DoctorPrescriptionTable from "./DoctorPrescriptionTable";
+import PrescriptionVersionHistory from "./PrescriptionVersionHistory";
 import CollapseToggle from "./CollapseToggle";
 
 const emptyItem = () => ({
@@ -22,10 +25,16 @@ function PrescriptionForm({
   readOnly = false,
 }) {
   const hasPrescription = Boolean(initialPrescription?.id);
+  const status = initialPrescription?.status || "DRAFT";
+  const isDraft = status === "DRAFT";
+  const isIssued = status === "ISSUED";
+  const isVoided = status === "VOIDED";
   const [medicines, setMedicines] = useState([]);
   const [loadingMedicines, setLoadingMedicines] = useState(true);
+  const [versions, setVersions] = useState([]);
   const [editing, setEditing] = useState(!readOnly && !hasPrescription);
   const [saving, setSaving] = useState(false);
+  const [acting, setActing] = useState(false);
   const [expanded, setExpanded] = useState(true);
   const [note, setNote] = useState(initialPrescription?.note || "");
   const [items, setItems] = useState(() => {
@@ -63,6 +72,32 @@ function PrescriptionForm({
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!initialPrescription?.id) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    prescriptionService
+      .getVersions(initialPrescription.id)
+      .then((items) => {
+        if (!cancelled) setVersions(items);
+      })
+      .catch(() => {
+        if (!cancelled) setVersions([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    initialPrescription?.id,
+    initialPrescription?.status,
+    initialPrescription?.version_number,
+  ]);
 
   const totalAmount = useMemo(() => {
     if (hasPrescription && !editing) {
@@ -138,13 +173,13 @@ function PrescriptionForm({
 
       if (hasPrescription) {
         await prescriptionService.update(initialPrescription.id, payload);
-        toast.success("Đã cập nhật đơn thuốc");
+        toast.success("Đã cập nhật đơn nháp");
       } else {
         await prescriptionService.create({
           ...payload,
           medical_record_id: Number(medicalRecordId),
         });
-        toast.success("Đã kê đơn thuốc");
+        toast.success("Đã lưu đơn nháp. Vui lòng phát hành khi hoàn tất.");
       }
 
       setEditing(false);
@@ -171,6 +206,103 @@ function PrescriptionForm({
     resetFromInitial();
   };
 
+  const handleIssue = async () => {
+    if (!initialPrescription?.id) return;
+    const ok = window.confirm(
+      "Phát hành đơn thuốc? Sau khi phát hành, đơn sẽ không thể sửa trực tiếp.",
+    );
+    if (!ok) return;
+
+    setActing(true);
+    try {
+      await prescriptionService.issue(initialPrescription.id);
+      toast.success("Đã phát hành đơn thuốc");
+      onSaved?.();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không phát hành được đơn thuốc"));
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const handleVoid = async () => {
+    if (!initialPrescription?.id) return;
+    const reason = window.prompt("Nhập lý do hủy đơn thuốc:");
+    if (reason == null) return;
+    if (!reason.trim()) {
+      toast.error("Vui lòng nhập lý do hủy đơn thuốc");
+      return;
+    }
+
+    setActing(true);
+    try {
+      await prescriptionService.voidPrescription(
+        initialPrescription.id,
+        reason.trim(),
+      );
+      toast.success("Đã hủy đơn thuốc");
+      onSaved?.();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không hủy được đơn thuốc"));
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const handleCreateVersion = async () => {
+    if (!initialPrescription?.id) return;
+    const reason = window.prompt("Lý do tạo phiên bản mới:");
+    if (reason == null) return;
+    if (!reason.trim()) {
+      toast.error("Vui lòng nhập lý do tạo phiên bản mới");
+      return;
+    }
+
+    setActing(true);
+    try {
+      await prescriptionService.createVersion(initialPrescription.id, {
+        reason: reason.trim(),
+      });
+      toast.success(
+        isVoided ? "Đã tạo đơn thay thế" : "Đã tạo phiên bản mới",
+      );
+      onSaved?.();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không tạo được phiên bản mới"));
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const handleReissue = async () => {
+    if (!initialPrescription?.id) return;
+    const reason = window.prompt("Nhập lý do hủy và tạo đơn thay thế:");
+    if (reason == null) return;
+    if (!reason.trim()) {
+      toast.error("Vui lòng nhập lý do hủy và tạo đơn thay thế");
+      return;
+    }
+
+    setActing(true);
+    try {
+      await prescriptionService.reissue(initialPrescription.id, reason.trim());
+      toast.success("Đã hủy đơn cũ và tạo đơn thay thế nháp");
+      onSaved?.();
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(error, "Không hủy và tạo được đơn thay thế"),
+      );
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const statusBadge = (
+    <span className={`prescription-status prescription-status--${status.toLowerCase()}`}>
+      {PRESCRIPTION_STATUS_LABEL[status] || status}
+    </span>
+  );
+
   if (readOnly || (hasPrescription && !editing)) {
     return (
       <div className="doctor-prescription-view">
@@ -180,17 +312,66 @@ function PrescriptionForm({
               <Pill size={19} />
             </span>
             <h3>Kê đơn thuốc</h3>
+            {hasPrescription ? statusBadge : null}
           </div>
           <div className="doctor-section-heading__actions">
-            {!readOnly && expanded && (
+            {!readOnly && expanded && isDraft ? (
+              <>
+                <button
+                  type="button"
+                  className="doctor-prescription-header-action"
+                  onClick={() => setEditing(true)}
+                >
+                  Chỉnh sửa đơn
+                </button>
+                <button
+                  type="button"
+                  className="doctor-prescription-header-action is-primary"
+                  disabled={acting}
+                  onClick={handleIssue}
+                >
+                  {acting ? "Đang xử lý..." : "Phát hành đơn thuốc"}
+                </button>
+              </>
+            ) : null}
+            {!readOnly && expanded && isIssued ? (
+              <>
+                <button
+                  type="button"
+                  className="doctor-prescription-header-action"
+                  disabled={acting}
+                  onClick={handleCreateVersion}
+                >
+                  {acting ? "Đang xử lý..." : "Tạo phiên bản mới"}
+                </button>
+                <button
+                  type="button"
+                  className="doctor-prescription-header-action is-danger"
+                  disabled={acting}
+                  onClick={handleReissue}
+                >
+                  Hủy & tạo đơn thay thế
+                </button>
+                <button
+                  type="button"
+                  className="doctor-prescription-header-action is-danger"
+                  disabled={acting}
+                  onClick={handleVoid}
+                >
+                  Hủy đơn thuốc
+                </button>
+              </>
+            ) : null}
+            {!readOnly && expanded && isVoided ? (
               <button
                 type="button"
-                className="doctor-prescription-header-action"
-                onClick={() => setEditing(true)}
+                className="doctor-prescription-header-action is-primary"
+                disabled={acting}
+                onClick={handleCreateVersion}
               >
-                Chỉnh sửa đơn
+                {acting ? "Đang xử lý..." : "Tạo đơn thay thế"}
               </button>
-            )}
+            ) : null}
             <CollapseToggle
               expanded={expanded}
               label="kê đơn thuốc"
@@ -200,11 +381,53 @@ function PrescriptionForm({
         </header>
 
         <div className="doctor-prescription-view__body" hidden={!expanded}>
+          {hasPrescription ? (
+            <div className="prescription-lifecycle-meta">
+              <span>Phiên bản {initialPrescription.version_number || 1}</span>
+              {initialPrescription.status_source === "BACKFILL" ? (
+                <span>Dữ liệu cũ</span>
+              ) : null}
+              {isIssued ? (
+                <span>
+                  Phát hành:{" "}
+                  {initialPrescription.issued_at
+                    ? new Date(initialPrescription.issued_at).toLocaleString("vi-VN")
+                    : "Không xác định (dữ liệu cũ)"}
+                  {initialPrescription.issued_by_name
+                    ? ` · ${initialPrescription.issued_by_name}`
+                    : ""}
+                </span>
+              ) : null}
+              {isVoided ? (
+                <span>
+                  Hủy:{" "}
+                  {initialPrescription.voided_at
+                    ? new Date(initialPrescription.voided_at).toLocaleString("vi-VN")
+                    : "—"}
+                  {initialPrescription.voided_by_name
+                    ? ` · ${initialPrescription.voided_by_name}`
+                    : ""}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {isVoided && initialPrescription?.void_reason ? (
+            <p className="prescription-void-reason">
+              Lý do hủy: {initialPrescription.void_reason}
+            </p>
+          ) : null}
           <DoctorPrescriptionTable
             prescription={initialPrescription}
             emptyText="Chưa kê thuốc."
           />
         </div>
+
+        {hasPrescription ? (
+          <PrescriptionVersionHistory
+            versions={versions}
+            currentId={initialPrescription.id}
+          />
+        ) : null}
       </div>
     );
   }
@@ -217,6 +440,7 @@ function PrescriptionForm({
             <Pill size={19} />
           </span>
           <h3>Kê đơn thuốc</h3>
+          {statusBadge}
         </div>
         <div className="doctor-section-heading__actions">
           {!hasPrescription && onSkip && expanded && (
@@ -385,7 +609,7 @@ function PrescriptionForm({
               <aside className="doctor-prescription-total-card" aria-live="polite">
                 <span>Tổng tiền thuốc</span>
                 <strong>{Number(totalAmount).toLocaleString("vi-VN")} đ</strong>
-                <p>Chi phí thuốc sẽ được cập nhật sau khi lưu đơn thuốc.</p>
+                <p>Chi phí thuốc sẽ được cập nhật sau khi lưu đơn nháp.</p>
               </aside>
             </div>
 
@@ -407,7 +631,11 @@ function PrescriptionForm({
                   className="doctor-prescription-save-btn"
                   disabled={saving}
                 >
-                  {saving ? "Đang lưu..." : "Lưu đơn thuốc"}
+                  {saving
+                    ? "Đang lưu..."
+                    : hasPrescription
+                      ? "Lưu thay đổi"
+                      : "Lưu đơn nháp"}
                 </button>
               </div>
             </footer>

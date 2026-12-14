@@ -1,3 +1,26 @@
+const DEFAULT_STUN_URLS = ["stun:stun.l.google.com:19302"];
+
+function parseIceUrls(value) {
+  return (value || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function buildIceServers(env = {}) {
+  const stun = parseIceUrls(env.VITE_WEBRTC_STUN_URLS);
+  const turn = parseIceUrls(env.VITE_WEBRTC_TURN_URLS);
+  const servers = [{ urls: stun.length ? stun : DEFAULT_STUN_URLS }];
+  if (turn.length) {
+    servers.push({
+      urls: turn,
+      username: env.VITE_WEBRTC_TURN_USERNAME,
+      credential: env.VITE_WEBRTC_TURN_CREDENTIAL,
+    });
+  }
+  return servers;
+}
+
 export function getConsultationRoomState(appointment) {
   const isOnline = appointment?.consultation_type === "ONLINE";
   if (!isOnline) {

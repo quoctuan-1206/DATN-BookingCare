@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
+import PanelState from "../../components/ui/PanelState";
 import medicineService from "../../services/medicine.service";
 import { getApiErrorMessage } from "../../api/axios";
 
@@ -12,6 +13,7 @@ function Medicines() {
   const [reloadToken, setReloadToken] = useState(0);
   const [search, setSearch] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [error, setError] = useState("");
 
   const requestKey = `${keyword.trim()}|${reloadToken}`;
   const loading = appliedKey !== requestKey;
@@ -26,11 +28,12 @@ function Medicines() {
       .then((result) => {
         if (cancelled) return;
         setMedicines(result.data || []);
+        setError("");
         setAppliedKey(requestKey);
       })
       .catch((error) => {
         if (cancelled) return;
-        toast.error(getApiErrorMessage(error, "Không tải được danh sách thuốc"));
+        setError(getApiErrorMessage(error, "Không tải được danh sách thuốc"));
         setMedicines([]);
         setAppliedKey(requestKey);
       });
@@ -58,7 +61,7 @@ function Medicines() {
       <div className="admin-page">
         <div className="admin-page-header">
           <div>
-            <h3>Quản lý thuốc</h3>
+            <h2>Quản lý thuốc</h2>
             <p>Danh mục thuốc để bác sĩ kê đơn khi khám bệnh</p>
           </div>
           <div className="admin-page-actions">
@@ -78,6 +81,7 @@ function Medicines() {
               className="admin-input"
               type="text"
               placeholder="Tìm tên thuốc..."
+              aria-label="Tìm thuốc theo tên"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
@@ -95,21 +99,34 @@ function Medicines() {
 
           <div className="table-wrapper">
             {loading ? (
-              <p>Đang tải...</p>
+              <PanelState variant="loading" />
+            ) : error ? (
+              <PanelState
+                variant="error"
+                title="Không tải được thuốc"
+                description={error}
+                onRetry={() => setReloadToken((token) => token + 1)}
+              />
             ) : medicines.length === 0 ? (
-              <p>
-                Chưa có thuốc nào.{" "}
-                <Link to="/admin/medicines/create">Thêm thuốc đầu tiên</Link>
-              </p>
+              <PanelState
+                title="Chưa có thuốc"
+                description="Thêm thuốc đầu tiên để bắt đầu quản lý kho."
+                action={
+                  <Link to="/admin/medicines/create" className="portal-panel-state-retry">
+                    Thêm thuốc đầu tiên
+                  </Link>
+                }
+              />
             ) : (
               <table className="admin-table">
+                <caption className="sr-only">Danh sách thuốc</caption>
                 <thead>
                   <tr>
-                    <th>Tên thuốc</th>
-                    <th>Đơn vị</th>
-                    <th>Giá</th>
-                    <th>Mô tả</th>
-                    <th>Thao tác</th>
+                    <th scope="col">Tên thuốc</th>
+                    <th scope="col">Đơn vị</th>
+                    <th scope="col">Giá</th>
+                    <th scope="col">Mô tả</th>
+                    <th scope="col">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>

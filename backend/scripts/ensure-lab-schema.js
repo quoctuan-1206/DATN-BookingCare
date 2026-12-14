@@ -1,12 +1,30 @@
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
+import { getSystemRole } from "./system-roles.js";
 
 const prisma = new PrismaClient();
 
+// Role STAFF do scripts/bootstrap-roles.js tạo với ID cố định. Script này KHÔNG tự tạo role.
+async function assertStaffRoleBootstrapped() {
+  const expected = getSystemRole("STAFF");
+  const rows = await prisma.$queryRawUnsafe(
+    "SELECT id, name FROM roles WHERE name = ?",
+    expected.name,
+  );
+  const staff = rows.find((row) => row.name === expected.name);
+  if (!staff) {
+    throw new Error(
+      `Thiếu role STAFF (ID ${expected.id}). Chạy "npm run db:bootstrap:roles" trước khi chạy script này.`,
+    );
+  }
+  if (Number(staff.id) !== expected.id) {
+    throw new Error(
+      `Role STAFF đang có ID ${staff.id}, cần ID ${expected.id}. Dừng; không tự đổi ID. Xử lý thủ công rồi chạy lại.`,
+    );
+  }
+}
+
 const statements = [
-  `INSERT INTO roles (name, description)
-   VALUES ('STAFF', 'Nhân viên cận lâm sàng')
-   ON DUPLICATE KEY UPDATE description = VALUES(description)`,
   `CREATE TABLE IF NOT EXISTS lab_tests (
     id INT AUTO_INCREMENT PRIMARY KEY,
     service_type ENUM('LAB','XRAY','ULTRASOUND','ENDOSCOPY','ECG') NOT NULL DEFAULT 'LAB',
@@ -201,6 +219,8 @@ async function ensureIndex(table, indexName, definition) {
 }
 
 try {
+  await assertStaffRoleBootstrapped();
+
   for (const statement of statements) {
     await prisma.$executeRawUnsafe(statement);
   }

@@ -10,6 +10,9 @@ dotenv.config({
   path: path.resolve(__dirname, "../.env"),
 });
 
+const { validateVnpayStartupConfig } = await import("./config/vnpay.js");
+validateVnpayStartupConfig(process.env);
+
 const { default: app } = await import("./app.js");
 const { startPaymentExpirationJob } = await import("./jobs/payment-expiration.job.js");
 const { startAppointmentReminderJob } = await import("./jobs/appointment-reminder.job.js");

@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { Banknote, ChevronLeft, ChevronRight, RotateCcw, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
+import StatusBadge from "../../components/ui/StatusBadge";
 import paymentService from "../../services/payment.service";
 import { getApiErrorMessage } from "../../api/axios";
 import { useAuth } from "../../context/auth-context";
@@ -23,10 +24,10 @@ const STATUS_LABELS = {
 };
 
 const STATUS_TONES = {
-  PAID: { background: "#dcfce7", color: "#166534" },
-  UNPAID: { background: "#fef3c7", color: "#92400e" },
-  REFUNDED: { background: "#e0e7ff", color: "#3730a3" },
-  EXPIRED: { background: "#fee2e2", color: "#991b1b" },
+  PAID: "success",
+  UNPAID: "warning",
+  REFUNDED: "info",
+  EXPIRED: "danger",
 };
 
 const SOURCE_LABELS = {
@@ -140,7 +141,7 @@ function Payments() {
       <div className="admin-page">
         <div className="admin-page-header">
           <div>
-            <h3>Quản lý thanh toán</h3>
+            <h2>Quản lý thanh toán</h2>
             <p>Theo dõi giao dịch phí khám và cận lâm sàng trên hệ thống.</p>
           </div>
           <span style={{ fontWeight: 600 }}>{total.toLocaleString("vi-VN")} giao dịch</span>
@@ -237,22 +238,29 @@ function Payments() {
 
           <div className="table-wrapper">
             <table className="admin-table">
+              <caption className="sr-only">Danh sách giao dịch thanh toán</caption>
               <thead>
                 <tr>
-                  <th>Mã giao dịch</th>
-                  <th>Bệnh nhân</th>
-                  <th>Loại</th>
-                  <th>Cơ sở</th>
-                  <th>Số tiền</th>
-                  <th>Phương thức</th>
-                  <th>Trạng thái</th>
-                  <th>Thời gian</th>
+                  <th scope="col">Mã giao dịch</th>
+                  <th scope="col">Bệnh nhân</th>
+                  <th scope="col">Loại</th>
+                  <th scope="col">Cơ sở</th>
+                  <th scope="col">Số tiền</th>
+                  <th scope="col">Phương thức</th>
+                  <th scope="col">Trạng thái</th>
+                  <th scope="col">Thời gian</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
                     <td colSpan={8} style={{ textAlign: "center" }}>Đang tải giao dịch...</td>
+                  </tr>
+                ) : error ? (
+                  <tr>
+                    <td colSpan={8} style={{ textAlign: "center", color: "#991b1b" }}>
+                      Không tải được giao dịch.
+                    </td>
                   </tr>
                 ) : rows.length === 0 ? (
                   <tr>
@@ -283,18 +291,10 @@ function Payments() {
                       <td>{formatMoney(row.amount)}</td>
                       <td>{METHOD_LABELS[row.payment_method] || row.payment_method || "—"}</td>
                       <td>
-                        <span
-                          style={{
-                            display: "inline-block",
-                            padding: "4px 10px",
-                            borderRadius: 999,
-                            fontSize: 12,
-                            fontWeight: 600,
-                            ...(STATUS_TONES[row.payment_status] || {}),
-                          }}
-                        >
-                          {STATUS_LABELS[row.payment_status] || row.payment_status}
-                        </span>
+                        <StatusBadge
+                          tone={STATUS_TONES[row.payment_status] || "neutral"}
+                          label={STATUS_LABELS[row.payment_status] || row.payment_status}
+                        />
                       </td>
                       <td>{formatDateTime(row.paid_at || row.created_at)}</td>
                     </tr>

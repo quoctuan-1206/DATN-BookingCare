@@ -1,5 +1,7 @@
 import prisma from "../config/prisma.js";
 import { formatDateOnly, formatTimeOnly } from "../utils/datetime.js";
+import notificationService from "../services/notification.service.js";
+import auditLogService from "../services/audit-log.service.js";
 
 const ACTIVE_STATUSES = ["WAITING", "CONNECTING", "IN_PROGRESS"];
 const DEFAULT_GRACE_MINUTES = 30;
@@ -15,6 +17,9 @@ const defaultRepository = {
         started_at: true,
         appointments: {
           select: {
+            id: true,
+            booking_code: true,
+            patient_profiles: { select: { account_id: true } },
             schedules: { select: { work_date: true, end_time: true } },
           },
         },
@@ -27,7 +32,46 @@ const defaultRepository = {
       data,
     });
   },
+  async markAppointmentNoShow(appointmentId, now) {
+    const result = await prisma.appointments.updateMany({
+      where: { id: appointmentId, status: "CONFIRMED", consultation_type: "ONLINE" },
+      data: { status: "NO_SHOW", no_show_at: now, updated_at: now },
+    });
+    return result.count;
+  },
 };
+
+async function markNeverStartedAppointment(session, now, repository, { notifications, audit }) {
+  const appointment = session.appointments;
+  if (!appointment?.id || typeof repository.markAppointmentNoShow !== "function") return;
+
+  try {
+    const count = await repository.markAppointmentNoShow(appointment.id, now);
+    if (!count) return;
+
+    await audit.record({
+      userId: null,
+      action: "UPDATE",
+      resource: "APPOINTMENT",
+      resourceId: appointment.id,
+      oldValue: { status: "CONFIRMED" },
+      newValue: { status: "NO_SHOW" },
+      metadata: { source: "CONSULTATION_CLEANUP", reason: "SESSION_NEVER_STARTED" },
+    });
+
+    const accountId = appointment.patient_profiles?.account_id;
+    if (accountId) {
+      await notifications.notify(accountId, {
+        title: "Lịch tư vấn được ghi nhận vắng mặt",
+        content: `Buổi tư vấn ${appointment.booking_code || `#${appointment.id}`} không được bắt đầu nên đã được ghi nhận vắng mặt.`,
+        link: `/patient/appointments/${appointment.id}`,
+        type: "APPOINTMENT",
+      });
+    }
+  } catch (error) {
+    console.error("[ConsultationCleanupJob] Không thể cập nhật lịch vắng mặt:", error);
+  }
+}
 
 function sessionEndTime(session) {
   const schedule = session?.appointments?.schedules;
@@ -43,6 +87,8 @@ export async function closeStaleConsultationSessions({
   now = new Date(),
   repository = defaultRepository,
   graceMinutes = DEFAULT_GRACE_MINUTES,
+  notifications = notificationService,
+  audit = auditLogService,
 } = {}) {
   const sessions = await repository.findActiveSessions();
   let closed = 0;
@@ -69,7 +115,12 @@ export async function closeStaleConsultationSessions({
       ACTIVE_STATUSES,
       data,
     );
-    if (result?.count) closed += 1;
+    if (result?.count) {
+      closed += 1;
+      if (data.status === "CANCELLED") {
+        await markNeverStartedAppointment(session, now, repository, { notifications, audit });
+      }
+    }
   }
 
   return closed;

@@ -213,10 +213,15 @@ class PaymentRepository {
     paidAt = new Date(),
     now = new Date(),
   }) {
+    const normalizedTxnRef = typeof txnRef === "string" ? txnRef.trim() : "";
+    if (!normalizedTxnRef) {
+      return { success: false, code: "NOT_FOUND", message: "Order not found" };
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const invoice = await tx.invoices.findFirst({
         where: {
-          vnp_txn_ref: txnRef,
+          vnp_txn_ref: normalizedTxnRef,
           invoice_type: "CLINIC_FEE",
         },
         include: {
@@ -226,7 +231,7 @@ class PaymentRepository {
 
       if (!invoice) {
         const order = await tx.lab_orders.findFirst({
-          where: { vnp_txn_ref: txnRef, payment_amount: { not: null } },
+          where: { vnp_txn_ref: normalizedTxnRef, payment_amount: { not: null } },
           include: { patient_profiles: true },
         });
         if (!order) return { success: false, code: "NOT_FOUND", message: "Order not found" };

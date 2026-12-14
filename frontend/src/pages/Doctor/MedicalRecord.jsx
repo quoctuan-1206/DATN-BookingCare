@@ -7,6 +7,7 @@ import ClinicalRecordSection from "../../components/clinical/ClinicalRecordSecti
 import medicalRecordService from "../../services/medical-record.service";
 import clinicalService from "../../services/clinical.service";
 import { getApiErrorMessage } from "../../api/axios";
+import "../../styles/medical-record.css";
 
 function MedicalRecord() {
   const [records, setRecords] = useState([]);
@@ -72,6 +73,7 @@ function MedicalRecord() {
                     <th>Chẩn đoán</th>
                     <th>Đơn thuốc</th>
                     <th>Cận lâm sàng</th>
+                    <th>Trạng thái</th>
                     <th>Thao tác</th>
                   </tr>
                 </thead>
@@ -123,6 +125,13 @@ function MedicalRecord() {
                             )}
                           </td>
                           <td>
+                            <span
+                              className={`medical-record-status medical-record-status--${(item.status || "DRAFT").toLowerCase()}`}
+                            >
+                              {item.status_label || (item.status === "FINALIZED" ? "Đã xác nhận" : "Đang soạn")}
+                            </span>
+                          </td>
+                          <td>
                             <div
                               style={{
                                 display: "flex",
@@ -142,7 +151,7 @@ function MedicalRecord() {
 
                         {isExpanded && item.prescription ? (
                           <tr className="doctor-rx-expand-row">
-                            <td colSpan={7}>
+                            <td colSpan={8}>
                               <DoctorPrescriptionTable
                                 prescription={item.prescription}
                               />
@@ -152,7 +161,7 @@ function MedicalRecord() {
 
                         {isClinicalExpanded ? (
                           <tr className="doctor-rx-expand-row">
-                            <td colSpan={7}>
+                            <td colSpan={8}>
                               <ClinicalRecordSection
                                 orders={item.clinical_services || []}
                                 onOpenAttachment={openClinicalAttachment}

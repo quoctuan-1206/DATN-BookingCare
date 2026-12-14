@@ -1,4 +1,4 @@
-import axiosClient from "../api/axios";
+import axiosClient from "../api/axios.js";
 
 export function mapMedicalRecord(record) {
   if (!record) return null;
@@ -58,6 +58,31 @@ export const medicalRecordService = {
   update: async (id, payload) => {
     const res = await axiosClient.put(`/medical-records/${id}`, payload);
     return mapMedicalRecord(res.data?.data);
+  },
+
+  updateFollowUp: async (id, followUpDate) => {
+    const res = await axiosClient.patch(`/medical-records/${id}/follow-up`, {
+      follow_up_date: followUpDate,
+    });
+    return mapMedicalRecord(res.data?.data);
+  },
+
+  finalize: async (id) => {
+    const res = await axiosClient.post(`/medical-records/${id}/finalize`);
+    return mapMedicalRecord(res.data?.data);
+  },
+
+  getAddenda: async (id) => {
+    const res = await axiosClient.get(`/medical-records/${id}/addenda`);
+    return Array.isArray(res.data?.data) ? res.data.data : [];
+  },
+
+  createAddendum: async (id, payload) => {
+    const res = await axiosClient.post(
+      `/medical-records/${id}/addenda`,
+      payload,
+    );
+    return res.data?.data;
   },
 };
 

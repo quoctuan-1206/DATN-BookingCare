@@ -104,13 +104,21 @@ function ReadOnlyValue({ label, value, wide = false }) {
 
 export default function MedicalRecordForm({
   appointmentId,
+  appointmentStatus = null,
   initialRecord = null,
   onSaved,
   readOnly = false,
 }) {
   const hasRecord = Boolean(initialRecord?.id);
+  const recordStatus = initialRecord?.status || "DRAFT";
+  const isFinalized = recordStatus === "FINALIZED";
+  const isReadOnly = readOnly || isFinalized;
+  const requiresLateEntryReason =
+    !hasRecord && appointmentStatus === "COMPLETED";
   const [saving, setSaving] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const [expanded, setExpanded] = useState(true);
+  const [lateEntryReason, setLateEntryReason] = useState("");
   const [formData, setFormData] = useState(() => getInitialForm(initialRecord));
 
   const handleChange = (event) => {
@@ -120,55 +128,117 @@ export default function MedicalRecordForm({
 
   const handleCancel = () => {
     setFormData(getInitialForm(initialRecord));
+    if (!hasRecord) setLateEntryReason("");
   };
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  const buildPayload = () => {
+    const payload = Object.entries(formData).reduce((result, [key, value]) => {
+      const normalizedValue = String(value).trim();
+      return {
+        ...result,
+        [key]: numericFields.has(key)
+          ? normalizedValue === ""
+            ? null
+            : Number(normalizedValue)
+          : normalizedValue || null,
+      };
+    }, {});
 
+    // Giữ trường cũ để các màn hình đọc bệnh án hiện có tiếp tục hiển thị đánh giá.
+    payload.conclusion = payload.assessment;
+    return payload;
+  };
+
+  const saveRecord = async ({ silent = false } = {}) => {
     setSaving(true);
     try {
-      const payload = Object.entries(formData).reduce((result, [key, value]) => {
-        const normalizedValue = String(value).trim();
-        return {
-          ...result,
-          [key]: numericFields.has(key)
-            ? normalizedValue === ""
-              ? null
-              : Number(normalizedValue)
-            : normalizedValue || null,
-        };
-      }, {});
-
-      // Giữ trường cũ để các màn hình đọc bệnh án hiện có tiếp tục hiển thị đánh giá.
-      payload.conclusion = payload.assessment;
-
+      const payload = buildPayload();
       let savedRecord;
       if (hasRecord) {
         savedRecord = await medicalRecordService.update(initialRecord.id, payload);
-        toast.success("Đã cập nhật bệnh án");
+        if (!silent) toast.success("Đã cập nhật bệnh án");
       } else {
         savedRecord = await medicalRecordService.create({
           ...payload,
           appointment_id: Number(appointmentId),
+          ...(requiresLateEntryReason
+            ? { late_entry_reason: lateEntryReason.trim() }
+            : {}),
         });
-        toast.success("Đã lưu ghi nhận ban đầu. Bổ sung chẩn đoán sau khi có kết quả cận lâm sàng.");
+        if (!silent) {
+          toast.success("Đã lưu ghi nhận ban đầu. Bổ sung chẩn đoán sau khi có kết quả cận lâm sàng.");
+        }
       }
-
-      onSaved?.(savedRecord);
-    } catch (error) {
-      toast.error(getApiErrorMessage(error, "Không lưu được bệnh án"));
+      return savedRecord;
     } finally {
       setSaving(false);
     }
   };
 
-  if (readOnly) {
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    if (requiresLateEntryReason && !lateEntryReason.trim()) {
+      toast.error("Vui lòng nhập lý do ghi nhận bệnh án muộn");
+      return;
+    }
+
+    try {
+      const savedRecord = await saveRecord();
+      onSaved?.(savedRecord);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không lưu được bệnh án"));
+    }
+  };
+
+  const handleFinalize = async () => {
+    if (!hasRecord) return;
+
+    const ok = window.confirm(
+      "Hệ thống sẽ lưu các thay đổi hiện tại, sau đó xác nhận bệnh án. Sau khi xác nhận, nội dung gốc không thể sửa trực tiếp; chỉ có thể tạo bổ sung bệnh án. Tiếp tục?",
+    );
+    if (!ok) return;
+
+    setFinalizing(true);
+    try {
+      const savedRecord = await saveRecord({ silent: true });
+      onSaved?.(savedRecord);
+      const finalized = await medicalRecordService.finalize(initialRecord.id);
+      toast.success("Đã xác nhận bệnh án");
+      onSaved?.(finalized);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không xác nhận được bệnh án"));
+    } finally {
+      setFinalizing(false);
+    }
+  };
+
+  const statusBadge = (
+    <span
+      className={`medical-record-status medical-record-status--${recordStatus.toLowerCase()}`}
+    >
+      {recordStatus === "FINALIZED" ? "Đã xác nhận" : "Đang soạn"}
+    </span>
+  );
+
+  if (isReadOnly) {
     return (
       <section className="doctor-medical-record-view medical-record-component">
         <div className="medical-record-component__header">
           <div>
-            <h4>Hồ sơ bệnh án</h4>
+            <div className="medical-record-component__title-row">
+              <h4>Hồ sơ bệnh án</h4>
+              {statusBadge}
+            </div>
             <p>Thông tin thăm khám và đánh giá lâm sàng</p>
+            {isFinalized && initialRecord?.finalized_at ? (
+              <p className="medical-record-component__finalized-meta">
+                {initialRecord.finalized_by_name
+                  ? `Đã xác nhận bởi ${initialRecord.finalized_by_name} lúc `
+                  : "Đã xác nhận lúc "}
+                {new Date(initialRecord.finalized_at).toLocaleString("vi-VN")}
+              </p>
+            ) : null}
           </div>
           <CollapseToggle
             expanded={expanded}
@@ -191,6 +261,9 @@ export default function MedicalRecordForm({
           <ReadOnlyValue label="Chẩn đoán kèm theo" value={formData.secondary_diagnosis} wide />
           <ReadOnlyValue label="Đánh giá tình trạng bệnh" value={formData.assessment} wide />
           <ReadOnlyValue label="Ghi chú" value={formData.note} wide />
+          {initialRecord?.late_entry_reason ? (
+            <ReadOnlyValue label="Lý do ghi nhận muộn" value={initialRecord.late_entry_reason} wide />
+          ) : null}
         </div>
       </section>
     );
@@ -200,7 +273,10 @@ export default function MedicalRecordForm({
     <form className="doctor-medical-record-form medical-record-component" onSubmit={handleSubmit}>
       <div className="medical-record-component__header">
         <div>
-          <h4>Hồ sơ bệnh án</h4>
+          <div className="medical-record-component__title-row">
+            <h4>Hồ sơ bệnh án</h4>
+            {statusBadge}
+          </div>
           <p>Thông tin thăm khám và đánh giá lâm sàng</p>
         </div>
         <CollapseToggle
@@ -325,21 +401,57 @@ export default function MedicalRecordForm({
               onChange={handleChange}
             />
           </section>
+
+          {requiresLateEntryReason ? (
+            <section
+              className="medical-record-form-section"
+              style={{ gridColumn: "1 / -1" }}
+            >
+              <SectionTitle number="07">Lý do ghi nhận muộn</SectionTitle>
+              <p className="doctor-appointment-action-note">
+                Lịch hẹn đã hoàn thành. Vui lòng ghi rõ lý do bệnh án được ghi nhận sau khi kết thúc lượt khám.
+              </p>
+              <div className="medical-record-form-textarea">
+                <textarea
+                  id="medical-record-late-entry-reason"
+                  name="late_entry_reason"
+                  rows={3}
+                  maxLength={2000}
+                  value={lateEntryReason}
+                  placeholder="VD: Bổ sung hồ sơ giấy sau khi lịch hẹn đã hoàn thành"
+                  onChange={(event) => setLateEntryReason(event.target.value)}
+                />
+                <span className="medical-record-form-counter">
+                  {lateEntryReason.length}/2000
+                </span>
+              </div>
+            </section>
+          ) : null}
         </div>
 
         <div className="medical-record-form-actions">
           <button
             type="button"
             className="medical-record-form-cancel"
-            disabled={saving}
+            disabled={saving || finalizing}
             onClick={handleCancel}
           >
             Hủy
           </button>
+          {hasRecord ? (
+            <button
+              type="button"
+              className="medical-record-form-finalize"
+              disabled={saving || finalizing}
+              onClick={handleFinalize}
+            >
+              {finalizing ? "Đang xác nhận..." : "Xác nhận bệnh án"}
+            </button>
+          ) : null}
           <button
             type="submit"
             className="medical-record-form-save"
-            disabled={saving}
+            disabled={saving || finalizing}
           >
             <Save size={17} />
             {saving

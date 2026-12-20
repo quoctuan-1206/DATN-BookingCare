@@ -6,7 +6,6 @@ import labController from "../src/controllers/lab.controller.js";
 import auditLogService from "../src/services/audit-log.service.js";
 
 const patient = { id: 10, role: { name: "Patient" } };
-const otherPatient = { id: 99, role: { name: "Patient" } };
 const originalFindOrderById = labRepository.findOrderById;
 const originalFindAttachmentById = labRepository.findAttachmentById;
 const originalGetAttachmentFile = labService.getAttachmentFile;

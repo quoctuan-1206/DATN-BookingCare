@@ -4,7 +4,7 @@ import prisma from "../config/prisma.js";
 // Loại bỏ password khỏi object user gắn vào req.user
 function stripPassword(user) {
   if (!user) return null;
-  const { password, ...safeUser } = user;
+  const { password: _password, ...safeUser } = user;
   return safeUser;
 }
 
@@ -51,7 +51,7 @@ export async function verifyAccessTokenMiddleware(req, res, next) {
 
     req.user = stripPassword(user);
     next();
-  } catch (error) {
+  } catch (_error) {
     return res.status(401).json({
       success: false,
       message: "Invalid or expired access token",
@@ -77,7 +77,7 @@ export async function optionalAuth(req, res, next) {
     });
 
     req.user = user?.is_active ? stripPassword(user) : null;
-  } catch (error) {
+  } catch (_error) {
     req.user = null;
   }
 

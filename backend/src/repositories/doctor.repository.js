@@ -158,7 +158,7 @@ class DoctorRepository {
       });
 
       // 2. Tạo hồ sơ bác sĩ (doctor_profiles)
-      const profile = await tx.doctor_profiles.create({
+      await tx.doctor_profiles.create({
         data: {
           user_id: user.id,
           ...profileData,
@@ -166,9 +166,8 @@ class DoctorRepository {
       });
 
       // 3. Tạo nơi làm việc (doctor_workplaces) nếu có phòng khám và chuyên khoa
-      let workplace = null;
       if (workplaceData && workplaceData.clinic_id && workplaceData.specialty_id) {
-        workplace = await tx.doctor_workplaces.create({
+        await tx.doctor_workplaces.create({
           data: {
             doctor_id: user.id,
             clinic_id: workplaceData.clinic_id,

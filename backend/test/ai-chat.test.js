@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import { buildChatContext, MAX_CONTEXT_CHARS } from "../src/modules/ai/context/context.builder.js";
 import { generateChatAnswer, ChatGenerationError } from "../src/modules/ai/generation/answer.generator.js";
-import { CHAT_SYSTEM_INSTRUCTION, makeChatGenerationInput } from "../src/modules/ai/generation/answer.prompt.js";
+import { CHAT_SYSTEM_INSTRUCTION } from "../src/modules/ai/generation/answer.prompt.js";
 import { AiService } from "../src/services/ai.service.js";
 import aiService from "../src/services/ai.service.js";
 import aiRoutes from "../src/routes/ai.routes.js";
@@ -215,7 +215,7 @@ test("emergency symptoms receive immediate deterministic guidance without retrie
 
 test("POST /chat validates the body and returns only the structured public response", async () => {
   const originalChat = aiService.chat;
-  aiService.chat = async (message) => ({ answer: "Xin chào", answerOrigin: "GEMINI", intent: "GENERAL", retrievalMode: "NONE", sources: [], suggestions: [] });
+  aiService.chat = async (_message) => ({ answer: "Xin chào", answerOrigin: "GEMINI", intent: "GENERAL", retrievalMode: "NONE", sources: [], suggestions: [] });
   const app = express();
   app.use(express.json());
   app.use("/api/ai", aiRoutes);

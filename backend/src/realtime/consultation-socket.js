@@ -49,7 +49,7 @@ export function attachConsultationSocket(httpServer) {
       const decoded = verifyAccessToken(token);
       const user = await prisma.users.findUnique({ where: { id: decoded.id }, include: { role: true } });
       if (!user?.is_active || !["Patient", "Doctor"].includes(user.role?.name)) return next(new Error("unauthorized"));
-      const { password, ...safeUser } = user;
+      const { password: _password, ...safeUser } = user;
       socket.data.user = safeUser;
       socket.data.tokenExpiry = decoded.exp ? decoded.exp * 1000 : null;
       next();

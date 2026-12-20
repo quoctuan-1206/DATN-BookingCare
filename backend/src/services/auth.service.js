@@ -62,7 +62,7 @@ function assertNotLocked(limiter, key) {
 // Loại bỏ password khỏi object user trước khi trả về client
 function sanitizeUser(user) {
   if (!user) return null;
-  const { password, ...safeUser } = user;
+  const { password: _password, ...safeUser } = user;
   return safeUser;
 }
 
@@ -266,7 +266,7 @@ export async function refreshToken(oldRefreshToken) {
   let decoded;
   try {
     decoded = verifyRefreshToken(oldRefreshToken);
-  } catch (error) {
+  } catch (_error) {
     await deleteRefreshToken(oldRefreshToken);
     throw Object.assign(new Error("Refresh token expired"), {
       statusCode: 401,
@@ -348,7 +348,7 @@ export async function forgotPassword(email, {
     expires_at: new Date(Date.now() + expiresMinutes * 60 * 1000),
   });
 
-  let delivery = "SENT";
+  let delivery;
   let deliveryError = null;
   try {
     delivery = await sendOtp(email, otp, { expiresMinutes });

@@ -247,7 +247,6 @@ test("handleIpn confirms valid IPN with RspCode 00", async () => {
   urlObj.searchParams.set("vnp_TransactionNo", "14892020");
 
   // Sign properly
-  const { verifyVnpaySignature } = await import("../src/utils/vnpay.js");
   const crypto = await import("node:crypto");
   const sortedKeys = Array.from(urlObj.searchParams.keys())
     .filter((k) => k !== "vnp_SecureHash" && k !== "vnp_SecureHashType")

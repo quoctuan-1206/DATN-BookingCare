@@ -7,16 +7,6 @@ import { PATIENT_GUIDES } from "./patient-guides.js";
 import { KNOWLEDGE_SOURCE_TYPES, MAX_KNOWLEDGE_RESULTS, MAX_KNOWLEDGE_CANDIDATES, MIN_KNOWLEDGE_SCORE } from "./knowledge.constants.js";
 
 export { KNOWLEDGE_SOURCE_TYPES, MAX_KNOWLEDGE_RESULTS, MAX_KNOWLEDGE_CANDIDATES };
-const SEARCH_FIELDS = ["title", "description", "slug", "content_markdown", "content_html"];
-
-function buildCandidateWhere(query) {
-  const terms = [...new Set(tokenizeKnowledgeText(query, { removeStopWords: true }))].slice(0, 6);
-  const where = { is_active: true, is_published: true, article_type: "NEWS" };
-  if (terms.length) {
-    where.OR = terms.flatMap((term) => SEARCH_FIELDS.map((field) => ({ [field]: { contains: term } })));
-  }
-  return where;
-}
 
 function isRequestedSource(sourceTypes, type) {
   return !sourceTypes || sourceTypes.includes(type);

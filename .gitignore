@@ -42,3 +42,6 @@ coverage
 
 # AI skill (UI UX Pro Max) - local only
 .opencode/
+
+# Database backups
+backup/

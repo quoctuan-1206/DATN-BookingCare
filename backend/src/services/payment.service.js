@@ -305,7 +305,7 @@ class PaymentService {
     }
 
     const search = typeof query.search === "string" ? query.search.trim() : "";
-    let rows = [];
+    let rows;
 
     if (
       typeof this.repository.supportsDbPagination === "function" &&
@@ -641,7 +641,7 @@ class PaymentService {
   }
 
   // Tra cứu trạng thái thanh toán tiền thuốc theo prescriptionId
-  async getMedicinePaymentStatus(user, prescriptionId, now = new Date()) {
+  async getMedicinePaymentStatus(user, prescriptionId, _now = new Date()) {
     const id = this.parseId(prescriptionId);
     const prescription = await this.repository.findIssuedPrescriptionForPayment(id);
 

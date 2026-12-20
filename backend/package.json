@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
+    "lint": "eslint .",
     "test": "node --test",
     "check:clinical-permissions": "node scripts/check-clinical-permissions.js",
     "db:migrate:deploy": "prisma migrate deploy",
@@ -31,6 +32,9 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "nodemon": "^3.1.14"
   }
 }

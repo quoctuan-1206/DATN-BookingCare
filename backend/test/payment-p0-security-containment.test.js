@@ -10,7 +10,6 @@ import {
   validateVnpayStartupConfig,
 } from "../src/config/vnpay.js";
 import {
-  buildPaymentUrl,
   verifyVnpaySignature,
 } from "../src/utils/vnpay.js";
 import { PaymentService } from "../src/services/payment.service.js";

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { Banknote, ChevronLeft, ChevronRight, RotateCcw, Search } from "lucide-react";
+import { Banknote, ChevronLeft, ChevronRight, Download, RefreshCw, RotateCcw, Search, Undo2 } from "lucide-react";
 import toast from "react-hot-toast";
 import AdminLayout from "../../components/admin/layout/AdminLayout";
 import StatusBadge from "../../components/ui/StatusBadge";
@@ -33,6 +33,7 @@ const STATUS_TONES = {
 const SOURCE_LABELS = {
   CLINIC: "Phí khám",
   CLINICAL: "Cận lâm sàng",
+  MEDICINE: "Tiền thuốc",
 };
 
 const METHOD_LABELS = {
@@ -81,9 +82,16 @@ function Payments() {
   const [pagination, setPagination] = useState({ total: 0, page: 1, limit: 20, total_pages: 0 });
   const [error, setError] = useState("");
   const [appliedKey, setAppliedKey] = useState(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [actionId, setActionId] = useState(null);
+  const [refundTarget, setRefundTarget] = useState(null);
+  const [refundReason, setRefundReason] = useState("");
+  const [refundMode, setRefundMode] = useState("AUTO");
+  const [refunding, setRefunding] = useState(false);
 
   const params = useMemo(() => buildParams(filters, page, limit), [filters, page, limit]);
-  const requestKey = JSON.stringify(params);
+  const requestKey = `${JSON.stringify(params)}::${reloadTick}`;
   const loading = isAdmin && appliedKey !== requestKey;
 
   useEffect(() => {
@@ -129,6 +137,80 @@ function Payments() {
     setPage(1);
   };
 
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      const exportParams = buildParams(filters, 1, 100);
+      delete exportParams.page;
+      delete exportParams.limit;
+      const blob = await paymentService.exportTransactionsCsv(exportParams);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `doi-soat-thanh-toan-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success("Đã xuất file CSV đối soát");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Không thể xuất file CSV"));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleQueryTransaction = async (row) => {
+    setActionId(row.id);
+    try {
+      const res = await paymentService.queryTransaction(row.source, row.source_id);
+      if (res?.synced) {
+        toast.success(res.message || "Đã đồng bộ thanh toán từ VNPAY");
+        setReloadTick((t) => t + 1);
+      } else {
+        toast(res?.message || "Giao dịch chưa được thanh toán trên VNPAY");
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Không thể truy vấn giao dịch từ VNPAY"));
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const openRefundModal = (row) => {
+    setRefundTarget(row);
+    setRefundReason("");
+    setRefundMode(row.payment_method === "VNPAY" ? "AUTO" : "MANUAL");
+  };
+
+  const handleSubmitRefund = async (event) => {
+    event.preventDefault();
+    if (!refundTarget) return;
+    if (refundReason.trim().length < 3) {
+      toast.error("Vui lòng nhập lý do hoàn tiền (tối thiểu 3 ký tự)");
+      return;
+    }
+    setRefunding(true);
+    try {
+      const res = await paymentService.refundTransaction(
+        refundTarget.source,
+        refundTarget.source_id,
+        { reason: refundReason.trim(), mode: refundMode },
+      );
+      toast.success(
+        res?.mode === "VNPAY_API"
+          ? "Đã gửi yêu cầu hoàn tiền qua VNPAY thành công"
+          : "Đã xác nhận hoàn tiền thủ công thành công",
+      );
+      setRefundTarget(null);
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Không thể hoàn tiền giao dịch"));
+    } finally {
+      setRefunding(false);
+    }
+  };
+
   if (authLoading) return null;
   if (!user) return <Navigate to="/login" replace />;
   if (!isAdmin) return <Navigate to="/unauthorized" replace />;
@@ -142,9 +224,20 @@ function Payments() {
         <div className="admin-page-header">
           <div>
             <h2>Quản lý thanh toán</h2>
-            <p>Theo dõi giao dịch phí khám và cận lâm sàng trên hệ thống.</p>
+            <p>Theo dõi giao dịch phí khám, tiền thuốc và cận lâm sàng trên hệ thống.</p>
           </div>
-          <span style={{ fontWeight: 600 }}>{total.toLocaleString("vi-VN")} giao dịch</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span style={{ fontWeight: 600 }}>{total.toLocaleString("vi-VN")} giao dịch</span>
+            <button
+              type="button"
+              className="admin-btn admin-btn-secondary"
+              onClick={handleExportCsv}
+              disabled={exporting}
+            >
+              <Download size={16} />
+              {exporting ? "Đang xuất..." : "Xuất CSV"}
+            </button>
+          </div>
         </div>
 
         <div className="dashboard-card">
@@ -182,6 +275,7 @@ function Payments() {
                 <option value="ALL">Tất cả</option>
                 <option value="CLINIC">Phí khám</option>
                 <option value="CLINICAL">Cận lâm sàng</option>
+                <option value="MEDICINE">Tiền thuốc</option>
               </select>
             </label>
 
@@ -249,22 +343,23 @@ function Payments() {
                   <th scope="col">Phương thức</th>
                   <th scope="col">Trạng thái</th>
                   <th scope="col">Thời gian</th>
+                  <th scope="col">Thao tác</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={8} style={{ textAlign: "center" }}>Đang tải giao dịch...</td>
+                    <td colSpan={9} style={{ textAlign: "center" }}>Đang tải giao dịch...</td>
                   </tr>
                 ) : error ? (
                   <tr>
-                    <td colSpan={8} style={{ textAlign: "center", color: "#991b1b" }}>
+                    <td colSpan={9} style={{ textAlign: "center", color: "#991b1b" }}>
                       Không tải được giao dịch.
                     </td>
                   </tr>
                 ) : rows.length === 0 ? (
                   <tr>
-                    <td colSpan={8} style={{ textAlign: "center", color: "#6b7280" }}>
+                    <td colSpan={9} style={{ textAlign: "center", color: "#6b7280" }}>
                       <Banknote size={28} aria-hidden="true" style={{ display: "block", margin: "0 auto 8px" }} />
                       Không có giao dịch phù hợp.
                     </td>
@@ -297,6 +392,35 @@ function Payments() {
                         />
                       </td>
                       <td>{formatDateTime(row.paid_at || row.created_at)}</td>
+                      <td>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          {(row.payment_status === "UNPAID" || row.payment_status === "EXPIRED") && (
+                            <button
+                              type="button"
+                              className="admin-btn admin-btn-secondary"
+                              style={{ padding: "4px 8px", fontSize: 12 }}
+                              disabled={actionId === row.id}
+                              onClick={() => handleQueryTransaction(row)}
+                              title="Truy vấn trạng thái từ VNPAY (querydr)"
+                            >
+                              <RefreshCw size={13} />
+                              {actionId === row.id ? "Đang kiểm tra..." : "Đồng bộ VNPAY"}
+                            </button>
+                          )}
+                          {row.payment_status === "PAID" && (
+                            <button
+                              type="button"
+                              className="admin-btn admin-btn-secondary"
+                              style={{ padding: "4px 8px", fontSize: 12, color: "#b91c1c" }}
+                              onClick={() => openRefundModal(row)}
+                              title="Hoàn tiền giao dịch"
+                            >
+                              <Undo2 size={13} />
+                              Hoàn tiền
+                            </button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   ))
                 )}
@@ -352,6 +476,78 @@ function Payments() {
           </div>
         </div>
       </div>
+
+      {refundTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.45)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            padding: 16,
+          }}
+        >
+          <div
+            className="dashboard-card"
+            style={{ width: "100%", maxWidth: 460, padding: 20, background: "#fff" }}
+          >
+            <h3 style={{ marginTop: 0 }}>Hoàn tiền giao dịch {refundTarget.reference}</h3>
+            <p style={{ color: "#4b5563", fontSize: 14 }}>
+              Số tiền hoàn: <strong>{formatMoney(refundTarget.amount)}</strong> — Bệnh nhân:{" "}
+              <strong>{refundTarget.patient_name || "—"}</strong>
+            </p>
+            <form onSubmit={handleSubmitRefund} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <span>Hình thức hoàn tiền</span>
+                <select
+                  className="admin-input"
+                  value={refundMode}
+                  onChange={(e) => setRefundMode(e.target.value)}
+                >
+                  <option value="AUTO">Gọi API VNPAY Refund (tự động)</option>
+                  <option value="MANUAL">Xác nhận hoàn tiền thủ công (đối soát nội bộ)</option>
+                </select>
+              </label>
+
+              <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <span>Lý do hoàn tiền</span>
+                <textarea
+                  className="admin-input"
+                  rows={3}
+                  required
+                  minLength={3}
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  placeholder="Ví dụ: Bệnh nhân hủy lịch hợp lệ trước giờ khám..."
+                />
+              </label>
+
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-secondary"
+                  disabled={refunding}
+                  onClick={() => setRefundTarget(null)}
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="admin-btn admin-btn-primary"
+                  disabled={refunding}
+                >
+                  {refunding ? "Đang xử lý..." : "Xác nhận hoàn tiền"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </AdminLayout>
   );
 }

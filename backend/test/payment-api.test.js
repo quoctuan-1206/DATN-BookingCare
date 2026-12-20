@@ -338,6 +338,82 @@ test("handleReturn redirects appropriately based on signature and response code"
 
   const failResult = await service.handleReturn(Object.fromEntries(failedParams));
   assert.equal(failResult, "http://localhost:5173/payment/result?status=failed&invoiceId=42");
+  assert.equal(repo.currentInvoice.payment_status, "UNPAID");
+});
+
+test("handleReturn settles unpaid invoice immediately via querydr or signed sandbox return", async () => {
+  const crypto = await import("node:crypto");
+
+  const repo1 = createMockRepo();
+  repo1.currentInvoice.vnp_txn_ref = "INV4220260925100000ABCDEF";
+  const service1 = new PaymentService({
+    config: { ...config, gatewayMode: "sandbox", environment: "development" },
+    repository: repo1,
+    httpPost: async (_url, payload) => {
+      assert.equal(payload.vnp_TransactionDate, "20260925100000");
+      return {
+        vnp_ResponseCode: "00",
+        vnp_TransactionStatus: "00",
+        vnp_Amount: "15000000",
+        vnp_TransactionNo: "14899999",
+      };
+    },
+  });
+
+  const returnParams1 = new URLSearchParams({
+    vnp_TxnRef: "INV4220260925100000ABCDEF",
+    vnp_ResponseCode: "00",
+    vnp_TransactionStatus: "00",
+    vnp_Amount: "15000000",
+    vnp_TransactionNo: "14899999",
+  });
+  const keys1 = Array.from(returnParams1.keys()).sort((a, b) => a.localeCompare(b));
+  const signData1 = keys1.map((k) => `${k}=${returnParams1.get(k)}`).join("&");
+  returnParams1.set(
+    "vnp_SecureHash",
+    crypto.createHmac("sha512", config.hashSecret).update(Buffer.from(signData1, "utf-8")).digest("hex"),
+  );
+
+  const redirect1 = await service1.handleReturn(
+    Object.fromEntries(returnParams1),
+    "127.0.0.1",
+    new Date("2026-09-25T03:02:00.000Z"),
+  );
+  assert.equal(redirect1, "http://localhost:5173/payment/result?invoiceId=42");
+  assert.equal(repo1.currentInvoice.payment_status, "PAID");
+  assert.equal(repo1.currentInvoice.transaction_id, "14899999");
+
+  const repo2 = createMockRepo();
+  repo2.currentInvoice.vnp_txn_ref = "INV4220260925100000FEDCBA";
+  const service2 = new PaymentService({
+    config: { ...config, gatewayMode: "sandbox", environment: "development" },
+    repository: repo2,
+    httpPost: async () => {
+      throw new Error("sandbox querydr lag");
+    },
+  });
+  const returnParams2 = new URLSearchParams({
+    vnp_TxnRef: "INV4220260925100000FEDCBA",
+    vnp_ResponseCode: "00",
+    vnp_TransactionStatus: "00",
+    vnp_Amount: "15000000",
+    vnp_TransactionNo: "14888888",
+  });
+  const keys2 = Array.from(returnParams2.keys()).sort((a, b) => a.localeCompare(b));
+  const signData2 = keys2.map((k) => `${k}=${returnParams2.get(k)}`).join("&");
+  returnParams2.set(
+    "vnp_SecureHash",
+    crypto.createHmac("sha512", config.hashSecret).update(Buffer.from(signData2, "utf-8")).digest("hex"),
+  );
+
+  const redirect2 = await service2.handleReturn(
+    Object.fromEntries(returnParams2),
+    "127.0.0.1",
+    new Date("2026-09-25T03:02:00.000Z"),
+  );
+  assert.equal(redirect2, "http://localhost:5173/payment/result?invoiceId=42");
+  assert.equal(repo2.currentInvoice.payment_status, "PAID");
+  assert.equal(repo2.currentInvoice.transaction_id, "14888888");
 });
 
 test("PaymentController.handleIpn returns HTTP 200 with JSON", async () => {
@@ -470,99 +546,4 @@ test("PaymentController.getPaymentStatus sends status 200 and data", async () =>
   } finally {
     paymentService.getPaymentStatus = originalGetStatus;
   }
-});
-
-test("createPaymentUrl generates mock gateway URL when isMock is true in development", async () => {
-  const repo = createMockRepo();
-  const mockConfig = { ...config, isMock: true, environment: "development" };
-  const service = new PaymentService({ config: mockConfig, repository: repo });
-  const patient = { id: 1, role: { name: "Patient" } };
-
-  const result = await service.createPaymentUrl(
-    patient,
-    42,
-    "127.0.0.1",
-    new Date("2026-09-25T03:00:00.000Z"),
-  );
-
-  assert.ok(result.payment_url.includes("/payment/mock-gateway?"));
-  assert.ok(result.payment_url.includes("invoiceId=42"));
-  assert.match(result.txn_ref, /^MOCK_INV/);
-});
-
-test("mockCompletePayment rejects with 404 by default when isMock is not explicitly true", async () => {
-  const repo = createMockRepo();
-  const service = new PaymentService({ config, repository: repo });
-  const patient = { id: 1, role: { name: "Patient" } };
-
-  await assert.rejects(
-    () =>
-      service.mockCompletePayment(
-        patient,
-        42,
-        new Date("2026-09-25T03:00:00.000Z"),
-      ),
-    (err) => {
-      assert.equal(err.statusCode, 404);
-      return true;
-    },
-  );
-  assert.equal(repo.currentInvoice.payment_status, "UNPAID");
-});
-
-test("mockCompletePayment marks invoice paid with identifiable mock transaction in explicit dev mock mode", async () => {
-  const repo = createMockRepo();
-  const devMockConfig = { ...config, isMock: true, environment: "development" };
-  const service = new PaymentService({ config: devMockConfig, repository: repo });
-  const patient = { id: 1, role: { name: "Patient" } };
-
-  const result = await service.mockCompletePayment(
-    patient,
-    42,
-    new Date("2026-09-25T03:00:00.000Z"),
-  );
-
-  assert.equal(result.success, true);
-  assert.equal(result.is_mock, true);
-  assert.equal(repo.currentInvoice.payment_status, "PAID");
-  assert.match(repo.currentInvoice.transaction_id, /^MOCK_DEV_INV_42_/);
-  assert.match(repo.currentInvoice.vnp_txn_ref, /^MOCK_INV/);
-});
-
-test("mock payment emits success and failure notifications for the invoice owner in dev mock mode", async () => {
-  const devMockConfig = { ...config, isMock: true, environment: "development" };
-  const successRepo = createMockRepo();
-  const successNotifications = [];
-  const successService = new PaymentService({
-    config: devMockConfig,
-    repository: successRepo,
-    notifications: {
-      notifyOnce: async (userId, payload) =>
-        successNotifications.push({ userId, ...payload }),
-    },
-  });
-  const patient = { id: 1, role: { name: "Patient" } };
-
-  await successService.mockCompletePayment(
-    patient,
-    42,
-    new Date("2026-09-25T03:00:00.000Z"),
-  );
-  assert.equal(successNotifications.length, 1);
-  assert.equal(successNotifications[0].type, "PAYMENT_SUCCESS");
-
-  const failureRepo = createMockRepo();
-  const failureNotifications = [];
-  const failureService = new PaymentService({
-    config: devMockConfig,
-    repository: failureRepo,
-    notifications: {
-      notifyOnce: async (userId, payload) =>
-        failureNotifications.push({ userId, ...payload }),
-    },
-  });
-  await failureService.mockFailPayment(patient, 42);
-  assert.equal(failureNotifications.length, 1);
-  assert.equal(failureNotifications[0].type, "PAYMENT_FAILED");
-  assert.equal(failureNotifications[0].userId, 1);
 });

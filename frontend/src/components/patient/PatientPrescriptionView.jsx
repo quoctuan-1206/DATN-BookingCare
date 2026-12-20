@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
-import { Pill } from "lucide-react";
+import { CreditCard, Pill } from "lucide-react";
+import toast from "react-hot-toast";
 import prescriptionService, {
   PRESCRIPTION_STATUS_LABEL,
 } from "../../services/prescription.service";
+import paymentService from "../../services/payment.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function PatientPrescriptionView({ medicalRecordId, hasPrescription = false }) {
   const [prescription, setPrescription] = useState(null);
   const [loading, setLoading] = useState(Boolean(hasPrescription && medicalRecordId));
   const [error, setError] = useState("");
+  const [paymentStatus, setPaymentStatus] = useState(null);
+  const [paying, setPaying] = useState(false);
 
   useEffect(() => {
     if (!medicalRecordId || !hasPrescription) return undefined;
@@ -22,6 +26,14 @@ function PatientPrescriptionView({ medicalRecordId, hasPrescription = false }) {
           setPrescription(data);
           setError("");
           setLoading(false);
+          if (data?.id && data?.status === "ISSUED" && Number(data?.total_amount || 0) > 0) {
+            paymentService
+              .getMedicineStatus(data.id)
+              .then((statusData) => {
+                if (!cancelled) setPaymentStatus(statusData || null);
+              })
+              .catch(() => {});
+          }
         }
       })
       .catch((err) => {
@@ -128,6 +140,62 @@ function PatientPrescriptionView({ medicalRecordId, hasPrescription = false }) {
               {Number(prescription.total_amount || 0).toLocaleString("vi-VN")} đ
             </strong>
           </p>
+
+          {prescription.status === "ISSUED" && Number(prescription.total_amount || 0) > 0 && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: 12,
+                marginTop: 12,
+                paddingTop: 12,
+                borderTop: "1px solid #e5e7eb",
+              }}
+            >
+              <div>
+                <strong>Thanh toán tiền thuốc: </strong>
+                {paymentStatus?.payment_status === "PAID" ? (
+                  <span style={{ color: "#15803d", fontWeight: 600 }}>
+                    Đã thanh toán
+                    {paymentStatus?.transaction_id ? ` (GD: ${paymentStatus.transaction_id})` : ""}
+                  </span>
+                ) : paymentStatus?.payment_status === "REFUNDED" ? (
+                  <span style={{ color: "#0369a1", fontWeight: 600 }}>Đã hoàn tiền</span>
+                ) : (
+                  <span style={{ color: "#b45309", fontWeight: 600 }}>Chưa thanh toán</span>
+                )}
+              </div>
+
+              {paymentStatus?.can_pay && (
+                <button
+                  type="button"
+                  className="patient-profile-save-btn"
+                  style={{ marginTop: 0, display: "inline-flex", alignItems: "center", gap: 8 }}
+                  disabled={paying}
+                  onClick={async () => {
+                    setPaying(true);
+                    try {
+                      const res = await paymentService.createMedicinePaymentUrl(prescription.id);
+                      if (res?.payment_url) {
+                        window.location.assign(res.payment_url);
+                      } else {
+                        toast.error("Không nhận được link thanh toán VNPAY");
+                      }
+                    } catch (err) {
+                      toast.error(getApiErrorMessage(err, "Không thể tạo thanh toán đơn thuốc"));
+                    } finally {
+                      setPaying(false);
+                    }
+                  }}
+                >
+                  <CreditCard size={16} />
+                  {paying ? "Đang chuyển đến VNPAY..." : "Thanh toán đơn thuốc (VNPAY)"}
+                </button>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>

@@ -1,3 +1,27 @@
+// Thiết lập các HTTP security headers cơ bản cho toàn bộ API và tài nguyên tĩnh.
+export function applySecurityHeaders(req, res, next) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-DNS-Prefetch-Control", "off");
+  res.setHeader("X-Download-Options", "noopen");
+  res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+
+  if (req.secure || req.headers["x-forwarded-proto"] === "https") {
+    res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+  }
+
+  next();
+}
+
+// Chặn thực thi script nếu có tệp HTML/SVG trong thư mục /uploads công khai.
+export function hardenStaticUploads(_req, res, next) {
+  res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  next();
+}
+
 // Dữ liệu y tế và tệp kết quả không được lưu trong cache dùng chung hoặc cache trình duyệt.
 export function preventSensitiveCaching(_req, res, next) {
   res.setHeader("Cache-Control", "private, no-store, max-age=0");

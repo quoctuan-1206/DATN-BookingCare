@@ -35,6 +35,7 @@ function PaymentResult() {
       key={targetKey}
       invoiceId={invoiceId}
       clinicalOrderId={clinicalOrderId}
+      statusParam={statusParam}
       invalidStatus={invalidStatus}
       targetKey={targetKey}
     />
@@ -44,6 +45,7 @@ function PaymentResult() {
 function PaymentResultContent({
   invoiceId,
   clinicalOrderId,
+  statusParam,
   invalidStatus,
   targetKey,
 }) {
@@ -109,6 +111,23 @@ function PaymentResultContent({
     activeKeyRef.current = targetKey;
     stopPolling();
 
+    // Chủ động kích hoạt đồng bộ querydr 1 lần ở nền nếu giao dịch chưa có status=failed,
+    // đảm bảo môi trường local (không có ngrok IPN) chốt PAID ngay lập tức.
+    if (statusParam !== "failed") {
+      const syncPromise = clinicalOrderId
+        ? paymentService.queryTransaction("clinical", clinicalOrderId)
+        : paymentService.queryTransaction("clinic", invoiceId);
+      syncPromise
+        .then((res) => {
+          if (activeRef.current && activeKeyRef.current === targetKey && res?.synced) {
+            checkStatus();
+          }
+        })
+        .catch(() => {
+          // Bỏ qua lỗi querydr tạm thời, tiếp tục polling DB bình thường
+        });
+    }
+
     // Gọi ngay sau khi commit. Dùng timeout để không gọi setState đồng bộ trong thân effect.
     const initialCallId = window.setTimeout(checkStatus, 0);
 
@@ -131,10 +150,19 @@ function PaymentResultContent({
       window.clearTimeout(initialCallId);
       stopPolling();
     };
-  }, [checkStatus, hasTarget, invalidStatus, pollCycle, stopPolling, targetKey]);
+  }, [checkStatus, clinicalOrderId, hasTarget, invalidStatus, invoiceId, pollCycle, statusParam, stopPolling, targetKey]);
 
-  const handleRecheck = () => {
+  const handleRecheck = async () => {
     setPollingStopped(false);
+    try {
+      if (clinicalOrderId) {
+        await paymentService.queryTransaction("clinical", clinicalOrderId);
+      } else if (invoiceId) {
+        await paymentService.queryTransaction("clinic", invoiceId);
+      }
+    } catch {
+      // Nếu querydr lỗi tạm thời, tiếp tục kiểm tra trạng thái DB bình thường
+    }
     setPollCycle((cycle) => cycle + 1);
   };
 
@@ -245,6 +273,7 @@ function PaymentResultContent({
 
   // 3. Trạng thái ĐÃ THANH TOÁN THÀNH CÔNG
   if (isPaid) {
+    const isMedicine = paymentData?.invoice_type === "MEDICINE_FEE";
     return (
       <>
         <Header />
@@ -255,9 +284,15 @@ function PaymentResultContent({
                 ✓
               </div>
               <p className="booking-eyebrow">Cổng thanh toán VNPAY</p>
-              <h1>Thanh toán thành công</h1>
+              <h1>
+                {isMedicine
+                  ? "Thanh toán đơn thuốc thành công"
+                  : "Thanh toán thành công"}
+              </h1>
               <p className="success-message">
-                Giao dịch thanh toán phí khám qua VNPAY đã được ghi nhận. Lịch hẹn của quý khách đã hoàn tất thủ tục thanh toán.
+                {isMedicine
+                  ? "Giao dịch thanh toán tiền thuốc qua VNPAY đã được ghi nhận thành công."
+                  : "Giao dịch thanh toán phí khám qua VNPAY đã được ghi nhận. Lịch hẹn của quý khách đã hoàn tất thủ tục thanh toán."}
               </p>
 
               {paymentData?.amount != null && (

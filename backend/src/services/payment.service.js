@@ -1,13 +1,12 @@
-import crypto from "node:crypto";
 import defaultPaymentRepository from "../repositories/payment.repository.js";
-import {
-  getVnpayConfig,
-  resolveRuntimeEnvironment,
-} from "../config/vnpay.js";
+import { getVnpayConfig } from "../config/vnpay.js";
 import {
   buildPaymentUrl,
   verifyVnpaySignature,
   createTxnRef,
+  buildQueryDrPayload,
+  buildRefundPayload,
+  postVnpayTransactionApi,
 } from "../utils/vnpay.js";
 import defaultNotificationService from "./notification.service.js";
 import defaultAuditLogService from "./audit-log.service.js";
@@ -18,9 +17,11 @@ class PaymentService {
     repository = defaultPaymentRepository,
     notifications,
     auditLogs,
+    httpPost = postVnpayTransactionApi,
   } = {}) {
     this.config = config;
     this.repository = repository;
+    this.httpPost = httpPost;
     this.notifications =
       notifications === undefined
         ? repository === defaultPaymentRepository
@@ -60,14 +61,25 @@ class PaymentService {
     const appointmentId = invoice.appointment_id || invoice.appointments?.id;
     if (!patientId || !appointmentId) return;
 
+    const isMedicine = invoice.invoice_type === "MEDICINE_FEE";
+    const refCode = invoice.appointments?.booking_code || `#${appointmentId}`;
+
     try {
       await this.notifications.notifyOnce(patientId, {
         title: succeeded
-          ? "Thanh toán thành công"
-          : "Thanh toán không thành công",
+          ? isMedicine
+            ? "Thanh toán đơn thuốc thành công"
+            : "Thanh toán thành công"
+          : isMedicine
+            ? "Thanh toán đơn thuốc không thành công"
+            : "Thanh toán không thành công",
         content: succeeded
-          ? `Thanh toán phí khám cho lịch ${invoice.appointments?.booking_code || `#${appointmentId}`} đã thành công.`
-          : `Giao dịch cho lịch ${invoice.appointments?.booking_code || `#${appointmentId}`} chưa thành công. Bạn có thể thử thanh toán lại khi hóa đơn còn hạn.`,
+          ? isMedicine
+            ? `Thanh toán tiền thuốc cho lịch ${refCode} đã thành công.`
+            : `Thanh toán phí khám cho lịch ${refCode} đã thành công.`
+          : isMedicine
+            ? `Giao dịch tiền thuốc cho lịch ${refCode} chưa thành công. Bạn có thể thử thanh toán lại khi hóa đơn còn hạn.`
+            : `Giao dịch cho lịch ${refCode} chưa thành công. Bạn có thể thử thanh toán lại khi hóa đơn còn hạn.`,
         link: `/patient/appointments/${appointmentId}`,
         type: succeeded ? "PAYMENT_SUCCESS" : "PAYMENT_FAILED",
       });
@@ -95,43 +107,6 @@ class PaymentService {
 
   isMockIdentifier(value) {
     return typeof value === "string" && /^MOCK[_-]/i.test(value.trim());
-  }
-
-  createMockTxnRef(prefix, targetId, now = new Date()) {
-    return `MOCK_${prefix}${createTxnRef(targetId, now).slice(3)}`;
-  }
-
-  createMockTransactionNo(prefix, targetId, now = new Date()) {
-    const timestamp = (now instanceof Date ? now : new Date(now)).getTime();
-    const suffix = crypto.randomBytes(4).toString("hex").toUpperCase();
-    return `MOCK_DEV_${prefix}_${targetId}_${timestamp}_${suffix}`;
-  }
-
-  isMockPaymentEnabled() {
-    const config = this.getConfig();
-    if (!config || config.isMock !== true) {
-      return false;
-    }
-    if (config.gatewayMode === "production") {
-      return false;
-    }
-    const runtimeEnv =
-      config.environment || resolveRuntimeEnvironment(process.env);
-    if (runtimeEnv === "production" || runtimeEnv === "staging") {
-      return false;
-    }
-    if (!this.config && runtimeEnv !== "development") {
-      return false;
-    }
-    return true;
-  }
-
-  assertMockPaymentEnabled() {
-    if (!this.isMockPaymentEnabled()) {
-      const error = new Error("Mock payment is disabled");
-      error.statusCode = 404;
-      throw error;
-    }
   }
 
   parseId(id) {
@@ -174,11 +149,12 @@ class PaymentService {
   mapClinicInvoice(invoice, now) {
     const appointment = invoice.appointments || {};
     const patient = appointment.patient_profiles || {};
+    const isMedicine = invoice.invoice_type === "MEDICINE_FEE";
     return {
-      id: `clinic-${invoice.id}`,
-      source: "CLINIC",
+      id: `${isMedicine ? "medicine" : "clinic"}-${invoice.id}`,
+      source: isMedicine ? "MEDICINE" : "CLINIC",
       source_id: invoice.id,
-      reference: appointment.booking_code || `INV-${invoice.id}`,
+      reference: appointment.booking_code || `${isMedicine ? "MED" : "INV"}-${invoice.id}`,
       patient_name: patient.full_name || null,
       patient_phone: patient.phone || null,
       patient_email: patient.users?.email || null,
@@ -230,7 +206,7 @@ class PaymentService {
     };
   }
 
-  // Danh sách giao dịch thanh toán hợp nhất cho Admin
+  // Danh sách giao dịch thanh toán hợp nhất cho Admin (ưu tiên phân trang cấp Database)
   async listTransactions(query = {}, now = new Date()) {
     const page = Math.max(1, Number.parseInt(query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(query.limit, 10) || 20));
@@ -243,10 +219,39 @@ class PaymentService {
       throw error;
     }
 
+    const search = typeof query.search === "string" ? query.search.trim() : "";
+
+    if (
+      typeof this.repository.supportsDbPagination === "function" &&
+      this.repository.supportsDbPagination() &&
+      typeof this.repository.listTransactionsPaginated === "function"
+    ) {
+      const result = await this.repository.listTransactionsPaginated({
+        type: query.type || "ALL",
+        status: query.status || "ALL",
+        search,
+        dateFrom,
+        dateTo,
+        now,
+        page,
+        limit,
+      });
+
+      return {
+        data: result.rows,
+        pagination: {
+          total: result.total,
+          page: result.page,
+          limit: result.limit,
+          total_pages: result.total_pages,
+        },
+      };
+    }
+
     const { invoices = [], clinicalOrders = [] } = await this.repository.listPaymentSources({
       type: query.type || "ALL",
       status: query.status || "ALL",
-      search: typeof query.search === "string" ? query.search.trim() : "",
+      search,
       dateFrom,
       dateTo,
       now,
@@ -275,6 +280,107 @@ class PaymentService {
         total_pages: Math.ceil(total / limit),
       },
     };
+  }
+
+  escapeCsvCell(value) {
+    if (value == null) return "";
+    let str = String(value);
+    if (/^[=+\-@\t\r]/.test(str) && !/^-\d+(\.\d+)?$/.test(str)) {
+      str = `'${str}`;
+    }
+    if (/[",\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  async exportTransactionsCsv(query = {}, now = new Date()) {
+    const dateFrom = this.parseDateBound(query.dateFrom, false);
+    const dateTo = this.parseDateBound(query.dateTo, true);
+
+    if (dateFrom && dateTo && dateFrom.getTime() > dateTo.getTime()) {
+      const error = new Error("Khoảng ngày không hợp lệ: ngày bắt đầu phải trước ngày kết thúc");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const search = typeof query.search === "string" ? query.search.trim() : "";
+    let rows = [];
+
+    if (
+      typeof this.repository.supportsDbPagination === "function" &&
+      this.repository.supportsDbPagination() &&
+      typeof this.repository.listTransactionsPaginated === "function"
+    ) {
+      const result = await this.repository.listTransactionsPaginated({
+        type: query.type || "ALL",
+        status: query.status || "ALL",
+        search,
+        dateFrom,
+        dateTo,
+        now,
+        exportAll: true,
+      });
+      rows = result.rows;
+    } else {
+      const { invoices = [], clinicalOrders = [] } = await this.repository.listPaymentSources({
+        type: query.type || "ALL",
+        status: query.status || "ALL",
+        search,
+        dateFrom,
+        dateTo,
+        now,
+      });
+      rows = [
+        ...invoices.map((invoice) => this.mapClinicInvoice(invoice, now)),
+        ...clinicalOrders.map((order) => this.mapClinicalOrder(order, now)),
+      ];
+    }
+
+    const header = [
+      "Mã tham chiếu",
+      "Loại giao dịch",
+      "Bệnh nhân",
+      "Số điện thoại",
+      "Email",
+      "Cơ sở",
+      "Số tiền (VND)",
+      "Phương thức",
+      "Trạng thái",
+      "Mã giao dịch",
+      "Ngày thanh toán",
+      "Ngày tạo",
+    ];
+
+    const sourceLabel = {
+      CLINIC: "Phí khám",
+      CLINICAL: "Cận lâm sàng",
+      MEDICINE: "Tiền thuốc",
+    };
+
+    const lines = [
+      header.map((col) => this.escapeCsvCell(col)).join(","),
+      ...rows.map((row) =>
+        [
+          row.reference,
+          sourceLabel[row.source] || row.source,
+          row.patient_name || "",
+          row.patient_phone || "",
+          row.patient_email || "",
+          row.clinic_name || "",
+          row.amount ?? 0,
+          row.payment_method || "",
+          row.payment_status || "",
+          row.transaction_id || "",
+          row.paid_at ? new Date(row.paid_at).toISOString() : "",
+          row.created_at ? new Date(row.created_at).toISOString() : "",
+        ]
+          .map((col) => this.escapeCsvCell(col))
+          .join(","),
+      ),
+    ];
+
+    return `\uFEFF${lines.join("\r\n")}`;
   }
 
   // Tạo URL thanh toán VNPAY cho bệnh nhân
@@ -330,47 +436,21 @@ class PaymentService {
     }
 
     const config = this.getConfig();
-    const useMock = this.isMockPaymentEnabled();
     let txnRef = invoice.vnp_txn_ref;
-    if (
-      !txnRef ||
-      (useMock && !this.isMockIdentifier(txnRef)) ||
-      (!useMock && this.isMockIdentifier(txnRef))
-    ) {
-      txnRef = useMock
-        ? this.createMockTxnRef("INV", invoice.id, now)
-        : createTxnRef(invoice.id, now);
+    if (!txnRef || this.isMockIdentifier(txnRef)) {
+      txnRef = createTxnRef(invoice.id, now);
       await this.repository.setInvoiceTxnRef(invoice.id, txnRef);
     }
 
     const ipAddress = this.cleanIp(clientIp);
-
-    let paymentUrl;
-    if (useMock) {
-      const patientName =
-        invoice.appointments?.patient_profiles?.full_name ||
-        user.name ||
-        user.first_name ||
-        "";
-      const params = new URLSearchParams({
-        invoiceId: String(invoice.id),
-        amount: String(invoice.amount),
-        txnRef,
-        bookingCode: invoice.appointments?.booking_code || "",
-        patientName,
-        expiresAt: expiresAt ? expiresAt.toISOString() : "",
-      });
-      paymentUrl = `${config.frontendUrl}/payment/mock-gateway?${params.toString()}`;
-    } else {
-      paymentUrl = buildPaymentUrl(config, {
-        amount: invoice.amount,
-        txnRef,
-        bookingCode: invoice.appointments?.booking_code || "",
-        ipAddress,
-        createdAt: invoice.created_at || now,
-        expiresAt,
-      });
-    }
+    const paymentUrl = buildPaymentUrl(config, {
+      amount: invoice.amount,
+      txnRef,
+      bookingCode: invoice.appointments?.booking_code || "",
+      ipAddress,
+      createdAt: now,
+      expiresAt,
+    });
 
     return {
       payment_url: paymentUrl,
@@ -395,37 +475,22 @@ class PaymentService {
       const error = new Error("Phiếu đã hết hạn thanh toán"); error.statusCode = 400; throw error;
     }
     const config = this.getConfig();
-    const useMock = this.isMockPaymentEnabled();
     let txnRef = order.vnp_txn_ref;
-    if (
-      !txnRef ||
-      (useMock && !this.isMockIdentifier(txnRef)) ||
-      (!useMock && this.isMockIdentifier(txnRef))
-    ) {
-      txnRef = useMock
-        ? this.createMockTxnRef("CLS", order.id, now)
-        : `CLS${createTxnRef(order.id, now).slice(3)}`;
+    if (!txnRef || this.isMockIdentifier(txnRef)) {
+      txnRef = `CLS${createTxnRef(order.id, now).slice(3)}`;
       await this.repository.setClinicalOrderTxnRef(order.id, txnRef);
     }
     const ipAddress = this.cleanIp(clientIp);
     const paymentExpiresAt = order.payment_expires_at || new Date(now.getTime() + 10 * 60 * 1000);
-    let paymentUrl;
-    if (useMock) {
-      const params = new URLSearchParams({
-        clinicalOrderId: String(order.id), amount: String(order.payment_amount), txnRef,
-        bookingCode: order.booking_code || `CLS-${order.id}`,
-        patientName: order.patient_profiles?.full_name || "",
-        expiresAt: paymentExpiresAt.toISOString(),
-      });
-      paymentUrl = `${config.frontendUrl}/payment/mock-gateway?${params.toString()}`;
-    } else {
-      paymentUrl = buildPaymentUrl(config, {
-        amount: order.payment_amount, txnRef,
-        bookingCode: `CLS ${order.booking_code || order.id}`,
-        orderInfo: `Thanh toan can lam sang ${order.booking_code || order.id}`,
-        ipAddress, createdAt: order.ordered_at || now, expiresAt: paymentExpiresAt,
-      });
-    }
+    const paymentUrl = buildPaymentUrl(config, {
+      amount: order.payment_amount,
+      txnRef,
+      bookingCode: `CLS ${order.booking_code || order.id}`,
+      orderInfo: `Thanh toan can lam sang ${order.booking_code || order.id}`,
+      ipAddress,
+      createdAt: now,
+      expiresAt: paymentExpiresAt,
+    });
     return { payment_url: paymentUrl, txn_ref: txnRef, expires_at: order.payment_expires_at };
   }
 
@@ -444,13 +509,19 @@ class PaymentService {
     };
   }
 
-  // Tra cứu trạng thái thanh toán hóa đơn
+  // Tra cứu trạng thái thanh toán hóa đơn (phí khám hoặc tiền thuốc)
   async getPaymentStatus(user, invoiceId, now = new Date()) {
     const id = this.parseId(invoiceId);
-    const invoice = await this.repository.findClinicInvoiceById(id);
+    const invoice =
+      typeof this.repository.findInvoiceById === "function"
+        ? await this.repository.findInvoiceById(id)
+        : await this.repository.findClinicInvoiceById(id);
 
-    if (!invoice || invoice.invoice_type !== "CLINIC_FEE") {
-      const error = new Error("Không tìm thấy hóa đơn phí khám");
+    if (
+      !invoice ||
+      !["CLINIC_FEE", "MEDICINE_FEE"].includes(invoice.invoice_type)
+    ) {
+      const error = new Error("Không tìm thấy hóa đơn");
       error.statusCode = 404;
       throw error;
     }
@@ -469,20 +540,146 @@ class PaymentService {
     const isLive =
       !invoice.payment_expires_at || invoice.payment_expires_at > now;
     const onlineConfirmed =
+      invoice.invoice_type === "CLINIC_FEE" &&
       invoice.appointments?.consultation_type === "ONLINE" &&
       invoice.appointments?.status === "CONFIRMED";
     const canRetry =
       invoice.payment_status === "UNPAID" &&
-      (invoice.appointments?.status === "PENDING" || onlineConfirmed) &&
-      (isLive || onlineConfirmed);
+      invoice.appointments?.status !== "CANCELLED" &&
+      (invoice.invoice_type === "MEDICINE_FEE"
+        ? isLive
+        : (invoice.appointments?.status === "PENDING" || onlineConfirmed) &&
+          (isLive || onlineConfirmed));
 
     return {
       invoice_id: invoice.id,
+      invoice_type: invoice.invoice_type,
       appointment_id: invoice.appointment_id,
       payment_status: invoice.payment_status,
       payment_expires_at: invoice.payment_expires_at,
       amount: Number(invoice.amount),
       can_retry: canRetry,
+    };
+  }
+
+  // Tạo URL thanh toán VNPAY cho đơn thuốc đã phát hành
+  async createMedicinePaymentUrl(user, prescriptionId, clientIp, now = new Date()) {
+    const id = this.parseId(prescriptionId);
+    const prescription = await this.repository.findIssuedPrescriptionForPayment(id);
+
+    if (!prescription || prescription.status !== "ISSUED") {
+      const error = new Error("Không tìm thấy đơn thuốc đã phát hành");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const appointment = prescription.medical_records?.appointments;
+    const patientAccountId = appointment?.patient_profiles?.account_id;
+
+    if (
+      user?.role?.name !== "Patient" ||
+      !this.isSameAccountId(patientAccountId, user?.id)
+    ) {
+      const error = new Error("Bạn không có quyền thanh toán đơn thuốc này");
+      error.statusCode = 403;
+      throw error;
+    }
+
+    if (!appointment || appointment.status === "CANCELLED") {
+      const error = new Error("Lịch hẹn liên quan đã bị hủy");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const totalAmount = (prescription.prescription_details || []).reduce(
+      (sum, item) => sum + Number(item.price_at_sale || 0) * Number(item.quantity || 0),
+      0,
+    );
+
+    if (totalAmount <= 0) {
+      const error = new Error("Đơn thuốc không có chi phí cần thanh toán");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const existing = await this.repository.findMedicineInvoiceByAppointmentId(appointment.id);
+    if (existing?.payment_status === "PAID") {
+      const error = new Error("Đơn thuốc này đã được thanh toán");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const config = this.getConfig();
+    const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+    const txnRef = `MED${createTxnRef(prescription.id, now).slice(3)}`;
+
+    const invoice = await this.repository.upsertMedicineInvoice({
+      appointmentId: appointment.id,
+      amount: totalAmount,
+      expiresAt,
+      txnRef,
+    });
+
+    const ipAddress = this.cleanIp(clientIp);
+    const paymentUrl = buildPaymentUrl(config, {
+      amount: invoice.amount,
+      txnRef,
+      bookingCode: appointment.booking_code || String(prescription.id),
+      orderInfo: `Thanh toan don thuoc ${appointment.booking_code || prescription.id}`,
+      ipAddress,
+      createdAt: now,
+      expiresAt,
+    });
+
+    return {
+      invoice_id: invoice.id,
+      prescription_id: prescription.id,
+      payment_url: paymentUrl,
+      txn_ref: txnRef,
+      expires_at: expiresAt,
+    };
+  }
+
+  // Tra cứu trạng thái thanh toán tiền thuốc theo prescriptionId
+  async getMedicinePaymentStatus(user, prescriptionId, now = new Date()) {
+    const id = this.parseId(prescriptionId);
+    const prescription = await this.repository.findIssuedPrescriptionForPayment(id);
+
+    if (!prescription || prescription.status !== "ISSUED") {
+      const error = new Error("Không tìm thấy đơn thuốc đã phát hành");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const appointment = prescription.medical_records?.appointments;
+    const patientAccountId = appointment?.patient_profiles?.account_id;
+    const isOwner = this.isSameAccountId(patientAccountId, user?.id);
+
+    if (user?.role?.name !== "Admin" && !(user?.role?.name === "Patient" && isOwner)) {
+      const error = new Error("Bạn không có quyền xem thanh toán đơn thuốc này");
+      error.statusCode = 403;
+      throw error;
+    }
+
+    const totalAmount = (prescription.prescription_details || []).reduce(
+      (sum, item) => sum + Number(item.price_at_sale || 0) * Number(item.quantity || 0),
+      0,
+    );
+    const invoice = await this.repository.findMedicineInvoiceByAppointmentId(appointment.id);
+
+    return {
+      prescription_id: prescription.id,
+      appointment_id: appointment.id,
+      invoice_id: invoice?.id || null,
+      payment_status: invoice?.payment_status || "UNPAID",
+      payment_expires_at: invoice?.payment_expires_at || null,
+      amount: invoice ? Number(invoice.amount) : totalAmount,
+      can_pay:
+        totalAmount > 0 &&
+        appointment?.status !== "CANCELLED" &&
+        (!invoice || invoice.payment_status === "UNPAID"),
+      paid_at: invoice?.payment_date || null,
+      transaction_id: invoice?.transaction_id || null,
     };
   }
 
@@ -541,9 +738,10 @@ class PaymentService {
         });
         return { RspCode: "00", Message: "Confirm Success" };
       }
-      const invoice = await this.repository.findClinicInvoiceById(
-        result.invoice.id,
-      );
+      const invoice =
+        typeof this.repository.findInvoiceById === "function"
+          ? await this.repository.findInvoiceById(result.invoice.id)
+          : await this.repository.findClinicInvoiceById(result.invoice.id);
       await this.notifyPayment(invoice, true);
       await this.recordPaymentAudit({
         invoice,
@@ -565,8 +763,19 @@ class PaymentService {
     return { RspCode: "00", Message: "Confirm Success" };
   }
 
+  extractTransactionDateFromTxnRef(txnRef, fallbackDate) {
+    if (typeof txnRef === "string") {
+      // createTxnRef format: <PREFIX><ID><YYYYMMDDHHmmss><6HEX>
+      const match = txnRef.trim().match(/(\d{14})[0-9A-F]{6}$/i);
+      if (match) {
+        return match[1];
+      }
+    }
+    return fallbackDate;
+  }
+
   // Xử lý chuyển hướng người dùng trở lại hệ thống từ VNPAY
-  async handleReturn(query) {
+  async handleReturn(query, clientIp = "127.0.0.1", now = new Date()) {
     const config = this.getConfig();
     const isValid = verifyVnpaySignature(query, config.hashSecret);
 
@@ -592,6 +801,14 @@ class PaymentService {
         await this.notifyClinicalPayment(order, false);
         return `${config.frontendUrl}/payment/result?status=failed&clinicalOrderId=${order.id}`;
       }
+      await this.trySyncPaidOnReturn({
+        kind: "CLINICAL",
+        record: order,
+        txnRef,
+        query,
+        clientIp,
+        now,
+      });
       return `${config.frontendUrl}/payment/result?clinicalOrderId=${order.id}`;
     }
 
@@ -611,154 +828,130 @@ class PaymentService {
       return `${config.frontendUrl}/payment/result?status=failed&invoiceId=${invoice.id}`;
     }
 
+    await this.trySyncPaidOnReturn({
+      kind: invoice.invoice_type === "MEDICINE_FEE" ? "MEDICINE" : "CLINIC",
+      record: invoice,
+      txnRef,
+      query,
+      clientIp,
+      now,
+    });
+
     return `${config.frontendUrl}/payment/result?invoiceId=${invoice.id}`;
   }
 
-  // Giả lập thanh toán thành công trong Mock mode (chỉ cho phép trong Development khi VNPAY_MOCK=true)
-  async mockCompletePayment(user, invoiceId, now = new Date()) {
-    this.assertMockPaymentEnabled();
-    const id = this.parseId(invoiceId);
-    const invoice = await this.repository.findClinicInvoiceById(id);
-
-    if (!invoice || invoice.invoice_type !== "CLINIC_FEE") {
-      const error = new Error("Không tìm thấy hóa đơn phí khám");
-      error.statusCode = 404;
-      throw error;
+  // Tự động xác minh qua querydr (hoặc chữ ký HMAC hợp lệ từ Return trong dev/sandbox khi querydr chưa kịp ghi sổ)
+  async trySyncPaidOnReturn({ kind, record, txnRef, query, clientIp, now = new Date() }) {
+    if (!record || record.payment_status === "PAID" || record.payment_status === "REFUNDED") {
+      return;
     }
 
-    const patientAccountId = invoice.appointments?.patient_profiles?.account_id;
-    const isOwner = this.isSameAccountId(patientAccountId, user?.id);
+    const config = this.getConfig();
+    let confirmedAmount = null;
+    let confirmedTransactionNo = null;
+    let confirmSource = null;
+
+    // 1. Ưu tiên gọi trực tiếp VNPAY querydr (Server-to-Server)
+    try {
+      const fallbackDate =
+        kind === "CLINICAL"
+          ? record.ordered_at || record.updated_at || now
+          : record.created_at || record.updated_at || now;
+      const transactionDate =
+        (typeof query?.vnp_PayDate === "string" && /^\d{14}$/.test(query.vnp_PayDate)
+          ? query.vnp_PayDate
+          : null) || this.extractTransactionDateFromTxnRef(txnRef, fallbackDate);
+
+      const payload = buildQueryDrPayload(config, {
+        txnRef,
+        transactionDate,
+        ipAddress: this.cleanIp(clientIp),
+        createDate: now,
+        orderInfo: `Truy van giao dich ${txnRef}`,
+      });
+      const vnpayRes = await this.httpPost(config.apiUrl, payload);
+      if (
+        vnpayRes?.vnp_ResponseCode === "00" &&
+        vnpayRes?.vnp_TransactionStatus === "00"
+      ) {
+        confirmedAmount =
+          vnpayRes?.vnp_Amount != null
+            ? Number(vnpayRes.vnp_Amount)
+            : Math.round(
+                Number(kind === "CLINICAL" ? record.payment_amount : record.amount) * 100,
+              );
+        confirmedTransactionNo =
+          vnpayRes?.vnp_TransactionNo || query?.vnp_TransactionNo || null;
+        confirmSource = "RETURN_QUERYDR";
+      }
+    } catch {
+      // Bỏ qua lỗi mạng tạm thời của querydr để xét bước dự phòng hoặc polling tiếp theo
+    }
+
+    // 2. Trong môi trường Sandbox/Development (không có public IPN và Sandbox querydr đôi khi trễ vài giây):
+    // nếu Return URL đã vượt qua verifyVnpaySignature (HMAC-SHA512), khớp cả vnp_ResponseCode=00,
+    // vnp_TransactionStatus=00 và vnp_Amount, cho phép chốt PAID tức thì. Production vẫn bắt buộc IPN hoặc querydr.
     if (
-      user?.role?.name !== "Admin" &&
-      !(user?.role?.name === "Patient" && isOwner)
+      !confirmSource &&
+      config.gatewayMode === "sandbox" &&
+      config.environment !== "production" &&
+      query?.vnp_ResponseCode === "00" &&
+      query?.vnp_TransactionStatus === "00" &&
+      query?.vnp_Amount != null
     ) {
-      const error = new Error("Bạn không có quyền thực hiện thao tác này");
-      error.statusCode = 403;
-      throw error;
+      confirmedAmount = Number(query.vnp_Amount);
+      confirmedTransactionNo = query.vnp_TransactionNo || null;
+      confirmSource = "SANDBOX_SIGNED_RETURN";
     }
 
-    if (invoice.payment_expires_at && invoice.payment_expires_at <= now) {
-      const error = new Error("Hóa đơn đã hết hạn thanh toán");
-      error.statusCode = 400;
-      throw error;
+    if (!confirmSource || !Number.isFinite(confirmedAmount)) {
+      return;
     }
 
-    if (invoice.payment_status === "PAID") {
-      return {
-        success: true,
-        is_mock: true,
-        message: "Hóa đơn đã được thanh toán",
-        invoice,
-      };
-    }
-
-    const appointment = invoice.appointments;
-    const onlineConfirmed =
-      appointment?.consultation_type === "ONLINE" &&
-      appointment?.status === "CONFIRMED";
-    if (
-      invoice.payment_status !== "UNPAID" ||
-      (appointment?.status !== "PENDING" && !onlineConfirmed)
-    ) {
-      const error = new Error("Lịch hẹn không ở trạng thái chờ thanh toán");
-      error.statusCode = 400;
-      throw error;
-    }
-
-    let txnRef = invoice.vnp_txn_ref;
-    if (!txnRef || !this.isMockIdentifier(txnRef)) {
-      txnRef = this.createMockTxnRef("INV", invoice.id, now);
-      await this.repository.setInvoiceTxnRef(invoice.id, txnRef);
-    }
-
-    const mockTransactionNo = this.createMockTransactionNo("INV", invoice.id, now);
-    const result = await this.repository.markPaidFromIpn({
+    const syncResult = await this.repository.markPaidFromIpn({
       txnRef,
-      amount: Math.round(Number(invoice.amount) * 100),
-      transactionNo: mockTransactionNo,
+      amount: confirmedAmount,
+      transactionNo: confirmedTransactionNo,
       paidAt: now,
       now,
     });
 
-    if (result.code === "EXPIRED") {
-      const error = new Error("Hóa đơn đã hết hạn thanh toán");
-      error.statusCode = 400;
-      throw error;
-    }
-    if (result.code !== "SUCCESS" && result.code !== "ALREADY_PAID") {
-      const error = new Error("Không thể hoàn tất thanh toán giả lập");
-      error.statusCode = 400;
-      throw error;
+    if (syncResult.code !== "SUCCESS") {
+      return;
     }
 
-    if (result.code === "SUCCESS") {
-      const updatedInvoice = await this.repository.findClinicInvoiceById(
-        result.invoice.id,
-      );
+    if (kind === "CLINICAL") {
+      const updatedOrder = await this.repository.findClinicalOrderPaymentById(record.id);
+      await this.notifyClinicalPayment(updatedOrder, true);
+      await this.recordClinicalPaymentAudit(updatedOrder, "PAYMENT_SUCCESS", {
+        provider: "VNPAY",
+        source: confirmSource,
+        providerTransactionNo: confirmedTransactionNo,
+      });
+    } else {
+      const updatedInvoice =
+        typeof this.repository.findInvoiceById === "function"
+          ? await this.repository.findInvoiceById(record.id)
+          : await this.repository.findClinicInvoiceById(record.id);
       await this.notifyPayment(updatedInvoice, true);
       await this.recordPaymentAudit({
         invoice: updatedInvoice,
         action: "PAYMENT_SUCCESS",
-        actorId: user.id,
-        oldValue: { payment_status: invoice.payment_status },
+        oldValue: { payment_status: "UNPAID" },
         newValue: {
           payment_status: updatedInvoice.payment_status,
           transaction_id: updatedInvoice.transaction_id,
           payment_date: updatedInvoice.payment_date,
         },
         metadata: {
-          provider: "MOCK",
-          source: "MOCK_GATEWAY",
-          isMock: true,
-          mockTransactionNo,
+          provider: "VNPAY",
+          source: confirmSource,
+          providerTransactionNo: confirmedTransactionNo,
         },
       });
     }
-
-    return {
-      success: true,
-      is_mock: true,
-      message: "Thanh toán giả lập thành công",
-      result,
-    };
   }
 
-  async mockFailPayment(user, invoiceId) {
-    this.assertMockPaymentEnabled();
-    const id = this.parseId(invoiceId);
-    const invoice = await this.repository.findClinicInvoiceById(id);
-    if (!invoice || invoice.invoice_type !== "CLINIC_FEE") {
-      const error = new Error("Không tìm thấy hóa đơn phí khám");
-      error.statusCode = 404;
-      throw error;
-    }
-
-    const patientAccountId = invoice.appointments?.patient_profiles?.account_id;
-    const isOwner = this.isSameAccountId(patientAccountId, user?.id);
-    if (
-      user?.role?.name !== "Admin" &&
-      !(user?.role?.name === "Patient" && isOwner)
-    ) {
-      const error = new Error("Bạn không có quyền thực hiện thao tác này");
-      error.statusCode = 403;
-      throw error;
-    }
-
-    await this.notifyPayment(invoice, false);
-    await this.recordPaymentAudit({
-      invoice,
-      action: "PAYMENT_FAILED",
-      actorId: user.id,
-      oldValue: { payment_status: invoice.payment_status },
-      newValue: { payment_status: invoice.payment_status },
-      metadata: { provider: "MOCK", source: "MOCK_GATEWAY", isMock: true },
-    });
-    return {
-      success: true,
-      is_mock: true,
-      message: "Đã ghi nhận giao dịch không thành công",
-    };
-  }
   async notifyClinicalPayment(order, succeeded) {
     const patientId = order?.patient_profiles?.account_id;
     if (!patientId || !this.notifications) return;
@@ -791,99 +984,303 @@ class PaymentService {
     });
   }
 
-  async mockCompleteClinicalPayment(user, orderId, now = new Date()) {
-    this.assertMockPaymentEnabled();
-    const id = this.parseId(orderId);
-    const order = await this.repository.findClinicalOrderPaymentById(id);
-    if (!order || order.payment_amount == null) {
-      const error = new Error("Không tìm thấy phiếu");
+  normalizeSource(source) {
+    const value = String(source || "").trim().toUpperCase();
+    if (value === "CLINIC" || value === "MEDICINE" || value === "INVOICE") {
+      return value;
+    }
+    if (value === "CLINICAL") return "CLINICAL";
+    const error = new Error("Loại giao dịch không hợp lệ");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  async loadTargetBySource(source, targetId) {
+    const id = this.parseId(targetId);
+    const normalized = this.normalizeSource(source);
+    if (normalized === "CLINICAL") {
+      const order = await this.repository.findClinicalOrderPaymentById(id);
+      if (!order || order.payment_amount == null) {
+        const error = new Error("Không tìm thấy giao dịch cận lâm sàng");
+        error.statusCode = 404;
+        throw error;
+      }
+      return { kind: "CLINICAL", record: order };
+    }
+    const invoice =
+      typeof this.repository.findInvoiceById === "function"
+        ? await this.repository.findInvoiceById(id)
+        : await this.repository.findClinicInvoiceById(id);
+    if (!invoice) {
+      const error = new Error("Không tìm thấy hóa đơn");
       error.statusCode = 404;
       throw error;
     }
-    const owner = this.isSameAccountId(order.patient_profiles?.account_id, user?.id);
-    if (!(user?.role?.name === "Admin" || (user?.role?.name === "Patient" && owner))) {
-      const error = new Error("Không có quyền");
-      error.statusCode = 403;
-      throw error;
-    }
-    if (order.payment_expires_at && order.payment_expires_at <= now) {
-      const error = new Error("Phiếu đã hết hạn thanh toán");
-      error.statusCode = 400;
-      throw error;
-    }
-    if (order.payment_status !== "UNPAID" || order.status !== "PENDING") {
-      const error = new Error("Phiếu không ở trạng thái chờ thanh toán");
-      error.statusCode = 400;
-      throw error;
-    }
-    let txnRef = order.vnp_txn_ref;
-    if (!txnRef || !this.isMockIdentifier(txnRef)) {
-      txnRef = this.createMockTxnRef("CLS", order.id, now);
-      await this.repository.setClinicalOrderTxnRef(order.id, txnRef);
-    }
-    const mockTransactionNo = this.createMockTransactionNo("CLS", order.id, now);
-    const result = await this.repository.markPaidFromIpn({
-      txnRef,
-      amount: Math.round(Number(order.payment_amount) * 100),
-      transactionNo: mockTransactionNo,
-      paidAt: now,
-      now,
-    });
-    if (result.code === "EXPIRED") {
-      const error = new Error("Phiếu đã hết hạn thanh toán");
-      error.statusCode = 400;
-      throw error;
-    }
-    if (result.code !== "SUCCESS" && result.code !== "ALREADY_PAID") {
-      const error = new Error("Không thể hoàn tất thanh toán giả lập");
-      error.statusCode = 400;
-      throw error;
-    }
-    if (result.code === "SUCCESS") {
-      const updated = await this.repository.findClinicalOrderPaymentById(id);
-      await this.notifyClinicalPayment(updated, true);
-      await this.recordClinicalPaymentAudit(
-        updated,
-        "PAYMENT_SUCCESS",
-        {
-          provider: "MOCK",
-          source: "MOCK_GATEWAY",
-          isMock: true,
-          mockTransactionNo,
-        },
-        user.id,
-      );
-    }
     return {
-      success: true,
-      is_mock: true,
-      result,
+      kind: invoice.invoice_type === "MEDICINE_FEE" ? "MEDICINE" : "CLINIC",
+      record: invoice,
     };
   }
 
-  async mockFailClinicalPayment(user, orderId) {
-    this.assertMockPaymentEnabled();
-    const id = this.parseId(orderId);
-    const order = await this.repository.findClinicalOrderPaymentById(id);
-    if (!order || order.payment_amount == null) {
-      const error = new Error("Không tìm thấy phiếu");
-      error.statusCode = 404;
-      throw error;
-    }
-    const owner = this.isSameAccountId(order.patient_profiles?.account_id, user?.id);
-    if (!(user?.role?.name === "Admin" || (user?.role?.name === "Patient" && owner))) {
-      const error = new Error("Không có quyền");
+  // Chủ động truy vấn trạng thái giao dịch từ VNPAY (querydr) khi IPN chậm hoặc bị rớt
+  async queryTransaction(user, source, targetId, clientIp, now = new Date()) {
+    const { kind, record } = await this.loadTargetBySource(source, targetId);
+    const ownerAccountId =
+      kind === "CLINICAL"
+        ? record.patient_profiles?.account_id
+        : record.appointments?.patient_profiles?.account_id;
+    const isOwner = this.isSameAccountId(ownerAccountId, user?.id);
+
+    if (user?.role?.name !== "Admin" && !(user?.role?.name === "Patient" && isOwner)) {
+      const error = new Error("Bạn không có quyền truy vấn giao dịch này");
       error.statusCode = 403;
       throw error;
     }
-    await this.notifyClinicalPayment(order, false);
-    await this.recordClinicalPaymentAudit(
-      order,
-      "PAYMENT_FAILED",
-      { provider: "MOCK", source: "MOCK_GATEWAY", isMock: true },
-      user.id,
+
+    if (record.payment_status === "PAID" || record.payment_status === "REFUNDED") {
+      return {
+        synced: false,
+        payment_status: record.payment_status,
+        txn_ref: record.vnp_txn_ref || null,
+        message: "Giao dịch đã ở trạng thái cuối",
+      };
+    }
+
+    const txnRef = record.vnp_txn_ref;
+    if (!txnRef || this.isMockIdentifier(txnRef)) {
+      return {
+        synced: false,
+        is_mock: Boolean(txnRef && this.isMockIdentifier(txnRef)),
+        payment_status: record.payment_status || "UNPAID",
+        txn_ref: txnRef || null,
+        message: txnRef
+          ? "Giao dịch giả lập không hỗ trợ truy vấn VNPAY thật"
+          : "Giao dịch chưa khởi tạo mã tham chiếu VNPAY",
+      };
+    }
+
+    const config = this.getConfig();
+    const fallbackDate =
+      kind === "CLINICAL"
+        ? record.ordered_at || record.updated_at || now
+        : record.created_at || record.updated_at || now;
+    const transactionDate = this.extractTransactionDateFromTxnRef(txnRef, fallbackDate);
+    const payload = buildQueryDrPayload(config, {
+      txnRef,
+      transactionDate,
+      ipAddress: this.cleanIp(clientIp),
+      createDate: now,
+      orderInfo: `Truy van giao dich ${txnRef}`,
+    });
+
+    const vnpayRes = await this.httpPost(config.apiUrl, payload);
+    const isSuccess =
+      vnpayRes?.vnp_ResponseCode === "00" &&
+      vnpayRes?.vnp_TransactionStatus === "00";
+
+    if (!isSuccess) {
+      return {
+        synced: false,
+        payment_status: record.payment_status || "UNPAID",
+        txn_ref: txnRef,
+        vnpay: vnpayRes,
+        message: vnpayRes?.vnp_Message || "Giao dịch chưa được VNPAY xác nhận thanh toán",
+      };
+    }
+
+    const amount =
+      vnpayRes?.vnp_Amount != null
+        ? Number(vnpayRes.vnp_Amount)
+        : Math.round(
+            Number(kind === "CLINICAL" ? record.payment_amount : record.amount) * 100,
+          );
+    const syncResult = await this.repository.markPaidFromIpn({
+      txnRef,
+      amount,
+      transactionNo: vnpayRes?.vnp_TransactionNo || null,
+      paidAt: now,
+      now,
+    });
+
+    if (syncResult.code === "SUCCESS") {
+      if (kind === "CLINICAL") {
+        const updatedOrder = await this.repository.findClinicalOrderPaymentById(record.id);
+        await this.notifyClinicalPayment(updatedOrder, true);
+        await this.recordClinicalPaymentAudit(
+          updatedOrder,
+          "PAYMENT_SUCCESS",
+          {
+            provider: "VNPAY",
+            source: "QUERYDR",
+            providerTransactionNo: vnpayRes?.vnp_TransactionNo || null,
+          },
+          user?.id,
+        );
+      } else {
+        const updatedInvoice =
+          typeof this.repository.findInvoiceById === "function"
+            ? await this.repository.findInvoiceById(record.id)
+            : await this.repository.findClinicInvoiceById(record.id);
+        await this.notifyPayment(updatedInvoice, true);
+        await this.recordPaymentAudit({
+          invoice: updatedInvoice,
+          action: "PAYMENT_SUCCESS",
+          actorId: user?.id,
+          oldValue: { payment_status: record.payment_status },
+          newValue: {
+            payment_status: updatedInvoice.payment_status,
+            transaction_id: updatedInvoice.transaction_id,
+            payment_date: updatedInvoice.payment_date,
+          },
+          metadata: {
+            provider: "VNPAY",
+            source: "QUERYDR",
+            providerTransactionNo: vnpayRes?.vnp_TransactionNo || null,
+          },
+        });
+      }
+    }
+
+    return {
+      synced: syncResult.code === "SUCCESS" || syncResult.code === "ALREADY_PAID",
+      payment_status:
+        syncResult.code === "SUCCESS" || syncResult.code === "ALREADY_PAID"
+          ? "PAID"
+          : record.payment_status,
+      txn_ref: txnRef,
+      vnpay: vnpayRes,
+      message:
+        syncResult.code === "SUCCESS" || syncResult.code === "ALREADY_PAID"
+          ? "Đã đồng bộ thanh toán thành công từ VNPAY"
+          : syncResult.message || "Không thể đồng bộ giao dịch",
+    };
+  }
+
+  // Hoàn tiền giao dịch (qua VNPAY Refund API hoặc Admin xác nhận hoàn tiền thủ công)
+  async refundTransaction(
+    adminUser,
+    source,
+    targetId,
+    { reason, mode = "AUTO" } = {},
+    clientIp,
+    now = new Date(),
+  ) {
+    if (adminUser?.role?.name !== "Admin") {
+      const error = new Error("Chỉ Admin mới có quyền thực hiện hoàn tiền");
+      error.statusCode = 403;
+      throw error;
+    }
+
+    const { kind, record } = await this.loadTargetBySource(source, targetId);
+    if (record.payment_status !== "PAID") {
+      const error = new Error("Chỉ có thể hoàn tiền cho giao dịch đã thanh toán (PAID)");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const amount = Number(
+      kind === "CLINICAL" ? record.payment_amount : record.amount,
     );
-    return { success: true, is_mock: true };
+    const isMockTx =
+      this.isMockIdentifier(record.vnp_txn_ref) ||
+      this.isMockIdentifier(record.transaction_id);
+    const shouldCallVnpay =
+      mode === "AUTO" &&
+      record.payment_method === "VNPAY" &&
+      !isMockTx &&
+      Boolean(record.vnp_txn_ref);
+
+    let vnpayRes = null;
+    if (shouldCallVnpay) {
+      const config = this.getConfig();
+      const createBy =
+        adminUser.email ||
+        [adminUser.last_name, adminUser.first_name].filter(Boolean).join(" ") ||
+        `admin_${adminUser.id}`;
+      const payload = buildRefundPayload(config, {
+        txnRef: record.vnp_txn_ref,
+        amount,
+        transactionType: "02",
+        transactionDate: record.payment_date || record.created_at || now,
+        transactionNo: record.transaction_id || "",
+        createBy,
+        ipAddress: this.cleanIp(clientIp),
+        createDate: now,
+        orderInfo: `Hoan tien ${record.vnp_txn_ref}: ${reason}`,
+      });
+      vnpayRes = await this.httpPost(config.apiUrl, payload);
+      if (vnpayRes?.vnp_ResponseCode !== "00") {
+        const error = new Error(
+          `VNPAY từ chối hoàn tiền (mã ${vnpayRes?.vnp_ResponseCode || "N/A"}): ${vnpayRes?.vnp_Message || "Không thành công"}. Nếu dùng Sandbox chưa mở quyền Refund, vui lòng chọn xác nhận hoàn tiền thủ công.`,
+        );
+        error.statusCode = 502;
+        error.vnpayResponse = vnpayRes;
+        throw error;
+      }
+    }
+
+    const updated =
+      kind === "CLINICAL"
+        ? await this.repository.markClinicalOrderRefunded(record.id, now)
+        : await this.repository.markInvoiceRefunded(record.id, now);
+
+    const patientAccountId =
+      kind === "CLINICAL"
+        ? updated.patient_profiles?.account_id
+        : updated.appointments?.patient_profiles?.account_id;
+    const refCode =
+      kind === "CLINICAL"
+        ? updated.booking_code || `#${updated.id}`
+        : updated.appointments?.booking_code || `#${updated.id}`;
+
+    if (patientAccountId && this.notifications) {
+      try {
+        await this.notifications.notifyOnce(patientAccountId, {
+          title: "Giao dịch đã được hoàn tiền",
+          content: `Khoản thanh toán ${amount.toLocaleString("vi-VN")} đ cho mã ${refCode} đã được hoàn tiền. Lý do: ${reason}`,
+          link:
+            kind === "CLINICAL"
+              ? "/patient/clinical"
+              : `/patient/appointments/${updated.appointment_id}`,
+          type: "PAYMENT_REFUNDED",
+        });
+      } catch (err) {
+        console.error("[PaymentService] Không thể gửi thông báo hoàn tiền:", err);
+      }
+    }
+
+    if (kind === "CLINICAL") {
+      await this.recordClinicalPaymentAudit(
+        updated,
+        "REFUND",
+        {
+          reason,
+          mode: shouldCallVnpay ? "VNPAY_API" : "MANUAL",
+          vnpayResponseCode: vnpayRes?.vnp_ResponseCode || null,
+        },
+        adminUser.id,
+      );
+    } else {
+      await this.recordPaymentAudit({
+        invoice: updated,
+        action: "REFUND",
+        actorId: adminUser.id,
+        oldValue: { payment_status: "PAID" },
+        newValue: { payment_status: updated.payment_status },
+        metadata: {
+          reason,
+          mode: shouldCallVnpay ? "VNPAY_API" : "MANUAL",
+          vnpayResponseCode: vnpayRes?.vnp_ResponseCode || null,
+        },
+      });
+    }
+
+    return {
+      success: true,
+      mode: shouldCallVnpay ? "VNPAY_API" : "MANUAL",
+      payment_status: "REFUNDED",
+      vnpay: vnpayRes,
+    };
   }
 }
 

@@ -114,6 +114,7 @@ test("getVnpayConfig parses valid config, defaults isMock to false, and trims tr
     tmnCode: "DEMOV210",
     hashSecret: FAKE_SANDBOX_SECRET,
     paymentUrl: "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
+    apiUrl: "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction",
     returnUrl: "https://backend.example/api/payments/vnpay/return",
     ipnUrl: "https://backend.example/api/payments/vnpay/ipn",
     frontendUrl: "http://localhost:5173",
@@ -171,10 +172,12 @@ test("getVnpayConfig rejects known placeholder and example secrets without expos
   }
 });
 
-test("getVnpayConfig permits VNPAY_MOCK=true only in explicit NODE_ENV=development", () => {
-  const devMock = getVnpayConfig(baseSandboxEnv({ VNPAY_MOCK: "true" }));
-  assert.equal(devMock.isMock, true);
-  assert.equal(isVnpayMockAllowedInRuntime(baseSandboxEnv({ VNPAY_MOCK: "true" })), true);
+test("getVnpayConfig rejects VNPAY_MOCK=true in all environments including development", () => {
+  assert.equal(isVnpayMockAllowedInRuntime(baseSandboxEnv({ VNPAY_MOCK: "true" })), false);
+  assert.throws(
+    () => getVnpayConfig(baseSandboxEnv({ VNPAY_MOCK: "true" })),
+    { message: /VNPAY_MOCK/ },
+  );
 
   // Production + VNPAY_MOCK=true -> startup rejected
   assert.throws(

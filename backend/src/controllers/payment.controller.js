@@ -2,6 +2,7 @@ import paymentService from "../services/payment.service.js";
 import {
   assertNoPaymentStateOverride,
   listPaymentsQuerySchema,
+  refundPaymentBodySchema,
 } from "../validators/payment.validator.js";
 
 class PaymentController {
@@ -59,22 +60,6 @@ class PaymentController {
     } catch (error) { next(error); }
   }
 
-  async mockCompleteClinicalPayment(req, res, next) {
-    try {
-      assertNoPaymentStateOverride(req);
-      const data = await paymentService.mockCompleteClinicalPayment(req.user, req.params.orderId);
-      return res.status(200).json({ success: true, data });
-    } catch (error) { next(error); }
-  }
-
-  async mockFailClinicalPayment(req, res, next) {
-    try {
-      assertNoPaymentStateOverride(req);
-      const data = await paymentService.mockFailClinicalPayment(req.user, req.params.orderId);
-      return res.status(200).json({ success: true, data });
-    } catch (error) { next(error); }
-  }
-
   // Danh sách giao dịch thanh toán cho Admin (GET /api/payments)
   async getTransactions(req, res, next) {
     try {
@@ -86,6 +71,99 @@ class PaymentController {
         message: "Lấy danh sách giao dịch thanh toán thành công",
         pagination: result.pagination,
         data: result.data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Xuất file CSV đối soát thanh toán cho Admin (GET /api/payments/export)
+  async exportTransactionsCsv(req, res, next) {
+    try {
+      const query = listPaymentsQuerySchema.parse(req.query);
+      const csv = await paymentService.exportTransactionsCsv(query);
+      const filename = `payments-reconciliation-${new Date().toISOString().slice(0, 10)}.csv`;
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      return res.status(200).send(csv);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Tạo link thanh toán đơn thuốc VNPAY (POST /api/payments/medicine/:prescriptionId/create)
+  async createMedicinePaymentUrl(req, res, next) {
+    try {
+      assertNoPaymentStateOverride(req);
+      const data = await paymentService.createMedicinePaymentUrl(
+        req.user,
+        req.params.prescriptionId,
+        req.ip || req.connection?.remoteAddress,
+      );
+      return res.status(200).json({
+        success: true,
+        message: "Tạo link thanh toán đơn thuốc thành công",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Tra cứu trạng thái thanh toán đơn thuốc (GET /api/payments/medicine/:prescriptionId/status)
+  async getMedicinePaymentStatus(req, res, next) {
+    try {
+      const data = await paymentService.getMedicinePaymentStatus(
+        req.user,
+        req.params.prescriptionId,
+      );
+      return res.status(200).json({
+        success: true,
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Truy vấn trạng thái giao dịch chủ động qua VNPAY querydr (POST /api/payments/query/:source/:id)
+  async queryTransaction(req, res, next) {
+    try {
+      assertNoPaymentStateOverride(req);
+      const data = await paymentService.queryTransaction(
+        req.user,
+        req.params.source,
+        req.params.id,
+        req.ip || req.connection?.remoteAddress,
+      );
+      return res.status(200).json({
+        success: true,
+        message: data.message,
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Hoàn tiền giao dịch (POST /api/payments/refund/:source/:id)
+  async refundTransaction(req, res, next) {
+    try {
+      const body = refundPaymentBodySchema.parse(req.body || {});
+      const data = await paymentService.refundTransaction(
+        req.user,
+        req.params.source,
+        req.params.id,
+        body,
+        req.ip || req.connection?.remoteAddress,
+      );
+      return res.status(200).json({
+        success: true,
+        message:
+          data.mode === "VNPAY_API"
+            ? "Đã hoàn tiền qua cổng VNPAY thành công"
+            : "Đã xác nhận hoàn tiền thành công",
+        data,
       });
     } catch (error) {
       next(error);
@@ -109,49 +187,14 @@ class PaymentController {
   // Điều hướng người dùng sau khi thanh toán VNPAY (GET /api/payments/vnpay/return)
   async handleReturn(req, res) {
     try {
-      const redirectUrl = await paymentService.handleReturn(req.query);
+      const clientIp = req.ip || req.connection?.remoteAddress;
+      const redirectUrl = await paymentService.handleReturn(req.query, clientIp);
       return res.redirect(redirectUrl);
     } catch (error) {
       console.error("[PaymentController] Lỗi xử lý return URL:", error);
       const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173")
         .split(",")[0].trim().replace(/\/$/, "");
       return res.redirect(`${frontendUrl}/payment/result?status=error`);
-    }
-  }
-
-  // Giả lập hoàn tất thanh toán (POST /api/payments/mock-complete/:invoiceId)
-  async mockCompletePayment(req, res, next) {
-    try {
-      assertNoPaymentStateOverride(req);
-      const data = await paymentService.mockCompletePayment(
-        req.user,
-        req.params.invoiceId,
-      );
-
-      return res.status(200).json({
-        success: true,
-        message: "Xác nhận thanh toán giả lập thành công",
-        data,
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  async mockFailPayment(req, res, next) {
-    try {
-      assertNoPaymentStateOverride(req);
-      const data = await paymentService.mockFailPayment(
-        req.user,
-        req.params.invoiceId,
-      );
-      return res.status(200).json({
-        success: true,
-        message: "Đã ghi nhận thanh toán thất bại",
-        data,
-      });
-    } catch (error) {
-      next(error);
     }
   }
 }

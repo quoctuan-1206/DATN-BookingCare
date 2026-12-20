@@ -12,6 +12,10 @@ dotenv.config({
 
 export const SANDBOX_PAYMENT_URL =
   "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html";
+export const SANDBOX_API_URL =
+  "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction";
+export const LIVE_API_URL =
+  "https://pay.vnpay.vn/merchant_webapi/api/transaction";
 
 const PRODUCTION_ENV_NAMES = new Set(["production", "prod"]);
 const STAGING_ENV_NAMES = new Set(["staging", "stage", "uat", "preprod"]);
@@ -349,7 +353,7 @@ export function isVnpayMockAllowedInRuntime(env = process.env) {
     }
   }
 
-  return true;
+  return false;
 }
 
 export function getVnpayConfig(env = process.env) {
@@ -368,9 +372,9 @@ export function getVnpayConfig(env = process.env) {
   }
   const wantsMock = rawMock === "true" || normalizedMock === "true";
 
-  if (wantsMock && environment !== "development") {
+  if (wantsMock) {
     throw new Error(
-      `Unsafe VNPAY configuration: VNPAY_MOCK=true is forbidden in "${environment}" environment (only explicit NODE_ENV=development is permitted)`,
+      "Unsafe VNPAY configuration: VNPAY_MOCK has been removed and VNPAY_MOCK=true is forbidden in all environments",
     );
   }
 
@@ -437,7 +441,7 @@ export function getVnpayConfig(env = process.env) {
     );
   }
 
-  const isMock = wantsMock && environment === "development" && gatewayMode === "sandbox";
+  const isMock = false;
 
   if (gatewayMode === "production") {
     validateProductionVnpayConfig({
@@ -458,10 +462,17 @@ export function getVnpayConfig(env = process.env) {
     });
   }
 
+  const rawApiUrl = String(env.VNPAY_API_URL ?? "").trim();
+  const apiUrl =
+    rawApiUrl ||
+    (gatewayMode === "production" ? LIVE_API_URL : SANDBOX_API_URL);
+  parseHttpUrl(apiUrl, "VNPAY_API_URL");
+
   return {
     tmnCode,
     hashSecret,
     paymentUrl,
+    apiUrl,
     returnUrl,
     ipnUrl,
     frontendUrl,

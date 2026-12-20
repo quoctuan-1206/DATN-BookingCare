@@ -13,12 +13,10 @@ import {
   buildPaymentUrl,
   verifyVnpaySignature,
 } from "../src/utils/vnpay.js";
-import defaultPaymentService, {
-  PaymentService,
-} from "../src/services/payment.service.js";
+import { PaymentService } from "../src/services/payment.service.js";
 import { PaymentRepository } from "../src/repositories/payment.repository.js";
 import paymentController from "../src/controllers/payment.controller.js";
-import { requireMockPaymentRouteEnabled } from "../src/routes/payment.routes.js";
+import paymentRoutes from "../src/routes/payment.routes.js";
 import {
   createAppointmentSchema,
   updateAppointmentStatusSchema,
@@ -214,173 +212,54 @@ test("P0-1: Production + VNPAY_MOCK=true is rejected at startup (config & server
 });
 
 // ---------------------------------------------------------------------------
-// 2. Production + VNPAY_MOCK=false -> mock endpoints unavailable
+// 2, 3 & 4. Mock payment feature is completely removed across all environments
 // ---------------------------------------------------------------------------
-test("P0-2: Production + VNPAY_MOCK=false makes all mock endpoints unavailable (404)", async () => {
-  const prodConfig = getVnpayConfig(buildProdEnv({ VNPAY_MOCK: "false" }));
+test("P0-2..4: Mock payment routes, service methods, and VNPAY_MOCK=true are completely removed", async () => {
+  assert.throws(
+    () => getVnpayConfig(buildDevEnv({ VNPAY_MOCK: "true" })),
+    /VNPAY_MOCK/,
+  );
+
+  const devConfig = getVnpayConfig(buildDevEnv({ VNPAY_MOCK: undefined }));
+  assert.equal(devConfig.isMock, false);
+
   const { state, repository } = createInMemoryPaymentStore();
   const service = new PaymentService({
-    config: prodConfig,
+    config: devConfig,
     repository,
     notifications: null,
     auditLogs: null,
   });
 
-  const patient = { id: 10, role: { name: "Patient" } };
-  const admin = { id: 1, role: { name: "Admin" } };
+  assert.equal("mockCompletePayment" in service, false);
+  assert.equal("mockFailPayment" in service, false);
+  assert.equal("mockCompleteClinicalPayment" in service, false);
+  assert.equal("mockFailClinicalPayment" in service, false);
+  assert.equal("mockCompletePayment" in paymentController, false);
+  assert.equal("mockFailPayment" in paymentController, false);
+  assert.equal("mockCompleteClinicalPayment" in paymentController, false);
+  assert.equal("mockFailClinicalPayment" in paymentController, false);
 
-  for (const actor of [patient, admin]) {
-    await assert.rejects(
-      () => service.mockCompletePayment(actor, 42),
-      (err) => err.statusCode === 404,
-    );
-    await assert.rejects(
-      () => service.mockFailPayment(actor, 42),
-      (err) => err.statusCode === 404,
-    );
-    await assert.rejects(
-      () => service.mockCompleteClinicalPayment(actor, 77),
-      (err) => err.statusCode === 404,
-    );
-    await assert.rejects(
-      () => service.mockFailClinicalPayment(actor, 77),
-      (err) => err.statusCode === 404,
-    );
-  }
+  const routePaths = (paymentRoutes.stack || [])
+    .map((layer) => layer.route?.path)
+    .filter(Boolean);
+  assert.equal(routePaths.some((p) => p.includes("mock")), false);
 
-  // Route guard rejects before authentication / controller execution
-  const originalConfig = defaultPaymentService.config;
-  defaultPaymentService.config = prodConfig;
-  try {
-    let statusCode = null;
-    let nextCalled = false;
-    const res = {
-      status(code) {
-        statusCode = code;
-        return this;
-      },
-      json() {
-        return this;
-      },
-    };
-    requireMockPaymentRouteEnabled({}, res, () => {
-      nextCalled = true;
-    });
-    assert.equal(statusCode, 404);
-    assert.equal(nextCalled, false);
-  } finally {
-    defaultPaymentService.config = originalConfig;
-  }
-
-  assert.equal(state.invoice.payment_status, "UNPAID");
-  assert.equal(state.order.payment_status, "UNPAID");
-});
-
-// ---------------------------------------------------------------------------
-// 3. Development + VNPAY_MOCK=false -> mock endpoints unavailable
-// ---------------------------------------------------------------------------
-test("P0-3: Development + VNPAY_MOCK=false (or omitted default) makes mock endpoints unavailable (404)", async () => {
-  const devDefaultConfig = getVnpayConfig(buildDevEnv({ VNPAY_MOCK: undefined }));
-  assert.equal(devDefaultConfig.isMock, false);
-
-  const devExplicitFalseConfig = getVnpayConfig(buildDevEnv({ VNPAY_MOCK: "false" }));
-  assert.equal(devExplicitFalseConfig.isMock, false);
-
-  const { state, repository } = createInMemoryPaymentStore();
-  const service = new PaymentService({
-    config: devExplicitFalseConfig,
-    repository,
-    notifications: null,
-    auditLogs: null,
-  });
-
-  const patient = { id: 10, role: { name: "Patient" } };
-
-  await assert.rejects(
-    () => service.mockCompletePayment(patient, 42),
-    (err) => err.statusCode === 404,
-  );
-  await assert.rejects(
-    () => service.mockCompleteClinicalPayment(patient, 77),
-    (err) => err.statusCode === 404,
-  );
-
-  // Payment URL creation in dev with VNPAY_MOCK=false builds signed VNPay URL, not mock gateway
-  const urlResult = await service.createPaymentUrl(
-    patient,
-    42,
-    "127.0.0.1",
-    new Date("2026-09-25T03:00:00.000Z"),
-  );
-  assert.match(urlResult.payment_url, /^https:\/\/sandbox\.vnpayment\.vn\//);
-  assert.equal(urlResult.payment_url.includes("/payment/mock-gateway"), false);
-  assert.equal(state.invoice.payment_status, "UNPAID");
-  assert.equal(state.order.payment_status, "UNPAID");
-});
-
-// ---------------------------------------------------------------------------
-// 4. Development + explicit VNPAY_MOCK=true -> permitted & isolated from VNPay
-// ---------------------------------------------------------------------------
-test("P0-4: Development + explicit VNPAY_MOCK=true permits mock payment with unmistakable mock identifiers isolated from VNPay IPN", async () => {
-  const devMockConfig = getVnpayConfig(buildDevEnv({ VNPAY_MOCK: "true" }));
-  assert.equal(devMockConfig.isMock, true);
-  assert.equal(devMockConfig.environment, "development");
-
-  const { state, repository } = createInMemoryPaymentStore();
-  const auditRecords = [];
-  const service = new PaymentService({
-    config: devMockConfig,
-    repository,
-    notifications: null,
-    auditLogs: {
-      async record(entry) {
-        auditRecords.push(entry);
-      },
-    },
-  });
-
-  const ownerPatient = { id: 10, role: { name: "Patient" } };
+  // Legacy MOCK_* identifiers are still rejected by real VNPay IPN
   const now = new Date("2026-09-25T03:00:00.000Z");
-
-  // Mock URL creation uses MOCK_INV prefix
-  const created = await service.createPaymentUrl(ownerPatient, 42, "127.0.0.1", now);
-  assert.ok(created.payment_url.includes("/payment/mock-gateway?"));
-  assert.match(created.txn_ref, /^MOCK_INV/);
-
-  // Real VNPay IPN must refuse MOCK_* txnRef even with a valid signature
   const forgedMockIpn = signIpnQuery(
     {
-      vnp_TxnRef: created.txn_ref,
+      vnp_TxnRef: "MOCK_INV4220260925030000ABCDEF",
       vnp_Amount: "15000000",
       vnp_ResponseCode: "00",
       vnp_TransactionStatus: "00",
       vnp_TransactionNo: "14899999",
     },
-    devMockConfig.hashSecret,
+    devConfig.hashSecret,
   );
   const ipnReject = await service.handleIpn(forgedMockIpn, now);
   assert.equal(ipnReject.RspCode, "01");
   assert.equal(state.invoice.payment_status, "UNPAID");
-
-  // Explicit dev mock completion succeeds with MOCK_DEV_INV_* transaction_id
-  const invoiceMockRes = await service.mockCompletePayment(ownerPatient, 42, now);
-  assert.equal(invoiceMockRes.success, true);
-  assert.equal(invoiceMockRes.is_mock, true);
-  assert.equal(state.invoice.payment_status, "PAID");
-  assert.match(state.invoice.transaction_id, /^MOCK_DEV_INV_42_/);
-
-  const clinicalMockRes = await service.mockCompleteClinicalPayment(ownerPatient, 77, now);
-  assert.equal(clinicalMockRes.success, true);
-  assert.equal(clinicalMockRes.is_mock, true);
-  assert.equal(state.order.payment_status, "PAID");
-  assert.match(state.order.transaction_id, /^MOCK_DEV_CLS_77_/);
-  assert.match(state.order.vnp_txn_ref, /^MOCK_CLS/);
-
-  assert.equal(auditRecords.length, 2);
-  assert.equal(auditRecords[0].metadata.provider, "MOCK");
-  assert.equal(auditRecords[0].metadata.isMock, true);
-  assert.equal(auditRecords[1].metadata.provider, "MOCK");
-  assert.equal(auditRecords[1].metadata.isMock, true);
 });
 
 // ---------------------------------------------------------------------------
@@ -453,16 +332,16 @@ test("P0-7: Production with unsafe credentials or sandbox/non-HTTPS endpoints fa
 });
 
 // ---------------------------------------------------------------------------
-// 8. Patient cannot modify another patient's payment
+// 8. Patient cannot modify or view another patient's payment
 // ---------------------------------------------------------------------------
-test("P0-8: Patient cannot create URL, view status, or mock-modify another patient's invoice or LabOrder", async () => {
-  const devMockConfig = getVnpayConfig(buildDevEnv({ VNPAY_MOCK: "true" }));
+test("P0-8: Patient cannot create URL or view status of another patient's invoice or LabOrder", async () => {
+  const devConfig = getVnpayConfig(buildDevEnv({ VNPAY_MOCK: "false" }));
   const { state, repository } = createInMemoryPaymentStore({
     invoiceOwnerAccountId: 10,
     orderOwnerAccountId: 10,
   });
   const service = new PaymentService({
-    config: devMockConfig,
+    config: devConfig,
     repository,
     notifications: null,
     auditLogs: null,
@@ -480,15 +359,6 @@ test("P0-8: Patient cannot create URL, view status, or mock-modify another patie
     (err) => err.statusCode === 403,
   );
   await assert.rejects(
-    () => service.mockCompletePayment(otherPatient, 42, now),
-    (err) => err.statusCode === 403,
-  );
-  await assert.rejects(
-    () => service.mockFailPayment(otherPatient, 42),
-    (err) => err.statusCode === 403,
-  );
-
-  await assert.rejects(
     () => service.createClinicalPaymentUrl(otherPatient, 77, "127.0.0.1", now),
     (err) => err.statusCode === 403,
   );
@@ -496,22 +366,13 @@ test("P0-8: Patient cannot create URL, view status, or mock-modify another patie
     () => service.getClinicalPaymentStatus(otherPatient, 77, now),
     (err) => err.statusCode === 403,
   );
-  await assert.rejects(
-    () => service.mockCompleteClinicalPayment(otherPatient, 77, now),
-    (err) => err.statusCode === 403,
-  );
-  await assert.rejects(
-    () => service.mockFailClinicalPayment(otherPatient, 77),
-    (err) => err.statusCode === 403,
-  );
 
-  // Unlinked patient profile (account_id: null) must never match null/0 user.id
   const unlinkedStore = createInMemoryPaymentStore({
     invoiceOwnerAccountId: null,
     orderOwnerAccountId: null,
   });
   const unlinkedService = new PaymentService({
-    config: devMockConfig,
+    config: devConfig,
     repository: unlinkedStore.repository,
     notifications: null,
     auditLogs: null,
@@ -522,11 +383,11 @@ test("P0-8: Patient cannot create URL, view status, or mock-modify another patie
     { id: "", role: { name: "Patient" } },
   ]) {
     await assert.rejects(
-      () => unlinkedService.mockCompletePayment(malformedUser, 42, now),
+      () => unlinkedService.createPaymentUrl(malformedUser, 42, "127.0.0.1", now),
       (err) => err.statusCode === 403,
     );
     await assert.rejects(
-      () => unlinkedService.mockCompleteClinicalPayment(malformedUser, 77, now),
+      () => unlinkedService.createClinicalPaymentUrl(malformedUser, 77, "127.0.0.1", now),
       (err) => err.statusCode === 403,
     );
   }
@@ -539,12 +400,9 @@ test("P0-8: Patient cannot create URL, view status, or mock-modify another patie
 // 9. Patient cannot forge PAID through request payloads
 // ---------------------------------------------------------------------------
 test("P0-9: Patient cannot forge PAID or zero amount through payment, appointment, or lab request payloads", async () => {
-  // A. Payment controller endpoints reject body/query payment_status override attempts
   const controllerCalls = [
     (req, res, next) => paymentController.createPaymentUrl(req, res, next),
     (req, res, next) => paymentController.createClinicalPaymentUrl(req, res, next),
-    (req, res, next) => paymentController.mockCompletePayment(req, res, next),
-    (req, res, next) => paymentController.mockCompleteClinicalPayment(req, res, next),
   ];
 
   for (const invoke of controllerCalls) {
@@ -585,7 +443,6 @@ test("P0-9: Patient cannot forge PAID or zero amount through payment, appointmen
     assert.equal(capturedQueryErr.statusCode, 400);
   }
 
-  // B. Appointment creation schema & repository ignore forged payment fields and force UNPAID + server fee
   const parsedAppointment = createAppointmentSchema.parse({
     schedule_id: 1,
     patient_profile_id: 5,
@@ -641,10 +498,8 @@ test("P0-9: Patient cannot forge PAID or zero amount through payment, appointmen
   assert.equal(createdInvoices[0].payment_status, "UNPAID");
   assert.equal(Number(createdInvoices[0].amount), 180000);
 
-  // C. Appointment status schema rejects "PAID"
   assert.throws(() => updateAppointmentStatusSchema.parse({ status: "PAID" }));
 
-  // D. Patient lab/clinical self-booking schemas strip forged payment fields
   const parsedLabSelf = createPatientLabOrderSchema.parse({
     patient_id: 5,
     lab_schedule_id: 2,
@@ -670,31 +525,13 @@ test("P0-9: Patient cannot forge PAID or zero amount through payment, appointmen
 });
 
 // ---------------------------------------------------------------------------
-// 10. Mock payment cannot bypass LabOrder payment protection
+// 10. Unpaid LabOrder remains protected by Lab payment gate
 // ---------------------------------------------------------------------------
-test("P0-10: Mock payment cannot bypass doctor-ordered LabOrder payment gate", async () => {
-  const prodOrDefaultDevConfig = getVnpayConfig(buildDevEnv({ VNPAY_MOCK: "false" }));
-  const { state, repository } = createInMemoryPaymentStore({
-    orderOwnerAccountId: 10,
-  });
-  const paymentSvc = new PaymentService({
-    config: prodOrDefaultDevConfig,
-    repository,
-    notifications: null,
-    auditLogs: null,
-  });
-
-  const patient = { id: 10, role: { name: "Patient" } };
+test("P0-10: Unpaid doctor-ordered LabOrder is blocked by Staff payment gate", async () => {
+  const { state } = createInMemoryPaymentStore({ orderOwnerAccountId: 10 });
   const staff = { id: 30, role: { name: "STAFF" }, clinic_id: 1 };
-
-  // Patient attempts to mark doctor-ordered LabOrder PAID via mock endpoint -> rejected with 404
-  await assert.rejects(
-    () => paymentSvc.mockCompleteClinicalPayment(patient, 77),
-    (err) => err.statusCode === 404,
-  );
   assert.equal(state.order.payment_status, "UNPAID");
 
-  // Staff attempts to accept/process the LabOrder -> blocked with 409 by Lab payment gate
   const origFindOrderById = labRepository.findOrderById;
   const origUpdateOrderStatus = labRepository.updateOrderStatus;
   const origAuditRecord = auditLogService.record;

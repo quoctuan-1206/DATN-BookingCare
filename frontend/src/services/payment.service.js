@@ -13,6 +13,42 @@ export const paymentService = {
     return res.data;
   },
 
+  // Xuất CSV đối soát giao dịch thanh toán (Admin)
+  async exportTransactionsCsv(params = {}) {
+    const res = await axiosClient.get("/payments/export", {
+      params,
+      responseType: "blob",
+    });
+    return res.data;
+  },
+
+  // Tạo link thanh toán đơn thuốc VNPAY
+  async createMedicinePaymentUrl(prescriptionId) {
+    const res = await axiosClient.post(`/payments/medicine/${prescriptionId}/create`);
+    return res.data?.data;
+  },
+
+  // Lấy trạng thái thanh toán đơn thuốc
+  async getMedicineStatus(prescriptionId) {
+    const res = await axiosClient.get(`/payments/medicine/${prescriptionId}/status`);
+    return res.data?.data;
+  },
+
+  // Chủ động đồng bộ trạng thái từ VNPAY (querydr)
+  async queryTransaction(source, id) {
+    const res = await axiosClient.post(`/payments/query/${String(source).toLowerCase()}/${id}`);
+    return res.data?.data;
+  },
+
+  // Hoàn tiền giao dịch (Admin)
+  async refundTransaction(source, id, payload) {
+    const res = await axiosClient.post(
+      `/payments/refund/${String(source).toLowerCase()}/${id}`,
+      payload,
+    );
+    return res.data?.data;
+  },
+
   // Lấy trạng thái thanh toán hóa đơn
   async getStatus(invoiceId) {
     const res = await axiosClient.get(`/payments/${invoiceId}/status`);
@@ -26,27 +62,6 @@ export const paymentService = {
 
   async getClinicalStatus(orderId) {
     const res = await axiosClient.get(`/payments/clinical/${orderId}/status`);
-    return res.data?.data;
-  },
-
-  // Giả lập hoàn tất thanh toán (Mock mode)
-  async mockComplete(invoiceId) {
-    const res = await axiosClient.post(`/payments/mock-complete/${invoiceId}`);
-    return res.data?.data;
-  },
-
-  async mockFail(invoiceId) {
-    const res = await axiosClient.post(`/payments/mock-fail/${invoiceId}`);
-    return res.data?.data;
-  },
-
-  async mockCompleteClinical(orderId) {
-    const res = await axiosClient.post(`/payments/mock-complete-clinical/${orderId}`);
-    return res.data?.data;
-  },
-
-  async mockFailClinical(orderId) {
-    const res = await axiosClient.post(`/payments/mock-fail-clinical/${orderId}`);
     return res.data?.data;
   },
 };

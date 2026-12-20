@@ -8,11 +8,20 @@ const dateField = z
 export const listPaymentsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  type: z.enum(["ALL", "CLINIC", "CLINICAL"]).default("ALL"),
+  type: z.enum(["ALL", "CLINIC", "CLINICAL", "MEDICINE"]).default("ALL"),
   status: z.enum(["ALL", "UNPAID", "PAID", "REFUNDED", "EXPIRED"]).default("ALL"),
   search: z.string().trim().max(100).optional(),
   dateFrom: dateField.optional(),
   dateTo: dateField.optional(),
+});
+
+export const refundPaymentBodySchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Vui lòng nhập lý do hoàn tiền (tối thiểu 3 ký tự)")
+    .max(500, "Lý do hoàn tiền không được vượt quá 500 ký tự"),
+  mode: z.enum(["AUTO", "MANUAL"]).default("AUTO"),
 });
 
 const FORBIDDEN_PAYMENT_OVERRIDE_KEYS = new Set([

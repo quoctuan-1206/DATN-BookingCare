@@ -29,9 +29,13 @@ import inventoryRoutes from "./routes/inventory.routes.js";
 import consultationRoutes from "./routes/consultation.routes.js";
 import aiRoutes from "./routes/ai.routes.js";
 import { requestContextMiddleware } from "./context/request-context.js";
+import { applySecurityHeaders, hardenStaticUploads } from "./middlewares/security.middleware.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+
+app.disable("x-powered-by");
+app.use(applySecurityHeaders);
 
 // Chỉ tin số proxy hop do operator cấu hình; không đọc X-Forwarded-For trực tiếp.
 const trustProxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
@@ -52,7 +56,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 // Ảnh đã tải lên
-app.use("/uploads", express.static(path.resolve(__dirname, "../uploads")));
+app.use("/uploads", hardenStaticUploads, express.static(path.resolve(__dirname, "../uploads")));
 
 // Route kiểm tra hệ thống
 app.get("/", (req, res) => {
@@ -123,7 +127,7 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/admin/audit-logs", auditLogRoutes);
 
 // Middleware bắt lỗi chung toàn hệ thống
-app.use((err, req, res, next) => {
+export function globalErrorHandler(err, req, res, _next) {
   console.error("Lỗi API:", err);
 
   if (err?.name === "MulterError") {
@@ -152,11 +156,16 @@ app.use((err, req, res, next) => {
     });
   }
 
-  const statusCode = err.statusCode || 500;
+  const statusCode = Number.isInteger(err?.statusCode) && err.statusCode >= 400 && err.statusCode < 600
+    ? err.statusCode
+    : 500;
+  const message = statusCode >= 500 ? "Lỗi máy chủ" : err?.message || "Yêu cầu không hợp lệ";
   return res.status(statusCode).json({
     success: false,
-    message: err.message || "Lỗi máy chủ",
+    message,
   });
-});
+}
+
+app.use(globalErrorHandler);
 
 export default app;

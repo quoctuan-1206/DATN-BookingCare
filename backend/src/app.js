@@ -28,6 +28,7 @@ import auditLogRoutes from "./routes/audit-log.routes.js";
 import inventoryRoutes from "./routes/inventory.routes.js";
 import consultationRoutes from "./routes/consultation.routes.js";
 import aiRoutes from "./routes/ai.routes.js";
+import medicalRoutes from "./routes/medical.routes.js";
 import { requestContextMiddleware } from "./context/request-context.js";
 import { applySecurityHeaders, hardenStaticUploads } from "./middlewares/security.middleware.js";
 
@@ -52,7 +53,7 @@ app.use(cors({
   origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)),
   credentials: true,
 }));
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
 // Ảnh đã tải lên
@@ -69,6 +70,7 @@ app.get("/", (req, res) => {
 // Auth
 app.use("/api/auth", authRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/medical", medicalRoutes);
 
 // Đăng ký router quản lý Bác sĩ
 app.use("/api/doctors", doctorRoutes);

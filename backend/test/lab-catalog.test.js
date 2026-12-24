@@ -77,7 +77,7 @@ test("CAT-B01/B02/B03/B04/B05: getServices passes filters and pagination", async
   });
 
   assert.deepEqual(captured.where, {
-    name: { contains: "abc" },
+    name: { contains: "abc", mode: "insensitive" },
     is_active: true,
     booking_mode: "SELF_BOOKING",
     service_type: "LAB",

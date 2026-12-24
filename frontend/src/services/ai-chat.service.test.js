@@ -21,7 +21,7 @@ test("AI chat service posts to the existing chat API and returns structured data
 
   try {
     const data = await aiChatService.sendMessage("Tìm bác sĩ tim mạch");
-    assert.deepEqual(request, ["/ai/chat", { message: "Tìm bác sĩ tim mạch" }]);
+    assert.deepEqual(request, ["/ai/chat", { message: "Tìm bác sĩ tim mạch" }, { timeout: 65000 }]);
     assert.deepEqual(data, {
       answer: "Đã tìm thấy thông tin.",
       answerOrigin: "GEMINI",

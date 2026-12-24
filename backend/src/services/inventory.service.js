@@ -95,7 +95,7 @@ class InventoryService {
     const where = {
       ...clinicWhere(clinicId),
       ...(search
-        ? { OR: [{ batch_code: { contains: search } }, { medicines: { name: { contains: search } } }] }
+        ? { OR: [{ batch_code: { contains: search, mode: "insensitive" } }, { medicines: { name: { contains: search, mode: "insensitive" } } }] }
         : {}),
     };
     const all = await prisma.inventory_batches.findMany({
@@ -117,7 +117,7 @@ class InventoryService {
     const where = {
       ...clinicWhere(clinicId),
       ...(kind ? { kind } : {}),
-      ...(search ? { medicines: { name: { contains: search } } } : {}),
+      ...(search ? { medicines: { name: { contains: search, mode: "insensitive" } } } : {}),
     };
     const [total, data] = await prisma.$transaction([
       prisma.inventory_transactions.count({ where }),
@@ -180,8 +180,8 @@ class InventoryService {
         WHERE medicine_id = ${input.medicine_id}
           AND clinic_id = ${clinicId}
           AND quantity_remaining > 0
-          AND is_locked = 0
-          AND (expires_at IS NULL OR expires_at >= CURRENT_DATE())
+          AND is_locked = false
+          AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
         ORDER BY received_at ASC, id ASC FOR UPDATE`
         : await tx.$queryRaw`
         SELECT id, quantity_remaining, expires_at, is_locked
@@ -189,9 +189,9 @@ class InventoryService {
         WHERE medicine_id = ${input.medicine_id}
           AND clinic_id = ${clinicId}
           AND quantity_remaining > 0
-          AND is_locked = 0
-          AND (expires_at IS NULL OR expires_at >= CURRENT_DATE())
-        ORDER BY expires_at IS NULL, expires_at ASC, received_at ASC, id ASC FOR UPDATE`;
+          AND is_locked = false
+          AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
+        ORDER BY expires_at ASC NULLS LAST, received_at ASC, id ASC FOR UPDATE`;
       const available = candidates.reduce((sum, batch) => sum + Number(batch.quantity_remaining), 0);
       if (available < input.quantity) fail(`Không đủ tồn khả dụng (còn ${available})`, 409);
       let remaining = input.quantity;
@@ -256,8 +256,8 @@ class InventoryService {
     const clinicId = scopedClinic(currentUser, requestedClinicId);
     return prisma.$transaction(async (tx) => {
       const expired = clinicId
-        ? await tx.$queryRaw`SELECT id, medicine_id, clinic_id, quantity_remaining FROM inventory_batches WHERE clinic_id = ${clinicId} AND quantity_remaining > 0 AND expires_at < CURRENT_DATE() FOR UPDATE`
-        : await tx.$queryRaw`SELECT id, medicine_id, clinic_id, quantity_remaining FROM inventory_batches WHERE quantity_remaining > 0 AND expires_at < CURRENT_DATE() FOR UPDATE`;
+        ? await tx.$queryRaw`SELECT id, medicine_id, clinic_id, quantity_remaining FROM inventory_batches WHERE clinic_id = ${clinicId} AND quantity_remaining > 0 AND expires_at < CURRENT_DATE FOR UPDATE`
+        : await tx.$queryRaw`SELECT id, medicine_id, clinic_id, quantity_remaining FROM inventory_batches WHERE quantity_remaining > 0 AND expires_at < CURRENT_DATE FOR UPDATE`;
       const processed = [];
       for (const batch of expired) {
         const quantity = Number(batch.quantity_remaining);

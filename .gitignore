@@ -36,6 +36,10 @@ coverage
 **/*.md
 !docs/
 !docs/audit-log.md
+!docs/HANDOFF.md
+!docs/medical-*.md
+!backend/prompts/
+!backend/prompts/*.md
 
 
 .codex/

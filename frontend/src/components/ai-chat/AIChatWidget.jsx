@@ -1,19 +1,55 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Bot, MessageCircle, RotateCcw, Send, Sparkles, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Bot,
+  CalendarPlus,
+  History,
+  MessageCircle,
+  PhoneCall,
+  Plus,
+  RotateCcw,
+  Send,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
+import { tokenStorage } from "../../api/axios";
 import aiChatService, { AI_CHAT_MAX_MESSAGE_LENGTH } from "../../services/ai-chat.service";
+import medicalChatService, {
+  MEDICAL_CHAT_MAX_MESSAGE_LENGTH,
+  createMedicalSessionId,
+} from "../../services/medical-chat.service";
 import "./AIChatWidget.css";
 
-const WELCOME_MESSAGE = "Xin chào! Tôi là MediUTE AI. Tôi có thể giúp bạn tìm bác sĩ, phòng khám và giải đáp các câu hỏi sức khỏe từ nguồn thông tin của MediUTE.";
-const WELCOME_SUGGESTIONS = ["Tìm bác sĩ", "Tìm phòng khám", "Hỏi về sức khỏe"];
-const SAFE_ERROR_MESSAGE = "MediUTE AI hiện chưa thể trả lời. Vui lòng thử lại sau.";
+const WELCOME_MESSAGE = "Xin chào! Tôi là Trợ lý Y tế MediUTE AI. Hãy chia sẻ triệu chứng hoặc câu hỏi sức khỏe của bạn (ví dụ: vị trí đau, thời điểm bắt đầu, mức độ) để tôi hỗ trợ sàng lọc thông tin ban đầu và gợi ý chuyên khoa phù hợp.";
+const WELCOME_SUGGESTIONS = [
+  "Tôi bị đau họng và sốt nhẹ từ hôm qua",
+  "Tôi bị đau đầu từ sáng nay",
+  "Tìm bác sĩ chuyên khoa Tim mạch",
+];
+const SAFE_ERROR_MESSAGE = "Trợ lý AI hiện chưa thể xử lý yêu cầu. Vui lòng thử lại sau. Nếu bạn có triệu chứng nặng hoặc khẩn cấp, hãy gọi 115 ngay.";
 const HIDDEN_PATHS = [
   "/login", "/register", "/forgot-password", "/verify-otp", "/reset-password", "/unauthorized",
   "/admin", "/doctor", "/staff", "/consultations", "/booking", "/payment", "/lab-booking", "/clinical-booking",
 ];
 
+const RISK_META = {
+  EMERGENCY: { label: "Cấp cứu — Gọi 115", className: "ai-chat-risk--emergency" },
+  URGENT: { label: "Cần khám sớm hôm nay", className: "ai-chat-risk--urgent" },
+  NON_URGENT: { label: "Nên đặt lịch khám", className: "ai-chat-risk--non-urgent" },
+  SELF_CARE_INFORMATION: { label: "Theo dõi & chăm sóc nhẹ", className: "ai-chat-risk--self-care" },
+  INSUFFICIENT_INFORMATION: { label: "Cần thêm thông tin", className: "ai-chat-risk--info" },
+};
+
 function shouldHideWidget(pathname) {
   return HIDDEN_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}
+
+function formatTime(value) {
+  const date = value ? new Date(value) : new Date();
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 }
 
 function getSourceLink(source) {
@@ -84,7 +120,12 @@ function SourceList({ sources }) {
       <div className="ai-chat-sources__items">
         {sources.map((source) => {
           const href = getSourceLink(source);
-          const contents = <><span className="ai-chat-source__type">{sourceTypeLabel(source.type)}</span><span className="ai-chat-source__title">{source.title || source.id}</span></>;
+          const contents = (
+            <>
+              <span className="ai-chat-source__type">{sourceTypeLabel(source.type)}</span>
+              <span className="ai-chat-source__title">{source.title || source.id}</span>
+            </>
+          );
           return href ? (
             <Link className="ai-chat-source" to={href} key={source.id}>
               {contents}<span className="ai-chat-source__action">Xem chi tiết</span>
@@ -98,26 +139,63 @@ function SourceList({ sources }) {
   );
 }
 
-function AIChatWidget() {
-  const { pathname } = useLocation();
-  const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState(() => [{
+function makeWelcomeMessage() {
+  return {
     id: "welcome",
     role: "assistant",
     text: WELCOME_MESSAGE,
     suggestions: WELCOME_SUGGESTIONS,
-  }]);
+    timestamp: new Date().toISOString(),
+  };
+}
+
+function AIChatWidget() {
+  const { pathname } = useLocation();
+  const isAuthenticated = Boolean(tokenStorage.getAccessToken());
+  const maxMessageLength = isAuthenticated ? MEDICAL_CHAT_MAX_MESSAGE_LENGTH : AI_CHAT_MAX_MESSAGE_LENGTH;
+
+  const [isOpen, setIsOpen] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [sessionId, setSessionId] = useState(() => createMedicalSessionId());
+  const [activeConversationId, setActiveConversationId] = useState(null);
+  const [conversations, setConversations] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [messages, setMessages] = useState(() => [makeWelcomeMessage()]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
   const inputRef = useRef(null);
   const messageAreaRef = useRef(null);
   const bottomRef = useRef(null);
   const shouldStickToBottomRef = useRef(true);
   const loadingRef = useRef(false);
 
+  const loadConversations = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setHistoryLoading(true);
+    try {
+      const items = await medicalChatService.listConversations(20);
+      setConversations(items);
+    } catch {
+      setConversations([]);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [isAuthenticated]);
+
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();
   }, [isOpen]);
+
+  function toggleHistory() {
+    setShowHistory((current) => {
+      const next = !current;
+      if (next && isAuthenticated) {
+        loadConversations();
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     if (isOpen && shouldStickToBottomRef.current) {
@@ -128,33 +206,120 @@ function AIChatWidget() {
   useEffect(() => {
     if (!isOpen) return undefined;
     function onKeyDown(event) {
-      if (event.key === "Escape") setIsOpen(false);
+      if (event.key === "Escape") {
+        if (showHistory) setShowHistory(false);
+        else setIsOpen(false);
+      }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen]);
+  }, [isOpen, showHistory]);
+
+  function startNewConversation() {
+    setSessionId(createMedicalSessionId());
+    setActiveConversationId(null);
+    setMessages([makeWelcomeMessage()]);
+    setShowHistory(false);
+    setInput("");
+    shouldStickToBottomRef.current = true;
+    inputRef.current?.focus();
+  }
+
+  async function openConversation(conversationId) {
+    if (!isAuthenticated) return;
+    try {
+      const detail = await medicalChatService.getConversation(conversationId);
+      setSessionId(detail.session_id);
+      setActiveConversationId(detail.id);
+      const mapped = (detail.messages || []).map((m) => ({
+        id: m.id,
+        role: m.role === "USER" ? "user" : "assistant",
+        text: m.content,
+        intent: m.intent,
+        riskLevel: m.risk_level,
+        sources: m.metadata?.sources || [],
+        followupQuestions: m.metadata?.followupQuestions || [],
+        recommendedSpecialty: m.metadata?.recommendedSpecialty || null,
+        approvalAction: m.metadata?.approvalAction || null,
+        disclaimer: m.metadata?.disclaimer || null,
+        isEmergency: m.intent === "EMERGENCY" || m.risk_level === "EMERGENCY",
+        timestamp: m.created_at,
+      }));
+      setMessages(mapped.length ? mapped : [makeWelcomeMessage()]);
+      setShowHistory(false);
+      shouldStickToBottomRef.current = true;
+    } catch {
+      // Keep current chat visible if loading fails.
+    }
+  }
+
+  async function removeConversation(event, conversationId) {
+    event.stopPropagation();
+    try {
+      await medicalChatService.deleteConversation(conversationId);
+      setConversations((current) => current.filter((c) => c.id !== conversationId));
+      if (activeConversationId === conversationId) {
+        startNewConversation();
+      }
+    } catch {
+      // Ignore delete error gracefully without exposing internals.
+    }
+  }
 
   async function requestAnswer(question, retryMessageId = null) {
     if (loadingRef.current) return;
     loadingRef.current = true;
     setIsLoading(true);
-    if (retryMessageId) setMessages((current) => current.filter((message) => message.id !== retryMessageId));
+    if (retryMessageId) {
+      setMessages((current) => current.filter((message) => message.id !== retryMessageId));
+    }
+
     try {
-      const response = await aiChatService.sendMessage(question);
-      setMessages((current) => [...current, {
-        id: `assistant-${Date.now()}`,
-        role: "assistant",
-        text: response.answer,
-        sources: response.sources,
-        suggestions: response.suggestions,
-      }]);
-    } catch {
+      if (isAuthenticated) {
+        const response = await medicalChatService.sendMessage({
+          sessionId,
+          message: question,
+        });
+        if (response.conversationId) setActiveConversationId(response.conversationId);
+        if (response.sessionId) setSessionId(response.sessionId);
+
+        setMessages((current) => [...current, {
+          id: response.requestId || `assistant-${Date.now()}`,
+          role: "assistant",
+          text: response.message,
+          intent: response.intent,
+          riskLevel: response.riskLevel,
+          isEmergency: response.intent === "EMERGENCY" || response.riskLevel === "EMERGENCY",
+          sources: response.sources,
+          followupQuestions: response.followupQuestions,
+          recommendedSpecialty: response.recommendedSpecialty,
+          approvalAction: response.approvalAction,
+          disclaimer: response.disclaimer,
+          timestamp: new Date().toISOString(),
+        }]);
+      } else {
+        const response = await aiChatService.sendMessage(question);
+        setMessages((current) => [...current, {
+          id: `assistant-${Date.now()}`,
+          role: "assistant",
+          text: response.answer,
+          sources: response.sources,
+          suggestions: response.suggestions,
+          isEmergency: /CẢNH BÁO CẤP CỨU|gọi ngay 115/i.test(response.answer),
+          timestamp: new Date().toISOString(),
+        }]);
+      }
+    } catch (error) {
+      const serverMessage = error?.response?.status === 429
+        ? error.response.data?.message
+        : null;
       setMessages((current) => [...current, {
         id: `error-${Date.now()}`,
         role: "assistant",
-        text: SAFE_ERROR_MESSAGE,
+        text: serverMessage || SAFE_ERROR_MESSAGE,
         retryText: question,
         isError: true,
+        timestamp: new Date().toISOString(),
       }]);
     } finally {
       loadingRef.current = false;
@@ -166,7 +331,12 @@ function AIChatWidget() {
     event?.preventDefault();
     const question = input.trim();
     if (!question || loadingRef.current) return;
-    setMessages((current) => [...current, { id: `user-${Date.now()}`, role: "user", text: question }]);
+    setMessages((current) => [...current, {
+      id: `user-${Date.now()}`,
+      role: "user",
+      text: question,
+      timestamp: new Date().toISOString(),
+    }]);
     setInput("");
     if (inputRef.current) inputRef.current.style.height = "24px";
     shouldStickToBottomRef.current = true;
@@ -179,7 +349,7 @@ function AIChatWidget() {
   }
 
   function fillSuggestion(suggestion) {
-    setInput(suggestion.slice(0, AI_CHAT_MAX_MESSAGE_LENGTH));
+    setInput(suggestion.slice(0, maxMessageLength));
     if (inputRef.current) inputRef.current.style.height = "24px";
     inputRef.current?.focus();
   }
@@ -192,7 +362,7 @@ function AIChatWidget() {
   }
 
   function handleInputChange(event) {
-    const value = event.target.value.slice(0, AI_CHAT_MAX_MESSAGE_LENGTH);
+    const value = event.target.value.slice(0, maxMessageLength);
     setInput(value);
     event.target.style.height = "24px";
     event.target.style.height = `${Math.min(event.target.scrollHeight, 90)}px`;
@@ -216,75 +386,193 @@ function AIChatWidget() {
   return (
     <div className="ai-chat-widget">
       {isOpen ? (
-        <section className="ai-chat-window" role="dialog" aria-label="MediUTE AI Chatbox">
+        <section className="ai-chat-window" role="dialog" aria-label="MediUTE AI Trợ lý Y tế">
           <header className="ai-chat-header">
             <div className="ai-chat-header__avatar"><Bot size={20} aria-hidden="true" /></div>
             <div className="ai-chat-header__copy">
               <strong>MediUTE AI</strong>
-              <span>Trợ lý hỗ trợ sức khỏe</span>
+              <span>{isAuthenticated ? "Trợ lý sàng lọc sức khỏe" : "Tra cứu bác sĩ & sức khỏe"}</span>
             </div>
-            <button className="ai-chat-header__close" type="button" onClick={() => setIsOpen(false)} aria-label="Đóng chat">
-              <X size={19} />
-            </button>
-          </header>
-
-          <div className="ai-chat-messages" ref={messageAreaRef} onScroll={handleScroll} aria-live="polite">
-            {messages.map((message) => (
-              <article className={`ai-chat-message ai-chat-message--${message.role}`} key={message.id}>
-                {message.role === "assistant" ? <span className="ai-chat-message__avatar"><Sparkles size={14} /></span> : null}
-                <div className="ai-chat-message__body">
-                  <div className={`ai-chat-bubble${message.isError ? " ai-chat-bubble--error" : ""}`}>
-                    {message.role === "assistant" ? <SafeMarkdown text={message.text} /> : <p>{message.text}</p>}
-                  </div>
-                  {message.isError ? (
-                    <button className="ai-chat-retry" type="button" onClick={() => handleRetry(message)} disabled={isLoading}>
-                      <RotateCcw size={14} /> Thử lại
-                    </button>
-                  ) : null}
-                  {message.role === "assistant" ? <SourceList sources={message.sources} /> : null}
-                  {message.suggestions?.length ? (
-                    <div className="ai-chat-suggestions">
-                      {message.suggestions.map((suggestion, index) => (
-                        <button type="button" key={`${message.id}-suggestion-${index}`} onClick={() => fillSuggestion(suggestion)} disabled={isLoading}>
-                          {suggestion}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              </article>
-            ))}
-            {isLoading ? (
-              <div className="ai-chat-typing" role="status">
-                <span className="ai-chat-message__avatar"><Sparkles size={14} /></span>
-                <span>MediUTE AI đang trả lời<span className="ai-chat-typing__dots">...</span></span>
-              </div>
-            ) : null}
-            <div ref={bottomRef} />
-          </div>
-
-          <form className="ai-chat-composer" onSubmit={handleSend}>
-            <div className="ai-chat-composer__field">
-              <textarea
-                ref={inputRef}
-                value={input}
-                onChange={handleInputChange}
-                onKeyDown={handleKeyDown}
-                placeholder="Nhập câu hỏi của bạn..."
-                aria-label="Nhập câu hỏi của bạn"
-                maxLength={AI_CHAT_MAX_MESSAGE_LENGTH}
-                rows={1}
-                disabled={isLoading}
-              />
-              <button type="submit" aria-label="Gửi tin nhắn" disabled={!input.trim() || isLoading}>
-                <Send size={17} />
+            <div className="ai-chat-header__actions">
+              {isAuthenticated ? (
+                <>
+                  <button
+                    className="ai-chat-header__icon-btn"
+                    type="button"
+                    onClick={toggleHistory}
+                    aria-label="Lịch sử trò chuyện"
+                    title="Lịch sử trò chuyện"
+                  >
+                    <History size={17} />
+                  </button>
+                  <button
+                    className="ai-chat-header__icon-btn"
+                    type="button"
+                    onClick={startNewConversation}
+                    aria-label="Cuộc trò chuyện mới"
+                    title="Cuộc trò chuyện mới"
+                  >
+                    <Plus size={18} />
+                  </button>
+                </>
+              ) : null}
+              <button className="ai-chat-header__close" type="button" onClick={() => setIsOpen(false)} aria-label="Đóng chat">
+                <X size={19} />
               </button>
             </div>
-            <div className="ai-chat-composer__footer">
-              <span>AI chỉ cung cấp thông tin tham khảo.</span>
-              <span>{input.length}/{AI_CHAT_MAX_MESSAGE_LENGTH}</span>
+          </header>
+
+          {!isAuthenticated ? (
+            <div className="ai-chat-auth-hint">
+              <span>Chế độ khách chưa nhớ ngữ cảnh giữa các lượt. Đăng nhập để AI theo dõi triệu chứng &amp; lưu lịch sử.</span>
+              <Link to="/login">Đăng nhập</Link>
             </div>
-          </form>
+          ) : null}
+
+          {showHistory && isAuthenticated ? (
+            <div className="ai-chat-history" aria-label="Danh sách cuộc trò chuyện">
+              <div className="ai-chat-history__header">
+                <strong>Lịch sử trò chuyện</strong>
+                <button type="button" onClick={startNewConversation}>+ Cuộc mới</button>
+              </div>
+              {historyLoading ? (
+                <p className="ai-chat-history__empty">Đang tải lịch sử...</p>
+              ) : conversations.length === 0 ? (
+                <p className="ai-chat-history__empty">Chưa có cuộc trò chuyện nào.</p>
+              ) : (
+                <ul className="ai-chat-history__list">
+                  {conversations.map((conv) => (
+                    <li
+                      key={conv.id}
+                      className={`ai-chat-history__item${activeConversationId === conv.id ? " ai-chat-history__item--active" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        className="ai-chat-history__select"
+                        onClick={() => openConversation(conv.id)}
+                      >
+                        <span className="ai-chat-history__title">{conv.title}</span>
+                        <span className="ai-chat-history__meta">{formatTime(conv.last_message_at || conv.updated_at)}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-chat-history__delete"
+                        aria-label="Xóa cuộc trò chuyện"
+                        onClick={(e) => removeConversation(e, conv.id)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="ai-chat-messages" ref={messageAreaRef} onScroll={handleScroll} aria-live="polite">
+                {messages.map((message) => {
+                  const riskInfo = message.riskLevel && RISK_META[message.riskLevel];
+                  return (
+                    <article
+                      className={`ai-chat-message ai-chat-message--${message.role}${message.isEmergency ? " ai-chat-message--emergency" : ""}`}
+                      key={message.id}
+                    >
+                      {message.role === "assistant" ? (
+                        <span className={`ai-chat-message__avatar${message.isEmergency ? " ai-chat-message__avatar--emergency" : ""}`}>
+                          {message.isEmergency ? <AlertTriangle size={14} /> : <Sparkles size={14} />}
+                        </span>
+                      ) : null}
+                      <div className="ai-chat-message__body">
+                        {message.role === "assistant" && message.isEmergency ? (
+                          <div className="ai-chat-emergency-banner" role="alert">
+                            <div className="ai-chat-emergency-banner__title">
+                              <AlertTriangle size={16} />
+                              <span>Tình huống cần cấp cứu ngay</span>
+                            </div>
+                            <a className="ai-chat-emergency-banner__call" href="tel:115">
+                              <PhoneCall size={15} />
+                              Gọi 115 ngay
+                            </a>
+                          </div>
+                        ) : null}
+
+                        {message.role === "assistant" && !message.isEmergency && riskInfo && message.id !== "welcome" ? (
+                          <span className={`ai-chat-risk ${riskInfo.className}`}>{riskInfo.label}</span>
+                        ) : null}
+
+                        <div className={`ai-chat-bubble${message.isError ? " ai-chat-bubble--error" : ""}${message.isEmergency ? " ai-chat-bubble--emergency" : ""}`}>
+                          {message.role === "assistant" ? <SafeMarkdown text={message.text} /> : <p>{message.text}</p>}
+                        </div>
+
+                        {message.timestamp ? (
+                          <span className="ai-chat-timestamp">{formatTime(message.timestamp)}</span>
+                        ) : null}
+
+                        {message.disclaimer && !message.isEmergency ? (
+                          <p className="ai-chat-disclaimer">{message.disclaimer}</p>
+                        ) : null}
+
+                        {message.approvalAction?.status === "APPROVAL_REQUIRED" ? (
+                          <Link className="ai-chat-booking-cta" to="/booking">
+                            <CalendarPlus size={14} />
+                            <span>Chuyển đến trang Đặt lịch (cần xác nhận)</span>
+                          </Link>
+                        ) : null}
+
+                        {message.isError ? (
+                          <button className="ai-chat-retry" type="button" onClick={() => handleRetry(message)} disabled={isLoading}>
+                            <RotateCcw size={14} /> Thử lại
+                          </button>
+                        ) : null}
+
+                        {message.role === "assistant" ? <SourceList sources={message.sources} /> : null}
+
+                        {message.suggestions?.length ? (
+                          <div className="ai-chat-suggestions">
+                            {message.suggestions.map((suggestion, index) => (
+                              <button type="button" key={`${message.id}-suggestion-${index}`} onClick={() => fillSuggestion(suggestion)} disabled={isLoading}>
+                                {suggestion}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    </article>
+                  );
+                })}
+                {isLoading ? (
+                  <div className="ai-chat-typing" role="status">
+                    <span className="ai-chat-message__avatar"><Sparkles size={14} /></span>
+                    <span>MediUTE AI đang phân tích an toàn<span className="ai-chat-typing__dots">...</span></span>
+                  </div>
+                ) : null}
+                <div ref={bottomRef} />
+              </div>
+
+              <form className="ai-chat-composer" onSubmit={handleSend}>
+                <div className="ai-chat-composer__field">
+                  <textarea
+                    ref={inputRef}
+                    value={input}
+                    onChange={handleInputChange}
+                    onKeyDown={handleKeyDown}
+                    placeholder="Mô tả triệu chứng hoặc câu hỏi sức khỏe..."
+                    aria-label="Mô tả triệu chứng hoặc câu hỏi sức khỏe"
+                    maxLength={maxMessageLength}
+                    rows={1}
+                    disabled={isLoading}
+                  />
+                  <button type="submit" aria-label="Gửi tin nhắn" disabled={!input.trim() || isLoading}>
+                    <Send size={17} />
+                  </button>
+                </div>
+                <div className="ai-chat-composer__footer">
+                  <span>Khẩn cấp hãy gọi <strong>115</strong>. Thông tin chỉ mang tính tham khảo.</span>
+                  <span>{input.length}/{maxMessageLength}</span>
+                </div>
+              </form>
+            </>
+          )}
         </section>
       ) : null}
 

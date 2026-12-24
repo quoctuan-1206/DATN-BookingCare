@@ -1,4 +1,4 @@
-import prisma from "../config/prisma.js";
+﻿import prisma from "../config/prisma.js";
 
 const auditUserSelect = {
   id: true,
@@ -54,13 +54,13 @@ function buildWhere({
   if (search) {
     const numericSearch = Number(search);
     where.OR = [
-      { action: { contains: search } },
-      { resource: { contains: search } },
-      { resource_id: { contains: search } },
-      { ip_address: { contains: search } },
-      { user: { is: { email: { contains: search } } } },
-      { user: { is: { first_name: { contains: search } } } },
-      { user: { is: { last_name: { contains: search } } } },
+      { action: { contains: search, mode: "insensitive" } },
+      { resource: { contains: search, mode: "insensitive" } },
+      { resource_id: { contains: search, mode: "insensitive" } },
+      { ip_address: { contains: search, mode: "insensitive" } },
+      { user: { is: { email: { contains: search, mode: "insensitive" } } } },
+      { user: { is: { first_name: { contains: search, mode: "insensitive" } } } },
+      { user: { is: { last_name: { contains: search, mode: "insensitive" } } } },
     ];
     if (Number.isInteger(numericSearch) && numericSearch > 0) {
       where.OR.push({ user_id: numericSearch });

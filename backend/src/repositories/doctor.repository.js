@@ -1,4 +1,4 @@
-import prisma from "../config/prisma.js";
+﻿import prisma from "../config/prisma.js";
 
 // Vai trò Bác sĩ trong bảng roles (Doctor = 2)
 const DOCTOR_ROLE_ID = 2;
@@ -15,10 +15,10 @@ class DoctorRepository {
 
     if (search) {
       where.OR = [
-        { first_name: { contains: search } },
-        { last_name: { contains: search } },
-        { email: { contains: search } },
-        { phone: { contains: search } },
+        { first_name: { contains: search, mode: "insensitive" } },
+        { last_name: { contains: search, mode: "insensitive" } },
+        { email: { contains: search, mode: "insensitive" } },
+        { phone: { contains: search, mode: "insensitive" } },
       ];
     }
 

@@ -1,4 +1,4 @@
-import medicalRecordRepository from "../repositories/medical-record.repository.js";
+﻿import medicalRecordRepository from "../repositories/medical-record.repository.js";
 import appointmentRepository from "../repositories/appointment.repository.js";
 import prisma from "../config/prisma.js";
 import notificationService from "./notification.service.js";
@@ -413,18 +413,18 @@ class MedicalRecordService {
 
     if (query.search) {
       where.OR = [
-        { diagnosis: { contains: query.search } },
-        { symptoms: { contains: query.search } },
-        { conclusion: { contains: query.search } },
+        { diagnosis: { contains: query.search, mode: "insensitive" } },
+        { symptoms: { contains: query.search, mode: "insensitive" } },
+        { conclusion: { contains: query.search, mode: "insensitive" } },
         {
           appointments: {
-            booking_code: { contains: query.search },
+            booking_code: { contains: query.search, mode: "insensitive" },
           },
         },
         {
           appointments: {
             patient_profiles: {
-              full_name: { contains: query.search },
+              full_name: { contains: query.search, mode: "insensitive" },
             },
           },
         },

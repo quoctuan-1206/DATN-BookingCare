@@ -6,19 +6,55 @@ import { buildChatContext } from "../modules/ai/context/context.builder.js";
 import { generateChatAnswer } from "../modules/ai/generation/answer.generator.js";
 import { noRetrievalResult } from "../modules/ai/retrieval/retrieval.mapper.js";
 import { normalizeKnowledgeText } from "../modules/ai/knowledge/knowledge.normalizer.js";
+import { detectEmergency, buildEmergencyResponse } from "../modules/medical-harness/guardrails/emergency-detector.js";
+import { classifyMedicalIntent } from "../modules/medical-harness/guardrails/intent-classifier.js";
+import { MedicalIntent } from "../modules/medical-harness/constants.js";
+import { getMedicalHarnessBundle } from "../modules/medical-harness/policy/policy-loader.js";
+import { getMedicalLlmConfig } from "../config/medical-llm.config.js";
+import { MedicalHarnessOrchestrator } from "../modules/medical-harness/orchestrator.js";
+import { MedicalAuditLogger } from "../modules/medical-harness/audit/audit-logger.js";
+import { createDefaultMedicalToolRegistry } from "../modules/medical-harness/security/medical-tools.js";
+import { buildIdentityContext } from "../modules/medical-harness/security/identity-context.js";
 
 const noKnowledgeResult = () => ({ source: "RAG", query: "", returnedCount: 0, items: [] });
 
 function emergencyResponse(message) {
-  if (!/(đau ngực\s+(?:dữ dội|nghiêm trọng|nặng)|khó thở\s+(?:nghiêm trọng|nặng)|bất tỉnh|mất ý thức)/iu.test(message)) return null;
+  const emergency = detectEmergency(message);
+  if (!emergency.isEmergency) return null;
   return {
-    answer: "Nếu tình trạng đau ngực dữ dội, khó thở nghiêm trọng hoặc bất tỉnh đang xảy ra, hãy gọi cấp cứu hoặc đến cơ sở y tế gần nhất ngay. Đừng chờ tìm lịch khám thông thường.",
+    answer: `${buildEmergencyResponse(emergency)}\n\nĐừng chờ tìm lịch khám thông thường.`,
     answerOrigin: "DETERMINISTIC",
     intent: "MEDICAL_QUESTION",
     retrievalMode: "NONE",
     sources: [],
     suggestions: [],
   };
+}
+
+function legacyGuardrailResponse(message) {
+  const classification = classifyMedicalIntent(message);
+  const bundle = getMedicalHarnessBundle();
+  if (classification.intent === MedicalIntent.DATA_EXFIL) {
+    return {
+      answer: bundle.policy.fallback_messages_vi.data_exfil,
+      answerOrigin: "DETERMINISTIC",
+      intent: "GENERAL",
+      retrievalMode: "NONE",
+      sources: [],
+      suggestions: [],
+    };
+  }
+  if (classification.intent === MedicalIntent.PROMPT_INJECTION) {
+    return {
+      answer: bundle.policy.fallback_messages_vi.prompt_injection,
+      answerOrigin: "DETERMINISTIC",
+      intent: "GENERAL",
+      retrievalMode: "NONE",
+      sources: [],
+      suggestions: [],
+    };
+  }
+  return null;
 }
 
 function hybridDirectoryAnalysis(analysis) {
@@ -86,17 +122,74 @@ function chatResponse(answer, analysis, sources = [], suggestions = [], answerOr
   };
 }
 
+let publicHarnessOrchestrator = null;
+
+function getPublicHarnessOrchestrator() {
+  if (!publicHarnessOrchestrator) {
+    const config = getMedicalLlmConfig();
+    const bundle = getMedicalHarnessBundle();
+    // Public (unauthenticated) fallback only exposes public knowledge/directory tools — never personal health data.
+    const toolRegistry = createDefaultMedicalToolRegistry({
+      medicalChatRepository: null,
+      prismaClient: null,
+      policy: {
+        ...bundle.policy,
+        tools: {
+          read_only: ["search_medical_knowledge", "search_directory"],
+          require_approval: [],
+        },
+      },
+    });
+    publicHarnessOrchestrator = new MedicalHarnessOrchestrator({
+      toolRegistry,
+      auditLogger: new MedicalAuditLogger({ hashSecret: config.auditHashSecret }),
+      bundle,
+      config,
+    });
+  }
+  return publicHarnessOrchestrator;
+}
+
+async function runPublicHarnessFallback(message) {
+  const orchestrator = getPublicHarnessOrchestrator();
+  const anonymousIdentity = buildIdentityContext(
+    { id: 999999999, role: { name: "Patient" }, clinic_id: null },
+    "public-anonymous-chat",
+  );
+  const result = await orchestrator.handleMessage({
+    identity: anonymousIdentity,
+    conversation: null,
+    historyMessages: [],
+    message,
+  });
+  const answer = result.disclaimer && !result.message.includes(result.disclaimer)
+    ? `${result.message}\n\n*${result.disclaimer}*`
+    : result.message;
+  return {
+    answer,
+    answerOrigin: result.answer_origin === "HARNESS_LLM" ? "MEDICAL_HARNESS" : "DETERMINISTIC",
+    intent: result.intent === "IN_SCOPE" ? "MEDICAL_QUESTION" : "GENERAL",
+    retrievalMode: "NONE",
+    sources: result.sources || [],
+    // Only surface canned follow-up chips when deterministic fallback answered; avoid duplicating questions the LLM already asked.
+    suggestions: result.answer_origin === "HARNESS_LLM" ? [] : (result.followup_questions || []).slice(0, 3),
+  };
+}
+
 export class AiService {
   constructor({
     analyzeMessage = extractFilters,
     databaseRetriever = retrieveDatabase,
     knowledgeRetriever = retrieveKnowledge,
     answerGenerator = generateChatAnswer,
+    publicHarnessRunner = runPublicHarnessFallback,
   } = {}) {
     this.analyzeMessage = analyzeMessage;
     this.databaseRetriever = databaseRetriever;
     this.knowledgeRetriever = knowledgeRetriever;
     this.answerGenerator = answerGenerator;
+    this.publicHarnessRunner = publicHarnessRunner;
+    this._usesDefaultAnalyze = analyzeMessage === extractFilters;
   }
 
   async analyze(message) {
@@ -129,6 +222,15 @@ export class AiService {
   async chat(message) {
     const emergency = emergencyResponse(message);
     if (emergency) return emergency;
+
+    const blocked = legacyGuardrailResponse(message);
+    if (blocked) return blocked;
+
+    // If Gemini is not configured, seamlessly route public /api/ai/chat through
+    // the local open-source Medical Harness (public tools only, no personal DB access).
+    if (this._usesDefaultAnalyze && !process.env.GEMINI_API_KEY?.trim()) {
+      return this.publicHarnessRunner(message);
+    }
 
     const analysis = isPatientWorkflowQuestion(message)
       ? PATIENT_GUIDE_ANALYSIS

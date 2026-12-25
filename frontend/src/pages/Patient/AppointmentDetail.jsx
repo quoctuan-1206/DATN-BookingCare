@@ -1,6 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ArrowLeft, CalendarDays, Star } from "lucide-react";
+import {
+  ArrowLeft,
+  Building2,
+  CalendarDays,
+  Clock,
+  CreditCard,
+  FileText,
+  FlaskConical,
+  MapPin,
+  Stethoscope,
+  Star,
+  UserRound,
+  Video,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import PatientLayout from "../../components/patient/PatientLayout";
 import PatientPrescriptionView from "../../components/patient/PatientPrescriptionView";
@@ -58,9 +71,23 @@ function StarRating({ value, onChange, disabled }) {
 
 function DetailRow({ label, value }) {
   return (
-    <div className="detail-field-row">
-      <span className="detail-field-label">{label}</span>
-      <span className="detail-field-value">{value}</span>
+    <div className="apd-row">
+      <span className="apd-row-label">{label}</span>
+      <span className="apd-row-value">{value}</span>
+    </div>
+  );
+}
+
+function InfoTile({ icon, label, value, fullWidth = false }) {
+  return (
+    <div className={`apd-info-tile${fullWidth ? " is-full" : ""}`}>
+      <span className="apd-info-tile-icon" aria-hidden="true">
+        {icon}
+      </span>
+      <div className="apd-info-tile-body">
+        <span className="apd-info-tile-label">{label}</span>
+        <strong className="apd-info-tile-value">{value}</strong>
+      </div>
     </div>
   );
 }
@@ -146,11 +173,14 @@ function AppointmentDetail() {
     const appointmentId = appointment.id;
     let cancelled = false;
 
-    appointmentService.getQueuePosition(appointmentId)
+    appointmentService
+      .getQueuePosition(appointmentId)
       .then((data) => !cancelled && setQueueInfo({ appointmentId, data }))
       .catch(() => !cancelled && setQueueInfo({ appointmentId, data: null }));
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [appointment?.id, appointment?.status, appointment?.queue_number]);
 
   useEffect(() => {
@@ -267,9 +297,11 @@ function AppointmentDetail() {
       const updated = await appointmentService.reschedule(id, Number(selectedScheduleId));
       setAppointment(updated);
       setShowReschedule(false);
-      toast.success(wasConfirmed
-        ? "Đã gửi yêu cầu đổi lịch. Vui lòng chờ bác sĩ xác nhận lại."
-        : "Đã đổi lịch thành công.");
+      toast.success(
+        wasConfirmed
+          ? "Đã gửi yêu cầu đổi lịch. Vui lòng chờ bác sĩ xác nhận lại."
+          : "Đã đổi lịch thành công.",
+      );
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không đổi được lịch hẹn"));
     } finally {
@@ -281,21 +313,16 @@ function AppointmentDetail() {
   const expiresAt = clinicInvoice?.payment_expires_at ?? null;
   const [retryingPayment, setRetryingPayment] = useState(false);
 
-  // Countdown chỉ có ý nghĩa khi lịch hẹn còn PENDING và hóa đơn chưa thanh toán.
   const payable =
     Boolean(clinicInvoice) &&
     clinicInvoice.payment_status === "UNPAID" &&
     appointment?.status === "PENDING";
-  // Khóa theo đúng hóa đơn + hạn thanh toán: đổi invoice/hạn là tính lại từ đầu.
   const countdownKey = payable
     ? `${clinicInvoice.id ?? ""}|${expiresAt ?? ""}`
     : null;
 
   const [countdown, setCountdown] = useState({ key: null, seconds: 0 });
 
-  // Điều chỉnh state ngay trong render khi key đổi, thay vì setState đồng bộ
-  // trong effect. `computeRemainingSeconds` tự lấy `now` bên trong utils nên
-  // render không gọi trực tiếp Date.now().
   if (countdown.key !== countdownKey) {
     setCountdown({
       key: countdownKey,
@@ -308,7 +335,6 @@ function AppointmentDetail() {
 
     const interval = setInterval(() => {
       const seconds = computeRemainingSeconds(expiresAt);
-      // Bỏ qua tick của countdown cũ nếu hóa đơn/hạn đã đổi.
       setCountdown((current) =>
         current.key === countdownKey ? { key: countdownKey, seconds } : current,
       );
@@ -394,8 +420,9 @@ function AppointmentDetail() {
   if (loading) {
     return (
       <PatientLayout>
-        <div className="patient-content-card">
-          <p className="patient-page-loading">Đang tải...</p>
+        <div className="patient-appointment-detail-page apd-state-card">
+          <div className="patient-appointments-spinner" aria-hidden="true" />
+          <p>Đang tải chi tiết lịch hẹn...</p>
         </div>
       </PatientLayout>
     );
@@ -404,14 +431,14 @@ function AppointmentDetail() {
   if (!appointment) {
     return (
       <PatientLayout>
-        <div className="patient-content-card">
-          <div className="patient-panel-empty">
-            <p>Không tìm thấy lịch hẹn.</p>
-            <Link to="/patient/appointments" className="patient-detail-back">
-              <ArrowLeft size={16} />
-              Quay lại
-            </Link>
-          </div>
+        <div className="patient-appointment-detail-page apd-state-card apd-state-card--empty">
+          <CalendarDays size={40} aria-hidden="true" />
+          <h2>Không tìm thấy lịch hẹn</h2>
+          <p>Lịch hẹn này có thể đã bị xóa hoặc bạn không có quyền truy cập.</p>
+          <Link to="/patient/appointments" className="apd-btn apd-btn--secondary">
+            <ArrowLeft size={16} aria-hidden="true" />
+            Quay lại danh sách lịch hẹn
+          </Link>
         </div>
       </PatientLayout>
     );
@@ -421,8 +448,7 @@ function AppointmentDetail() {
     appointment.status === "PENDING" || appointment.status === "CONFIRMED";
   const isCompleted = appointment.status === "COMPLETED";
   const consultationRoom = getConsultationRoomState(appointment);
-  const consultationPaymentPending =
-    isConsultationPaymentPending(appointment);
+  const consultationPaymentPending = isConsultationPaymentPending(appointment);
   const statusClass = STATUS_CLASS[appointment.status] || "pending";
   const canRetryBase = canRetryPayment(clinicInvoice, appointment.status);
   const onlinePaymentRetry =
@@ -443,15 +469,19 @@ function AppointmentDetail() {
   );
   const consultationFee = Number(appointment.consultation_fee || 0);
   const totalAmount = consultationFee + clinicalTotal;
-  const clinicUnpaid = clinicInvoice?.payment_status === "UNPAID" ? Number(clinicInvoice.amount || consultationFee) : 0;
+  const clinicUnpaid =
+    clinicInvoice?.payment_status === "UNPAID"
+      ? Number(clinicInvoice.amount || consultationFee)
+      : 0;
   const clinicalUnpaid = activeClinicalOrders
     .filter((order) => ["UNPAID", "EXPIRED"].includes(order.payment?.status))
     .reduce((sum, order) => sum + getClinicalOrderAmount(order), 0);
   const totalUnpaid = clinicUnpaid + clinicalUnpaid;
   const statusMessage = {
-    CONFIRMED: appointment.consultation_type === "ONLINE"
-      ? "Lịch tư vấn trực tuyến đã được xác nhận. Bạn có thể vào phòng tư vấn trước giờ hẹn 15 phút."
-      : "Lịch khám đã được xác nhận. Vui lòng đến đúng giờ để nhân viên check-in.",
+    CONFIRMED:
+      appointment.consultation_type === "ONLINE"
+        ? "Lịch tư vấn trực tuyến đã được xác nhận. Bạn có thể vào phòng tư vấn trước giờ hẹn 15 phút."
+        : "Lịch khám đã được xác nhận. Vui lòng đến đúng giờ để nhân viên check-in.",
     CHECKED_IN: "Bạn đã check-in và đang chờ được cấp số.",
     WAITING: "Bạn đang chờ khám.",
     CALLED: `Đến lượt bạn. Vui lòng đến ${appointment.room ? `phòng ${appointment.room}` : "phòng khám"}.`,
@@ -460,440 +490,522 @@ function AppointmentDetail() {
     NO_SHOW: "Lịch khám được ghi nhận là không đến.",
   }[appointment.status];
 
+  const isOnline = appointment.consultation_type === "ONLINE";
+
   return (
     <PatientLayout>
-      <div className="patient-content-card">
-        <div className="patient-content-card-head">
-          <h1 className="patient-content-card-title">Chi tiết lịch hẹn</h1>
-          <Link to="/patient/appointments" className="patient-detail-back">
-            <ArrowLeft size={16} />
-            Quay lại
-          </Link>
-        </div>
-
-        <div className="detail-card">
-          <h2>Thông tin lịch khám</h2>
-          <DetailRow label="Mã lịch" value={appointment.booking_code} />
-          <DetailRow
-            label="Trạng thái"
-            value={
-              <span className={`appointment-status ${statusClass}`}>
+      <div className="patient-appointment-detail-page">
+        <header className="apd-header">
+          <div className="apd-header-main">
+            <Link to="/patient/appointments" className="apd-back-link">
+              <ArrowLeft size={16} aria-hidden="true" />
+              Quay lại danh sách lịch hẹn
+            </Link>
+            <p className="apd-eyebrow">CHI TIẾT LỊCH HẸN</p>
+            <div className="apd-title-row">
+              <h1 className="apd-title">
+                Lịch khám #{appointment.booking_code}
+              </h1>
+              <span className={`appointment-status apd-status ${statusClass}`}>
                 {STATUS_LABEL[appointment.status]}
               </span>
-            }
-          />
-          <DetailRow label="Bác sĩ" value={appointment.doctor_name} />
-          <DetailRow label="Hình thức khám" value={appointment.consultation_type === "ONLINE" ? "Tư vấn trực tuyến" : "Trực tiếp tại phòng khám"} />
-          <DetailRow label="Chuyên khoa" value={appointment.specialty} />
-          <DetailRow label="Phòng khám" value={appointment.clinic} />
-          <DetailRow
-            label="Thời gian"
-            value={`${appointment.date_display} · ${appointment.time}`}
-          />
-          <DetailRow label="Bệnh nhân" value={appointment.patient_name} />
-          <DetailRow label="Lý do" value={appointment.reason || "—"} />
-          <DetailRow
-            label="Phí khám"
-            value={`${consultationFee.toLocaleString("vi-VN")} đ`}
-          />
-          {activeClinicalOrders.length > 0 && (
-            <>
-              <DetailRow
-                label={`Dịch vụ chỉ định (${activeClinicalOrders.length} phiếu)`}
-                value={formatClinicalPrice(clinicalTotal)}
-              />
-              <DetailRow
-                label="Tổng tiền cập nhật"
-                value={<strong>{formatClinicalPrice(totalAmount)}</strong>}
-              />
-            </>
-          )}
-        </div>
+            </div>
+            <p className="apd-subtitle">
+              {appointment.date_display} · {appointment.time} ·{" "}
+              {isOnline ? "Tư vấn trực tuyến" : "Khám trực tiếp tại phòng khám"}
+            </p>
+          </div>
+        </header>
 
-        {consultationRoom.isOnline && (consultationRoom.canJoin || consultationRoom.completed) && (
-          <div className="detail-card">
-            <h2>Buổi tư vấn trực tuyến</h2>
-            {consultationRoom.completed ? (
-              <>
-                <p>Buổi tư vấn đã kết thúc. Bạn có thể xem lại thời lượng và thông tin phiên tư vấn.</p>
-                <Link className="admin-btn admin-btn-secondary" to={`/consultations/${appointment.id}/ended`}>Xem kết quả buổi tư vấn</Link>
-              </>
-            ) : (
-              <>
-                {consultationPaymentPending ? (
+        <div className="apd-grid">
+          <div className="apd-main">
+            {/* Thông tin lịch khám */}
+            <section className="apd-card" aria-label="Thông tin lịch khám">
+              <div className="apd-card-head">
+                <CalendarDays size={18} aria-hidden="true" />
+                <h2>Thông tin lịch khám</h2>
+              </div>
+              <div className="apd-info-grid">
+                <InfoTile
+                  icon={<Stethoscope size={17} />}
+                  label="Bác sĩ phụ trách"
+                  value={appointment.doctor_name}
+                />
+                <InfoTile
+                  icon={isOnline ? <Video size={17} /> : <Building2 size={17} />}
+                  label="Hình thức khám"
+                  value={isOnline ? "Tư vấn trực tuyến" : "Trực tiếp tại phòng khám"}
+                />
+                <InfoTile
+                  icon={<FileText size={17} />}
+                  label="Chuyên khoa"
+                  value={appointment.specialty}
+                />
+                <InfoTile
+                  icon={<MapPin size={17} />}
+                  label="Cơ sở / Phòng khám"
+                  value={appointment.clinic}
+                />
+                <InfoTile
+                  icon={<Clock size={17} />}
+                  label="Thời gian hẹn"
+                  value={`${appointment.date_display} · ${appointment.time}`}
+                />
+                <InfoTile
+                  icon={<UserRound size={17} />}
+                  label="Bệnh nhân"
+                  value={appointment.patient_name}
+                />
+                <InfoTile
+                  icon={<FileText size={17} />}
+                  label="Lý do khám"
+                  value={appointment.reason || "Không có ghi chú"}
+                  fullWidth
+                />
+              </div>
+            </section>
+
+            {/* Buổi tư vấn trực tuyến */}
+            {consultationRoom.isOnline && (consultationRoom.canJoin || consultationRoom.completed) && (
+              <section className="apd-card apd-card--highlight" aria-label="Buổi tư vấn trực tuyến">
+                <div className="apd-card-head">
+                  <Video size={18} aria-hidden="true" />
+                  <h2>Buổi tư vấn trực tuyến</h2>
+                </div>
+                {consultationRoom.completed ? (
                   <>
-                    <p>Lịch tư vấn trực tuyến cần được thanh toán trước khi vào phòng. Vui lòng thanh toán phí khám bên dưới.</p>
-                    {clinicInvoice?.payment_status === "UNPAID" && (
-                      <button
-                        type="button"
-                        className="patient-profile-primary-btn"
-                        disabled={retryingPayment}
-                        onClick={handleRetryPayment}
+                    <p className="apd-text">
+                      Buổi tư vấn đã kết thúc. Bạn có thể xem lại thời lượng và thông tin phiên tư vấn.
+                    </p>
+                    <div className="apd-inline-actions">
+                      <Link
+                        className="apd-btn apd-btn--secondary"
+                        to={`/consultations/${appointment.id}/ended`}
                       >
-                        {retryingPayment ? "Đang chuyển tiếp..." : "Thanh toán ngay"}
-                      </button>
+                        Xem kết quả buổi tư vấn
+                      </Link>
+                    </div>
+                  </>
+                ) : consultationPaymentPending ? (
+                  <>
+                    <p className="apd-text">
+                      Lịch tư vấn trực tuyến cần được thanh toán trước khi vào phòng. Vui lòng thanh toán phí khám để mở phòng tư vấn.
+                    </p>
+                    {clinicInvoice?.payment_status === "UNPAID" && (
+                      <div className="apd-inline-actions">
+                        <button
+                          type="button"
+                          className="apd-btn apd-btn--primary"
+                          disabled={retryingPayment}
+                          onClick={handleRetryPayment}
+                        >
+                          {retryingPayment ? "Đang chuyển tiếp..." : "Thanh toán ngay"}
+                        </button>
+                      </div>
                     )}
                   </>
                 ) : (
                   <>
-                    <p>
+                    <p className="apd-text">
                       {appointment.status === "IN_PROGRESS"
                         ? "Buổi tư vấn đang diễn ra. Bạn có thể vào lại phòng nếu đã rời."
                         : "Phòng tư vấn mở 15 phút trước giờ hẹn. Hãy cho phép trình duyệt sử dụng camera và microphone."}
                     </p>
-                    <Link className="admin-btn admin-btn-primary" to={`/consultations/${appointment.id}`}>Vào phòng tư vấn</Link>
+                    <div className="apd-inline-actions">
+                      <Link
+                        className="apd-btn apd-btn--primary"
+                        to={`/consultations/${appointment.id}`}
+                      >
+                        <Video size={16} aria-hidden="true" />
+                        Vào phòng tư vấn
+                      </Link>
+                    </div>
                   </>
                 )}
-              </>
+              </section>
             )}
-          </div>
-        )}
 
-        {statusMessage && (
-          <div className="detail-card" aria-live="polite">
-            <h2>Tiến trình khám</h2>
-            <p>{statusMessage}</p>
-            {appointment.consultation_type !== "ONLINE" && queuePosition?.queue_number && (
-              <div className="queue-position-summary">
-                <DetailRow label="STT của bạn" value={`#${String(queuePosition.queue_number).padStart(2, "0")}`} />
-                <DetailRow
-                  label="Đang khám / đã gọi"
-                  value={queuePosition.current_queue_number ? `#${String(queuePosition.current_queue_number).padStart(2, "0")}` : "Chưa có"}
-                />
-                <DetailRow label="Còn trước bạn" value={`${queuePosition.people_ahead} người`} />
-              </div>
+            {/* Tiến trình khám & hàng đợi */}
+            {statusMessage && (
+              <section className="apd-card" aria-live="polite">
+                <div className="apd-card-head">
+                  <Clock size={18} aria-hidden="true" />
+                  <h2>Tiến trình khám</h2>
+                </div>
+                <p className="apd-text apd-status-note">{statusMessage}</p>
+                {!isOnline && queuePosition?.queue_number && (
+                  <div className="apd-queue-grid">
+                    <div className="apd-queue-item is-mine">
+                      <span>STT của bạn</span>
+                      <strong>#{String(queuePosition.queue_number).padStart(2, "0")}</strong>
+                    </div>
+                    <div className="apd-queue-item">
+                      <span>Đang khám / đã gọi</span>
+                      <strong>
+                        {queuePosition.current_queue_number
+                          ? `#${String(queuePosition.current_queue_number).padStart(2, "0")}`
+                          : "Chưa có"}
+                      </strong>
+                    </div>
+                    <div className="apd-queue-item">
+                      <span>Còn trước bạn</span>
+                      <strong>{queuePosition.people_ahead} người</strong>
+                    </div>
+                  </div>
+                )}
+              </section>
             )}
-          </div>
-        )}
 
-        {clinicInvoice && (
-          <div className="detail-card payment-detail-card">
-            <h2>Thông tin thanh toán phí khám</h2>
-            <DetailRow
-              label="Số tiền"
-              value={`${Number(clinicInvoice.amount || 0).toLocaleString("vi-VN")} đ`}
-            />
-            <DetailRow
-              label="Trạng thái thanh toán"
-              value={
-                paymentBadge && (
-                  <span
-                    className={`payment-status-badge payment-status-badge--${paymentBadge.className}`}
-                  >
-                    {paymentBadge.label}
-                  </span>
-                )
-              }
-            />
-            {canRetry && appointment.status === "PENDING" && (
-              <DetailRow
-                label="Thời gian thanh toán còn lại"
-                value={
-                  <span className="payment-countdown-text">
-                    ⏱ {formatCountdown(remainingSeconds)}
-                  </span>
-                }
-              />
-            )}
-            {canRetry && (
-              <div
-                className="patient-detail-actions"
-                style={{ marginTop: "16px" }}
+            {/* Form đổi lịch */}
+            {showReschedule && (
+              <form
+                className="apd-card apd-card--reschedule"
+                onSubmit={handleReschedule}
               >
-                <button
-                  type="button"
-                  className="patient-profile-primary-btn"
-                  disabled={retryingPayment}
-                  onClick={handleRetryPayment}
-                >
-                  {retryingPayment ? "Đang chuyển tiếp..." : "Thanh toán lại"}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+                <div className="apd-card-head">
+                  <CalendarDays size={18} aria-hidden="true" />
+                  <div>
+                    <h2>Đổi lịch khám</h2>
+                    <p className="apd-card-sub">Chọn một khung giờ còn trống của bác sĩ này.</p>
+                  </div>
+                </div>
 
-        {activeClinicalOrders.length > 0 && (
-          <div className="detail-card payment-detail-card">
-            <h2>Dịch vụ cận lâm sàng được chỉ định</h2>
-            {activeClinicalOrders.map((order) => {
-              const amount = getClinicalOrderAmount(order);
-              const payStatus = order.payment?.status || "UNPAID";
-              const isPaid = payStatus === "PAID";
-              const canPay = ["UNPAID", "EXPIRED", "FAILED"].includes(payStatus) && amount > 0;
-              const serviceNames = (order.results || [])
-                .map((item) => item.test_name || item.service_name)
-                .filter(Boolean)
-                .join(", ");
-              return (
-                <div
-                  key={order.id}
-                  style={{
-                    borderBottom: "1px solid #e2e8f0",
-                    paddingBottom: 12,
-                    marginBottom: 12,
-                  }}
-                >
-                  <DetailRow
-                    label={CLINICAL_TYPE_LABEL[order.service_type] || order.service_type}
-                    value={serviceNames || `Phiếu #${order.id}`}
-                  />
-                  <DetailRow label="Chi phí" value={formatClinicalPrice(amount)} />
-                  <DetailRow
-                    label="Thanh toán"
-                    value={
-                      <span
-                        className={`payment-status-badge payment-status-badge--${isPaid ? "paid" : "unpaid"}`}
-                      >
-                        {isPaid ? "Đã thanh toán" : payStatus === "REFUNDED" ? "Đã hoàn tiền" : "Chưa thanh toán"}
-                      </span>
-                    }
-                  />
-                  {canPay && (
-                    <div className="patient-detail-actions" style={{ marginTop: 10 }}>
+                {appointment.status === "CONFIRMED" && (
+                  <div className="appointment-reschedule-notice" role="status">
+                    Bác sĩ cần xác nhận lại khung giờ mới. Sau khi gửi yêu cầu, lịch sẽ ở trạng thái chờ xác nhận.
+                  </div>
+                )}
+
+                {scheduleOptions.length ? (
+                  <>
+                    <label className="appointment-reschedule-label" htmlFor="reschedule-slot">
+                      Khung giờ mới
+                    </label>
+                    <select
+                      id="reschedule-slot"
+                      className="appointment-reschedule-select"
+                      value={selectedScheduleId}
+                      onChange={(event) => setSelectedScheduleId(event.target.value)}
+                      required
+                    >
+                      {scheduleOptions.map((slot) => (
+                        <option key={slot.id} value={slot.id}>
+                          {slot.date_display} · {slot.time} ·{" "}
+                          {slot.consultation_type === "ONLINE"
+                            ? "Trực tuyến"
+                            : "Trực tiếp"}{" "}
+                          · Còn {slot.remaining} chỗ
+                        </option>
+                      ))}
+                    </select>
+                    <div className="apd-inline-actions apd-inline-actions--end">
                       <button
                         type="button"
-                        className="patient-profile-primary-btn"
-                        disabled={payingOrderId === order.id}
-                        onClick={() => handlePayClinicalOrder(order.id)}
+                        className="apd-btn apd-btn--secondary"
+                        onClick={() => setShowReschedule(false)}
+                        disabled={rescheduling}
                       >
-                        {payingOrderId === order.id ? "Đang chuyển tiếp..." : "Thanh toán dịch vụ"}
+                        Đóng
+                      </button>
+                      <button
+                        type="submit"
+                        className="apd-btn apd-btn--primary"
+                        disabled={rescheduling || !selectedScheduleId}
+                      >
+                        {rescheduling ? "Đang cập nhật..." : "Xác nhận đổi lịch"}
                       </button>
                     </div>
-                  )}
-                </div>
-              );
-            })}
-            <DetailRow label="Phí khám ban đầu" value={formatClinicalPrice(consultationFee)} />
-            <DetailRow label="Tổng dịch vụ chỉ định" value={formatClinicalPrice(clinicalTotal)} />
-            <DetailRow
-              label="Tổng cộng"
-              value={<strong>{formatClinicalPrice(totalAmount)}</strong>}
-            />
-            {totalUnpaid > 0 && (
-              <DetailRow
-                label="Còn cần thanh toán"
-                value={<strong style={{ color: "#b45309" }}>{formatClinicalPrice(totalUnpaid)}</strong>}
-              />
-            )}
-          </div>
-        )}
-
-        {(canCancel || ["PENDING", "CONFIRMED"].includes(appointment.status)) && (
-          <div className="patient-detail-actions">
-            {["PENDING", "CONFIRMED"].includes(appointment.status) && (
-              <button
-                type="button"
-                className="patient-profile-save-btn appointment-reschedule-trigger"
-                disabled={loadingSchedules || rescheduling}
-                onClick={handleOpenReschedule}
-              >
-                <CalendarDays size={16} aria-hidden="true" />
-                {loadingSchedules ? "Đang tải khung giờ..." : "Đổi lịch"}
-              </button>
-            )}
-            <button
-              type="button"
-              className="patient-profile-secondary-btn"
-              disabled={cancelling}
-              onClick={handleCancel}
-            >
-              {cancelling ? "Đang hủy..." : "Hủy lịch"}
-            </button>
-          </div>
-        )}
-
-        {showReschedule && (
-          <form
-            className="detail-card appointment-reschedule-card"
-            onSubmit={handleReschedule}
-          >
-            <div className="appointment-reschedule-heading">
-              <span className="appointment-reschedule-icon" aria-hidden="true">
-                <CalendarDays size={18} />
-              </span>
-              <div>
-                <h2>Đổi lịch khám</h2>
-                <p>Chọn một khung giờ còn trống của bác sĩ này.</p>
-              </div>
-            </div>
-
-            {appointment.status === "CONFIRMED" && (
-              <div className="appointment-reschedule-notice" role="status">
-                Bác sĩ cần xác nhận lại khung giờ mới. Sau khi gửi yêu cầu, lịch sẽ ở trạng thái chờ xác nhận.
-              </div>
-            )}
-
-            {scheduleOptions.length ? (
-              <>
-                <label className="appointment-reschedule-label" htmlFor="reschedule-slot">
-                  Khung giờ mới
-                </label>
-                <select
-                  id="reschedule-slot"
-                  className="appointment-reschedule-select"
-                  value={selectedScheduleId}
-                  onChange={(event) => setSelectedScheduleId(event.target.value)}
-                  required
-                >
-                  {scheduleOptions.map((slot) => (
-                    <option key={slot.id} value={slot.id}>
-                      {slot.date_display} · {slot.time} ·{" "}
-                      {slot.consultation_type === "ONLINE"
-                        ? "Trực tuyến"
-                        : "Trực tiếp"}{" "}
-                      · Còn {slot.remaining} chỗ
-                    </option>
-                  ))}
-                </select>
-                <div className="patient-detail-actions appointment-reschedule-actions">
-                  <button
-                    type="button"
-                    className="patient-profile-secondary-btn"
-                    onClick={() => setShowReschedule(false)}
-                    disabled={rescheduling}
-                  >
-                    Đóng
-                  </button>
-                  <button
-                    type="submit"
-                    className="patient-profile-save-btn"
-                    disabled={rescheduling || !selectedScheduleId}
-                  >
-                    {rescheduling ? "Đang cập nhật..." : "Xác nhận đổi lịch"}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="appointment-reschedule-empty">
-                <p>Hiện chưa có khung giờ trống khác cho bác sĩ này.</p>
-                <button
-                  type="button"
-                  className="patient-profile-secondary-btn"
-                  onClick={() => setShowReschedule(false)}
-                >
-                  Đóng
-                </button>
-              </div>
-            )}
-          </form>
-        )}
-
-        {isCompleted && (
-          <div id="review-section" className="review-section">
-            <h2>Đánh giá bác sĩ</h2>
-
-            {reviewLoading ? (
-              <p className="patient-page-loading">Đang tải đánh giá...</p>
-            ) : review && !editing ? (
-              <div className="review-display">
-                <div className="review-stars-display">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <Star
-                      key={star}
-                      size={22}
-                      fill={star <= review.rating ? "#f5a623" : "none"}
-                      color={star <= review.rating ? "#f5a623" : "#cbd5e1"}
-                    />
-                  ))}
-                  <span className="review-rating-text">
-                    {review.rating}/5
-                  </span>
-                </div>
-                {review.comment && (
-                  <p className="review-comment">{review.comment}</p>
-                )}
-                <p className="review-date">
-                  Đánh giá lúc:{" "}
-                  {new Date(review.created_at).toLocaleDateString("vi-VN")}
-                </p>
-                <button
-                  type="button"
-                  className="patient-profile-secondary-btn"
-                  onClick={() => setEditing(true)}
-                >
-                  Sửa đánh giá
-                </button>
-              </div>
-            ) : (
-              <div className="review-form">
-                <label>Chọn số sao:</label>
-                <StarRating
-                  value={rating}
-                  onChange={setRating}
-                  disabled={submitting}
-                />
-
-                <label htmlFor="review-comment">
-                  Nhận xét (không bắt buộc):
-                </label>
-                <textarea
-                  id="review-comment"
-                  className="review-textarea"
-                  rows={3}
-                  maxLength={2000}
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  placeholder="Chia sẻ trải nghiệm của bạn..."
-                  disabled={submitting}
-                />
-
-                <div className="review-form-actions">
-                  <button
-                    type="button"
-                    className="patient-profile-save-btn"
-                    style={{ marginTop: 0 }}
-                    disabled={submitting || rating === 0}
-                    onClick={handleSubmitReview}
-                  >
-                    {submitting
-                      ? "Đang gửi..."
-                      : editing
-                        ? "Cập nhật"
-                        : "Gửi đánh giá"}
-                  </button>
-                  {editing && (
+                  </>
+                ) : (
+                  <div className="appointment-reschedule-empty">
+                    <p>Hiện chưa có khung giờ trống khác cho bác sĩ này.</p>
                     <button
                       type="button"
-                      className="patient-profile-secondary-btn"
-                      onClick={() => {
-                        setEditing(false);
-                        setRating(review.rating);
-                        setComment(review.comment || "");
-                      }}
+                      className="apd-btn apd-btn--secondary"
+                      onClick={() => setShowReschedule(false)}
                     >
-                      Hủy
+                      Đóng
+                    </button>
+                  </div>
+                )}
+              </form>
+            )}
+
+            {/* Cận lâm sàng được chỉ định */}
+            {activeClinicalOrders.length > 0 && (
+              <section className="apd-card" aria-label="Dịch vụ cận lâm sàng được chỉ định">
+                <div className="apd-card-head">
+                  <FlaskConical size={18} aria-hidden="true" />
+                  <h2>Dịch vụ cận lâm sàng được chỉ định</h2>
+                  <span className="apd-count-pill">{activeClinicalOrders.length} phiếu</span>
+                </div>
+                <div className="apd-clinical-list">
+                  {activeClinicalOrders.map((order) => {
+                    const amount = getClinicalOrderAmount(order);
+                    const payStatus = order.payment?.status || "UNPAID";
+                    const isPaid = payStatus === "PAID";
+                    const canPay =
+                      ["UNPAID", "EXPIRED", "FAILED"].includes(payStatus) && amount > 0;
+                    const serviceNames = (order.results || [])
+                      .map((item) => item.test_name || item.service_name)
+                      .filter(Boolean)
+                      .join(", ");
+                    return (
+                      <div key={order.id} className="apd-clinical-item">
+                        <div className="apd-clinical-item-head">
+                          <div>
+                            <span className="apd-clinical-type">
+                              {CLINICAL_TYPE_LABEL[order.service_type] || order.service_type}
+                            </span>
+                            <strong>{serviceNames || `Phiếu #${order.id}`}</strong>
+                          </div>
+                          <span
+                            className={`payment-status-badge payment-status-badge--${isPaid ? "paid" : "unpaid"}`}
+                          >
+                            {isPaid
+                              ? "Đã thanh toán"
+                              : payStatus === "REFUNDED"
+                                ? "Đã hoàn tiền"
+                                : "Chưa thanh toán"}
+                          </span>
+                        </div>
+                        <div className="apd-clinical-item-foot">
+                          <span className="apd-clinical-price">
+                            Chi phí: <strong>{formatClinicalPrice(amount)}</strong>
+                          </span>
+                          {canPay && (
+                            <button
+                              type="button"
+                              className="apd-btn apd-btn--primary apd-btn--sm"
+                              disabled={payingOrderId === order.id}
+                              onClick={() => handlePayClinicalOrder(order.id)}
+                            >
+                              {payingOrderId === order.id
+                                ? "Đang chuyển tiếp..."
+                                : "Thanh toán dịch vụ"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Đánh giá bác sĩ */}
+            {isCompleted && (
+              <section id="review-section" className="apd-card apd-review-card">
+                <div className="apd-card-head">
+                  <Star size={18} aria-hidden="true" />
+                  <h2>Đánh giá bác sĩ</h2>
+                </div>
+
+                {reviewLoading ? (
+                  <p className="apd-text">Đang tải đánh giá...</p>
+                ) : review && !editing ? (
+                  <div className="review-display">
+                    <div className="review-stars-display">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          size={22}
+                          fill={star <= review.rating ? "#f5a623" : "none"}
+                          color={star <= review.rating ? "#f5a623" : "#cbd5e1"}
+                        />
+                      ))}
+                      <span className="review-rating-text">
+                        {review.rating}/5
+                      </span>
+                    </div>
+                    {review.comment && (
+                      <p className="review-comment">{review.comment}</p>
+                    )}
+                    <p className="review-date">
+                      Đánh giá lúc:{" "}
+                      {new Date(review.created_at).toLocaleDateString("vi-VN")}
+                    </p>
+                    <button
+                      type="button"
+                      className="apd-btn apd-btn--secondary"
+                      onClick={() => setEditing(true)}
+                    >
+                      Sửa đánh giá
+                    </button>
+                  </div>
+                ) : (
+                  <div className="review-form">
+                    <label>Chọn số sao:</label>
+                    <StarRating
+                      value={rating}
+                      onChange={setRating}
+                      disabled={submitting}
+                    />
+
+                    <label htmlFor="review-comment">
+                      Nhận xét (không bắt buộc):
+                    </label>
+                    <textarea
+                      id="review-comment"
+                      className="review-textarea"
+                      rows={3}
+                      maxLength={2000}
+                      value={comment}
+                      onChange={(e) => setComment(e.target.value)}
+                      placeholder="Chia sẻ trải nghiệm của bạn..."
+                      disabled={submitting}
+                    />
+
+                    <div className="review-form-actions">
+                      <button
+                        type="button"
+                        className="apd-btn apd-btn--primary"
+                        disabled={submitting || rating === 0}
+                        onClick={handleSubmitReview}
+                      >
+                        {submitting
+                          ? "Đang gửi..."
+                          : editing
+                            ? "Cập nhật"
+                            : "Gửi đánh giá"}
+                      </button>
+                      {editing && (
+                        <button
+                          type="button"
+                          className="apd-btn apd-btn--secondary"
+                          onClick={() => {
+                            setEditing(false);
+                            setRating(review.rating);
+                            setComment(review.comment || "");
+                          }}
+                        >
+                          Hủy
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* Bệnh án & đơn thuốc */}
+            {isCompleted && medicalRecord && (
+              <>
+                <section className="apd-card" aria-label="Bệnh án">
+                  <div className="apd-card-head">
+                    <FileText size={18} aria-hidden="true" />
+                    <h2>Bệnh án</h2>
+                  </div>
+                  <DetailRow label="Chẩn đoán" value={medicalRecord.diagnosis} />
+                  <DetailRow label="Kết luận" value={medicalRecord.conclusion} />
+                  <div className="apd-inline-actions">
+                    <Link
+                      to={`/patient/medical-records/${medicalRecord.id}`}
+                      className="apd-btn apd-btn--soft"
+                    >
+                      Xem chi tiết bệnh án
+                    </Link>
+                  </div>
+                </section>
+
+                <PatientPrescriptionView
+                  key={medicalRecord.id}
+                  medicalRecordId={medicalRecord.id}
+                  hasPrescription={medicalRecord.has_prescription}
+                />
+              </>
+            )}
+          </div>
+
+          {/* Cột tóm tắt thanh toán & hành động */}
+          <aside className="apd-aside">
+            <section className="apd-card apd-summary-card" aria-label="Chi phí và thanh toán">
+              <div className="apd-card-head">
+                <CreditCard size={18} aria-hidden="true" />
+                <h2>Chi phí & thanh toán</h2>
+              </div>
+
+              <div className="apd-summary-rows">
+                <DetailRow
+                  label="Phí khám ban đầu"
+                  value={formatClinicalPrice(consultationFee)}
+                />
+                {activeClinicalOrders.length > 0 && (
+                  <DetailRow
+                    label={`Cận lâm sàng (${activeClinicalOrders.length})`}
+                    value={formatClinicalPrice(clinicalTotal)}
+                  />
+                )}
+                <div className="apd-summary-total">
+                  <span>Tổng cộng</span>
+                  <strong>{formatClinicalPrice(totalAmount)}</strong>
+                </div>
+                {totalUnpaid > 0 && (
+                  <div className="apd-summary-unpaid">
+                    <span>Còn cần thanh toán</span>
+                    <strong>{formatClinicalPrice(totalUnpaid)}</strong>
+                  </div>
+                )}
+              </div>
+
+              {clinicInvoice && (
+                <div className="apd-invoice-box">
+                  <div className="apd-invoice-row">
+                    <span>Trạng thái phí khám</span>
+                    {paymentBadge && (
+                      <span
+                        className={`payment-status-badge payment-status-badge--${paymentBadge.className}`}
+                      >
+                        {paymentBadge.label}
+                      </span>
+                    )}
+                  </div>
+                  {canRetry && appointment.status === "PENDING" && (
+                    <div className="apd-invoice-row">
+                      <span>Thời gian còn lại</span>
+                      <span className="payment-countdown-text">
+                        {formatCountdown(remainingSeconds)}
+                      </span>
+                    </div>
+                  )}
+                  {canRetry && (
+                    <button
+                      type="button"
+                      className="apd-btn apd-btn--primary apd-btn--block"
+                      disabled={retryingPayment}
+                      onClick={handleRetryPayment}
+                    >
+                      {retryingPayment ? "Đang chuyển tiếp..." : "Thanh toán lại"}
                     </button>
                   )}
                 </div>
-              </div>
-            )}
-          </div>
-        )}
+              )}
+            </section>
 
-        {isCompleted && medicalRecord && (
-          <>
-            <div className="detail-card">
-              <h2>Bệnh án</h2>
-              <DetailRow label="Chẩn đoán" value={medicalRecord.diagnosis} />
-              <DetailRow label="Kết luận" value={medicalRecord.conclusion} />
-              <div className="patient-detail-actions">
-                <Link
-                  to={`/patient/medical-records/${medicalRecord.id}`}
-                  className="patient-profile-secondary-btn"
+            {canCancel && (
+              <section className="apd-card apd-actions-card" aria-label="Thao tác lịch hẹn">
+                <h2>Thao tác</h2>
+                <button
+                  type="button"
+                  className="apd-btn apd-btn--soft apd-btn--block"
+                  disabled={loadingSchedules || rescheduling}
+                  onClick={handleOpenReschedule}
                 >
-                  Xem chi tiết bệnh án
-                </Link>
-              </div>
-            </div>
-
-            <PatientPrescriptionView
-              key={medicalRecord.id}
-              medicalRecordId={medicalRecord.id}
-              hasPrescription={medicalRecord.has_prescription}
-            />
-          </>
-        )}
+                  <CalendarDays size={16} aria-hidden="true" />
+                  {loadingSchedules ? "Đang tải khung giờ..." : "Đổi lịch khám"}
+                </button>
+                <button
+                  type="button"
+                  className="apd-btn apd-btn--danger apd-btn--block"
+                  disabled={cancelling}
+                  onClick={handleCancel}
+                >
+                  {cancelling ? "Đang hủy..." : "Hủy lịch hẹn"}
+                </button>
+              </section>
+            )}
+          </aside>
+        </div>
       </div>
     </PatientLayout>
   );

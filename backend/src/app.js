@@ -27,8 +27,7 @@ import paymentRoutes from "./routes/payment.routes.js";
 import auditLogRoutes from "./routes/audit-log.routes.js";
 import inventoryRoutes from "./routes/inventory.routes.js";
 import consultationRoutes from "./routes/consultation.routes.js";
-import aiRoutes from "./routes/ai.routes.js";
-import medicalRoutes from "./routes/medical.routes.js";
+import { aiRoutes, medicalRoutes } from "./modules/chatbox/index.js";
 import { requestContextMiddleware } from "./context/request-context.js";
 import { applySecurityHeaders, hardenStaticUploads } from "./middlewares/security.middleware.js";
 

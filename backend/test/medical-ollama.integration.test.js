@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadMedicalLlmConfig } from "../src/config/medical-llm.config.js";
-import { createMedicalLLMProvider } from "../src/modules/medical-harness/providers/provider-factory.js";
-import { MedicalHarnessOrchestrator } from "../src/modules/medical-harness/orchestrator.js";
-import { MedicalAuditLogger } from "../src/modules/medical-harness/audit/audit-logger.js";
-import { buildIdentityContext } from "../src/modules/medical-harness/security/identity-context.js";
-import { MedicalIntent } from "../src/modules/medical-harness/constants.js";
+import { loadMedicalLlmConfig } from "../src/modules/chatbox/config/medical-llm.config.js";
+import { createMedicalLLMProvider } from "../src/modules/chatbox/medical-harness/providers/provider-factory.js";
+import { MedicalHarnessOrchestrator } from "../src/modules/chatbox/medical-harness/orchestrator.js";
+import { MedicalAuditLogger } from "../src/modules/chatbox/medical-harness/audit/audit-logger.js";
+import { buildIdentityContext } from "../src/modules/chatbox/medical-harness/security/identity-context.js";
+import { MedicalIntent } from "../src/modules/chatbox/medical-harness/constants.js";
 
 const enabled = process.env.RUN_OLLAMA_INTEGRATION_TEST === "true";
 

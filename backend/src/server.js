@@ -12,7 +12,7 @@ dotenv.config({
 
 const { validateVnpayStartupConfig } = await import("./config/vnpay.js");
 validateVnpayStartupConfig(process.env);
-const { validateMedicalLlmStartupConfig } = await import("./config/medical-llm.config.js");
+const { validateMedicalLlmStartupConfig } = await import("./modules/chatbox/config/medical-llm.config.js");
 validateMedicalLlmStartupConfig(process.env);
 
 const { default: app } = await import("./app.js");

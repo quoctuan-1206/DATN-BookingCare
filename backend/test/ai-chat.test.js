@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { buildChatContext, MAX_CONTEXT_CHARS } from "../src/modules/ai/context/context.builder.js";
-import { generateChatAnswer, ChatGenerationError } from "../src/modules/ai/generation/answer.generator.js";
-import { CHAT_SYSTEM_INSTRUCTION } from "../src/modules/ai/generation/answer.prompt.js";
-import { AiService } from "../src/services/ai.service.js";
-import aiService from "../src/services/ai.service.js";
-import aiRoutes from "../src/routes/ai.routes.js";
+import { buildChatContext, MAX_CONTEXT_CHARS } from "../src/modules/chatbox/ai/context/context.builder.js";
+import { generateChatAnswer, ChatGenerationError } from "../src/modules/chatbox/ai/generation/answer.generator.js";
+import { CHAT_SYSTEM_INSTRUCTION } from "../src/modules/chatbox/ai/generation/answer.prompt.js";
+import { AiService } from "../src/modules/chatbox/services/ai.service.js";
+import aiService from "../src/modules/chatbox/services/ai.service.js";
+import aiRoutes from "../src/modules/chatbox/routes/ai.routes.js";
 
 const emptyFilters = { specialty: null, doctorName: null, clinicName: null, district: null, maxPrice: null };
 const makeAnalysis = (intent, retrievalMode, filters = emptyFilters) => ({ intent, retrievalMode, filters });

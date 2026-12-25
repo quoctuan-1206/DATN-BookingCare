@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeMessageSchema, MAX_AI_MESSAGE_LENGTH } from "../src/validators/ai.validator.js";
-import { extractFilters, SYSTEM_INSTRUCTION } from "../src/modules/ai/filters/filter.extractor.js";
+import { analyzeMessageSchema, MAX_AI_MESSAGE_LENGTH } from "../src/modules/chatbox/validators/ai.validator.js";
+import { extractFilters, SYSTEM_INSTRUCTION } from "../src/modules/chatbox/ai/filters/filter.extractor.js";
 
 const emptyFilters = {
   specialty: null,

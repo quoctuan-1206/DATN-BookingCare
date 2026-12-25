@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { normalizeKnowledgeText, tokenizeKnowledgeText } from "../src/modules/ai/knowledge/knowledge.normalizer.js";
-import { articleToPlainText, chunkArticle } from "../src/modules/ai/knowledge/knowledge.chunker.js";
-import { scoreKnowledgeChunk } from "../src/modules/ai/knowledge/knowledge.scorer.js";
-import { retrieveKnowledge, MAX_KNOWLEDGE_CANDIDATES } from "../src/modules/ai/knowledge/knowledge.retriever.js";
-import { KnowledgeRetrievalError } from "../src/modules/ai/knowledge/knowledge.error.js";
-import { AiService } from "../src/services/ai.service.js";
-import aiService from "../src/services/ai.service.js";
-import aiRoutes from "../src/routes/ai.routes.js";
+import { normalizeKnowledgeText, tokenizeKnowledgeText } from "../src/modules/chatbox/ai/knowledge/knowledge.normalizer.js";
+import { articleToPlainText, chunkArticle } from "../src/modules/chatbox/ai/knowledge/knowledge.chunker.js";
+import { scoreKnowledgeChunk } from "../src/modules/chatbox/ai/knowledge/knowledge.scorer.js";
+import { retrieveKnowledge, MAX_KNOWLEDGE_CANDIDATES } from "../src/modules/chatbox/ai/knowledge/knowledge.retriever.js";
+import { KnowledgeRetrievalError } from "../src/modules/chatbox/ai/knowledge/knowledge.error.js";
+import { AiService } from "../src/modules/chatbox/services/ai.service.js";
+import aiService from "../src/modules/chatbox/services/ai.service.js";
+import aiRoutes from "../src/modules/chatbox/routes/ai.routes.js";
 
 const article = (overrides = {}) => ({
   id: 17,

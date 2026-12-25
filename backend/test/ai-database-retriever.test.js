@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import express from "express";
-import { retrieveDoctors } from "../src/modules/ai/retrieval/doctor.retriever.js";
-import { retrieveClinics } from "../src/modules/ai/retrieval/clinic.retriever.js";
-import { retrieveSpecialties } from "../src/modules/ai/retrieval/specialty.retriever.js";
-import { retrieveDatabase } from "../src/modules/ai/retrieval/database.retriever.js";
-import { mapDoctorItem } from "../src/modules/ai/retrieval/retrieval.mapper.js";
-import { DatabaseRetrievalError } from "../src/modules/ai/retrieval/retrieval.error.js";
-import { AiService } from "../src/services/ai.service.js";
-import aiService from "../src/services/ai.service.js";
-import aiRoutes from "../src/routes/ai.routes.js";
+import { retrieveDoctors } from "../src/modules/chatbox/ai/retrieval/doctor.retriever.js";
+import { retrieveClinics } from "../src/modules/chatbox/ai/retrieval/clinic.retriever.js";
+import { retrieveSpecialties } from "../src/modules/chatbox/ai/retrieval/specialty.retriever.js";
+import { retrieveDatabase } from "../src/modules/chatbox/ai/retrieval/database.retriever.js";
+import { mapDoctorItem } from "../src/modules/chatbox/ai/retrieval/retrieval.mapper.js";
+import { DatabaseRetrievalError } from "../src/modules/chatbox/ai/retrieval/retrieval.error.js";
+import { AiService } from "../src/modules/chatbox/services/ai.service.js";
+import aiService from "../src/modules/chatbox/services/ai.service.js";
+import aiRoutes from "../src/modules/chatbox/routes/ai.routes.js";
 
 const emptyFilters = {
   specialty: null,

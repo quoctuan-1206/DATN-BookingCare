@@ -218,10 +218,10 @@ function Booking() {
       <>
         <Header />
         <section className="section">
-          <div className="container">
-            <h1>Thiếu thông tin đặt lịch</h1>
-            <p>Vui lòng chọn bác sĩ và khung giờ trước.</p>
-            <Link to="/doctors" className="btn btn-primary">
+          <div className="container" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "12px" }}>
+            <h1 style={{ margin: 0 }}>Thiếu thông tin đặt lịch</h1>
+            <p style={{ margin: 0 }}>Vui lòng chọn bác sĩ và khung giờ trước.</p>
+            <Link to="/doctors" className="btn btn-primary" style={{ marginTop: "4px" }}>
               Chọn bác sĩ
             </Link>
           </div>

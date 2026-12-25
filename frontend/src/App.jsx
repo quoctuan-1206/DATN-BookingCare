@@ -1,6 +1,6 @@
 import { Navigate, Routes, Route, useParams } from "react-router-dom";
 import ScrollToTop from "./components/common/ScrollToTop";
-import AIChatWidget from "./components/ai-chat/AIChatWidget";
+import { AIChatWidget } from "./features/chatbox";
 import RoleRoute from "./components/auth/RoleRoute";
 
 import Home from "./pages/Home/Home";

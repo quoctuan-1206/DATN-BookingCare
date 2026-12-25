@@ -21,7 +21,7 @@ limits:
   max_output_length: 4000
   max_history_messages: 20
   max_context_chars: 12000
-  max_tool_calls_per_turn: 3
+  max_tool_calls_per_turn: 5
   max_followup_questions: 3
   conversation_retention_days: 90
   audit_retention_days: 180
@@ -36,6 +36,11 @@ tools:
     - get_my_conversations
     - get_my_health_summary
     - get_my_appointments
+    - get_my_medical_records
+    - get_my_prescriptions
+    - get_my_clinical_orders
+    - get_my_patient_profiles
+    - get_my_notifications
     - search_medical_knowledge
     - search_directory
   require_approval:

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, Star } from "lucide-react";
 import toast from "react-hot-toast";
 import PatientLayout from "../../components/patient/PatientLayout";
@@ -12,6 +12,11 @@ import appointmentService, {
 import reviewService from "../../services/review.service";
 import paymentService from "../../services/payment.service";
 import scheduleService from "../../services/schedule.service";
+import clinicalService from "../../services/clinical.service";
+import {
+  CLINICAL_TYPE_LABEL,
+  formatClinicalPrice,
+} from "../../components/clinical/clinical.constants";
 import {
   computeRemainingSeconds,
   formatCountdown,
@@ -62,6 +67,7 @@ function DetailRow({ label, value }) {
 
 function AppointmentDetail() {
   const { id } = useParams();
+  const location = useLocation();
   const [appointment, setAppointment] = useState(null);
   const [recordInfo, setRecordInfo] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -79,6 +85,8 @@ function AppointmentDetail() {
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [clinicalOrders, setClinicalOrders] = useState([]);
+  const [payingOrderId, setPayingOrderId] = useState(null);
 
   // Chỉ dùng dữ liệu phụ của đúng lịch hẹn hiện tại, tránh hiển thị dữ liệu của lịch trước
   const medicalRecord =
@@ -113,6 +121,24 @@ function AppointmentDetail() {
       cancelled = true;
     };
   }, [id]);
+
+  useEffect(() => {
+    if (!appointment?.id) return undefined;
+    let cancelled = false;
+
+    clinicalService
+      .getOrders({ appointment_id: appointment.id, page: 1, limit: 100 })
+      .then((result) => {
+        if (!cancelled) setClinicalOrders(result.data || []);
+      })
+      .catch(() => {
+        if (!cancelled) setClinicalOrders([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [appointment?.id, appointment?.status]);
 
   useEffect(() => {
     if (!appointment?.queue_number) return undefined;
@@ -173,6 +199,16 @@ function AppointmentDetail() {
       cancelled = true;
     };
   }, [appointment]);
+
+  useEffect(() => {
+    if (loading || appointment?.status !== "COMPLETED" || location.hash !== "#review-section") {
+      return;
+    }
+    const element = document.getElementById("review-section");
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [loading, appointment?.status, location.hash]);
 
   const handleCancel = async () => {
     const ok = window.confirm("Bạn có chắc muốn hủy lịch hẹn này?");
@@ -305,6 +341,24 @@ function AppointmentDetail() {
     }
   };
 
+  const handlePayClinicalOrder = async (orderId) => {
+    setPayingOrderId(orderId);
+    try {
+      const res = await paymentService.createClinicalPaymentUrl(orderId);
+      if (res?.payment_url) {
+        window.location.assign(res.payment_url);
+      } else {
+        toast.error("Không nhận được link thanh toán cận lâm sàng");
+      }
+    } catch (error) {
+      toast.error(
+        getApiErrorMessage(error, "Không thể tạo link thanh toán dịch vụ"),
+      );
+    } finally {
+      setPayingOrderId(null);
+    }
+  };
+
   const handleSubmitReview = async () => {
     if (rating === 0) {
       toast.error("Vui lòng chọn số sao");
@@ -378,6 +432,22 @@ function AppointmentDetail() {
   const paymentBadge = onlinePaymentRetry
     ? { label: "Chưa thanh toán", className: "unpaid", type: "warning" }
     : getPaymentBadge(clinicInvoice, appointment.status);
+  const activeClinicalOrders = clinicalOrders.filter((order) => order.status !== "CANCELLED");
+  const getClinicalOrderAmount = (order) =>
+    order.payment?.amount != null
+      ? Number(order.payment.amount)
+      : (order.results || []).reduce((sum, item) => sum + Number(item.price || 0), 0);
+  const clinicalTotal = activeClinicalOrders.reduce(
+    (sum, order) => sum + getClinicalOrderAmount(order),
+    0,
+  );
+  const consultationFee = Number(appointment.consultation_fee || 0);
+  const totalAmount = consultationFee + clinicalTotal;
+  const clinicUnpaid = clinicInvoice?.payment_status === "UNPAID" ? Number(clinicInvoice.amount || consultationFee) : 0;
+  const clinicalUnpaid = activeClinicalOrders
+    .filter((order) => ["UNPAID", "EXPIRED"].includes(order.payment?.status))
+    .reduce((sum, order) => sum + getClinicalOrderAmount(order), 0);
+  const totalUnpaid = clinicUnpaid + clinicalUnpaid;
   const statusMessage = {
     CONFIRMED: appointment.consultation_type === "ONLINE"
       ? "Lịch tư vấn trực tuyến đã được xác nhận. Bạn có thể vào phòng tư vấn trước giờ hẹn 15 phút."
@@ -424,8 +494,20 @@ function AppointmentDetail() {
           <DetailRow label="Lý do" value={appointment.reason || "—"} />
           <DetailRow
             label="Phí khám"
-            value={`${Number(appointment.consultation_fee || 0).toLocaleString("vi-VN")} đ`}
+            value={`${consultationFee.toLocaleString("vi-VN")} đ`}
           />
+          {activeClinicalOrders.length > 0 && (
+            <>
+              <DetailRow
+                label={`Dịch vụ chỉ định (${activeClinicalOrders.length} phiếu)`}
+                value={formatClinicalPrice(clinicalTotal)}
+              />
+              <DetailRow
+                label="Tổng tiền cập nhật"
+                value={<strong>{formatClinicalPrice(totalAmount)}</strong>}
+              />
+            </>
+          )}
         </div>
 
         {consultationRoom.isOnline && (consultationRoom.canJoin || consultationRoom.completed) && (
@@ -531,6 +613,72 @@ function AppointmentDetail() {
           </div>
         )}
 
+        {activeClinicalOrders.length > 0 && (
+          <div className="detail-card payment-detail-card">
+            <h2>Dịch vụ cận lâm sàng được chỉ định</h2>
+            {activeClinicalOrders.map((order) => {
+              const amount = getClinicalOrderAmount(order);
+              const payStatus = order.payment?.status || "UNPAID";
+              const isPaid = payStatus === "PAID";
+              const canPay = ["UNPAID", "EXPIRED", "FAILED"].includes(payStatus) && amount > 0;
+              const serviceNames = (order.results || [])
+                .map((item) => item.test_name || item.service_name)
+                .filter(Boolean)
+                .join(", ");
+              return (
+                <div
+                  key={order.id}
+                  style={{
+                    borderBottom: "1px solid #e2e8f0",
+                    paddingBottom: 12,
+                    marginBottom: 12,
+                  }}
+                >
+                  <DetailRow
+                    label={CLINICAL_TYPE_LABEL[order.service_type] || order.service_type}
+                    value={serviceNames || `Phiếu #${order.id}`}
+                  />
+                  <DetailRow label="Chi phí" value={formatClinicalPrice(amount)} />
+                  <DetailRow
+                    label="Thanh toán"
+                    value={
+                      <span
+                        className={`payment-status-badge payment-status-badge--${isPaid ? "paid" : "unpaid"}`}
+                      >
+                        {isPaid ? "Đã thanh toán" : payStatus === "REFUNDED" ? "Đã hoàn tiền" : "Chưa thanh toán"}
+                      </span>
+                    }
+                  />
+                  {canPay && (
+                    <div className="patient-detail-actions" style={{ marginTop: 10 }}>
+                      <button
+                        type="button"
+                        className="patient-profile-primary-btn"
+                        disabled={payingOrderId === order.id}
+                        onClick={() => handlePayClinicalOrder(order.id)}
+                      >
+                        {payingOrderId === order.id ? "Đang chuyển tiếp..." : "Thanh toán dịch vụ"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <DetailRow label="Phí khám ban đầu" value={formatClinicalPrice(consultationFee)} />
+            <DetailRow label="Tổng dịch vụ chỉ định" value={formatClinicalPrice(clinicalTotal)} />
+            <DetailRow
+              label="Tổng cộng"
+              value={<strong>{formatClinicalPrice(totalAmount)}</strong>}
+            />
+            {totalUnpaid > 0 && (
+              <DetailRow
+                label="Còn cần thanh toán"
+                value={<strong style={{ color: "#b45309" }}>{formatClinicalPrice(totalUnpaid)}</strong>}
+              />
+            )}
+          </div>
+        )}
+
         {(canCancel || ["PENDING", "CONFIRMED"].includes(appointment.status)) && (
           <div className="patient-detail-actions">
             {["PENDING", "CONFIRMED"].includes(appointment.status) && (
@@ -631,32 +779,8 @@ function AppointmentDetail() {
           </form>
         )}
 
-        {isCompleted && medicalRecord && (
-          <>
-            <div className="detail-card">
-              <h2>Bệnh án</h2>
-              <DetailRow label="Chẩn đoán" value={medicalRecord.diagnosis} />
-              <DetailRow label="Kết luận" value={medicalRecord.conclusion} />
-              <div className="patient-detail-actions">
-                <Link
-                  to={`/patient/medical-records/${medicalRecord.id}`}
-                  className="patient-profile-secondary-btn"
-                >
-                  Xem chi tiết bệnh án
-                </Link>
-              </div>
-            </div>
-
-            <PatientPrescriptionView
-              key={medicalRecord.id}
-              medicalRecordId={medicalRecord.id}
-              hasPrescription={medicalRecord.has_prescription}
-            />
-          </>
-        )}
-
         {isCompleted && (
-          <div className="review-section">
+          <div id="review-section" className="review-section">
             <h2>Đánh giá bác sĩ</h2>
 
             {reviewLoading ? (
@@ -745,6 +869,30 @@ function AppointmentDetail() {
               </div>
             )}
           </div>
+        )}
+
+        {isCompleted && medicalRecord && (
+          <>
+            <div className="detail-card">
+              <h2>Bệnh án</h2>
+              <DetailRow label="Chẩn đoán" value={medicalRecord.diagnosis} />
+              <DetailRow label="Kết luận" value={medicalRecord.conclusion} />
+              <div className="patient-detail-actions">
+                <Link
+                  to={`/patient/medical-records/${medicalRecord.id}`}
+                  className="patient-profile-secondary-btn"
+                >
+                  Xem chi tiết bệnh án
+                </Link>
+              </div>
+            </div>
+
+            <PatientPrescriptionView
+              key={medicalRecord.id}
+              medicalRecordId={medicalRecord.id}
+              hasPrescription={medicalRecord.has_prescription}
+            />
+          </>
         )}
       </div>
     </PatientLayout>

@@ -4,6 +4,7 @@ import {
   Clock3,
   FileText,
   Phone,
+  Star,
   UserRound,
   X,
 } from "lucide-react";
@@ -145,6 +146,16 @@ function AppointmentPreview({ appointment, cancelling, onClose, onCancel }) {
               {cancelling ? "Đang hủy..." : "Hủy lịch"}
             </button>
           </div>
+        )}
+        {appointment.status === "COMPLETED" && (
+          <Link
+            to={`/patient/appointments/${appointment.id}#review-section`}
+            className="patient-appointment-medical-record"
+            style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+          >
+            <Star size={16} aria-hidden="true" />
+            Đánh giá bác sĩ
+          </Link>
         )}
         {appointment.status === "COMPLETED" && appointment.has_medical_record && (
           medicalRecordId ? (

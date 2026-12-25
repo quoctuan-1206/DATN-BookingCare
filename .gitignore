@@ -49,3 +49,7 @@ coverage
 
 # Database backups
 backup/
+
+# Local MCP servers (external tools)
+mcp-server-mysql/
+render-mcp-server/

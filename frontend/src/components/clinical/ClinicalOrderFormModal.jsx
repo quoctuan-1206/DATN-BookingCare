@@ -41,6 +41,14 @@ function ClinicalOrderFormModal({
     [services, type],
   );
 
+  const selectedTotal = useMemo(
+    () =>
+      availableServices
+        .filter((item) => serviceIds.includes(item.id))
+        .reduce((sum, item) => sum + Number(item.price || 0), 0),
+    [availableServices, serviceIds],
+  );
+
   const changeType = (nextType) => {
     setType(nextType);
     setServiceIds([]);
@@ -155,6 +163,10 @@ function ClinicalOrderFormModal({
           </label>
 
           <footer>
+            <div style={{ marginRight: "auto", fontSize: 14, color: "#334155" }}>
+              Tổng tiền chỉ định ({serviceIds.length} dịch vụ):{" "}
+              <strong style={{ color: "#0f766e" }}>{formatClinicalPrice(selectedTotal)}</strong>
+            </div>
             <button type="button" className="clinical-button clinical-button--secondary" onClick={onClose} disabled={submitting}>Hủy</button>
             <button type="submit" className="clinical-button clinical-button--primary clinical-order-form-submit" disabled={submitting || !appointmentId || serviceIds.length === 0 || !indication.trim()}>
               <ClipboardPlus size={17} /> {submitting ? "Đang tạo..." : "Tạo chỉ định"}

@@ -11,7 +11,21 @@ import CollapseToggle from "./CollapseToggle";
 import {
   CLINICAL_TYPE_LABEL,
   formatClinicalDate,
+  formatClinicalPrice,
 } from "../clinical/clinical.constants";
+
+function getOrderAmount(order) {
+  if (order.payment?.amount != null) return Number(order.payment.amount);
+  return (order.results || []).reduce((sum, item) => sum + Number(item.price || 0), 0);
+}
+
+const CLINICAL_PAYMENT_LABEL = {
+  PAID: "Đã thanh toán",
+  UNPAID: "Chờ thanh toán",
+  EXPIRED: "Hết hạn",
+  FAILED: "Thất bại",
+  REFUNDED: "Đã hoàn tiền",
+};
 
 function serviceNames(order) {
   return (order.results || [])
@@ -101,6 +115,13 @@ function AppointmentClinicalOrders({
   const incompleteOrderCount = orders.filter((order) =>
     ["PENDING", "IN_PROGRESS"].includes(order.status),
   ).length;
+  const activeOrders = orders.filter((order) => order.status !== "CANCELLED");
+  const clinicalTotal = activeOrders.reduce((sum, order) => sum + getOrderAmount(order), 0);
+  const unpaidClinicalTotal = activeOrders
+    .filter((order) => ["UNPAID", "EXPIRED"].includes(order.payment?.status))
+    .reduce((sum, order) => sum + getOrderAmount(order), 0);
+  const consultationFee = Number(appointment?.consultation_fee || 0);
+  const grandTotal = consultationFee + clinicalTotal;
 
   return (
     <>
@@ -191,10 +212,54 @@ function AppointmentClinicalOrders({
                   <p>{order.indication || "Chưa có nội dung chỉ định."}</p>
                   <small>
                     <CalendarClock size={14} /> Tạo lúc {formatClinicalDate(order.ordered_at, true)}
+                    {" · "}
+                    <strong>{formatClinicalPrice(getOrderAmount(order))}</strong>
+                    {order.payment?.status && (
+                      <>
+                        {" · "}
+                        <span style={{ color: order.payment.status === "PAID" ? "#15803d" : "#b45309", fontWeight: 600 }}>
+                          {CLINICAL_PAYMENT_LABEL[order.payment.status] || order.payment.status}
+                        </span>
+                      </>
+                    )}
                   </small>
                 </div>
               </Link>
             ))}
+          </div>
+        )}
+
+        {activeOrders.length > 0 && (
+          <div
+            style={{
+              marginTop: 12,
+              padding: "12px 14px",
+              borderRadius: 10,
+              background: "#f8fafc",
+              border: "1px solid #e2e8f0",
+              display: "grid",
+              gap: 6,
+              fontSize: 14,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span>Phí khám</span>
+              <strong>{formatClinicalPrice(consultationFee)}</strong>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span>Dịch vụ cận lâm sàng ({activeOrders.length} phiếu)</span>
+              <strong>{formatClinicalPrice(clinicalTotal)}</strong>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", borderTop: "1px solid #e2e8f0", paddingTop: 6 }}>
+              <strong>Tổng chi phí cập nhật</strong>
+              <strong style={{ color: "#0f766e" }}>{formatClinicalPrice(grandTotal)}</strong>
+            </div>
+            {unpaidClinicalTotal > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", color: "#b45309", fontSize: 13 }}>
+                <span>Cận lâm sàng chờ bệnh nhân thanh toán</span>
+                <strong>{formatClinicalPrice(unpaidClinicalTotal)}</strong>
+              </div>
+            )}
           </div>
         )}
 

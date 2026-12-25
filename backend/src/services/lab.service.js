@@ -1,4 +1,4 @@
-import labRepository from "../repositories/lab.repository.js";
+﻿import labRepository from "../repositories/lab.repository.js";
 import notificationService from "./notification.service.js";
 import auditLogService from "./audit-log.service.js";
 import { assertStaffClinicAccess, getStaffClinicId } from "../utils/facility-scope.js";
@@ -380,7 +380,7 @@ class LabService {
 
   buildServiceWhere(query, forcedServiceType = null) {
     const where = {};
-    if (query.search) where.name = { contains: query.search };
+    if (query.search) where.name = { contains: query.search, mode: "insensitive" };
     if (typeof query.is_active === "boolean") where.is_active = query.is_active;
     if (query.booking_mode) where.booking_mode = query.booking_mode;
     if (forcedServiceType || query.service_type) {
@@ -819,12 +819,12 @@ class LabService {
     }
     if (query.search) {
       where.OR = [
-        { booking_code: { contains: query.search } },
-        { appointments: { booking_code: { contains: query.search } } },
-        { patient_profiles: { full_name: { contains: query.search } } },
+        { booking_code: { contains: query.search, mode: "insensitive" } },
+        { appointments: { booking_code: { contains: query.search, mode: "insensitive" } } },
+        { patient_profiles: { full_name: { contains: query.search, mode: "insensitive" } } },
         {
           lab_results: {
-            some: { lab_tests: { name: { contains: query.search } } },
+            some: { lab_tests: { name: { contains: query.search, mode: "insensitive" } } },
           },
         },
       ];

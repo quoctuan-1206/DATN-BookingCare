@@ -1,4 +1,4 @@
-import prisma from "../config/prisma.js";
+﻿import prisma from "../config/prisma.js";
 
 class ClinicRepository {
   // Lấy danh sách phòng khám (lọc + phân trang)
@@ -11,10 +11,10 @@ class ClinicRepository {
 
     if (search) {
       where.OR = [
-        { name: { contains: search } },
-        { address: { contains: search } },
-        { phone: { contains: search } },
-        { email: { contains: search } },
+        { name: { contains: search, mode: "insensitive" } },
+        { address: { contains: search, mode: "insensitive" } },
+        { phone: { contains: search, mode: "insensitive" } },
+        { email: { contains: search, mode: "insensitive" } },
       ];
     }
 

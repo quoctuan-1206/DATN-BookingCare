@@ -1,4 +1,4 @@
-import appointmentRepository from "../repositories/appointment.repository.js";
+﻿import appointmentRepository from "../repositories/appointment.repository.js";
 import patientProfileRepository from "../repositories/patient-profile.repository.js";
 import userRepository from "../repositories/user.repository.js";
 import notificationService from "./notification.service.js";
@@ -375,16 +375,16 @@ class AppointmentService {
 
     if (query.search) {
       where.OR = [
-        { booking_code: { contains: query.search } },
-        { reason: { contains: query.search } },
+        { booking_code: { contains: query.search, mode: "insensitive" } },
+        { reason: { contains: query.search, mode: "insensitive" } },
         {
           patient_profiles: {
-            full_name: { contains: query.search },
+            full_name: { contains: query.search, mode: "insensitive" },
           },
         },
         {
           patient_profiles: {
-            phone: { contains: query.search },
+            phone: { contains: query.search, mode: "insensitive" },
           },
         },
       ];

@@ -1,0 +1,137 @@
+version: "emergency_rules_v1"
+
+# Conservative deterministic life-threatening red-flag rules (Vietnamese + English).
+# Every match bypasses the LLM and tool execution immediately and returns a 115 escalation.
+
+categories:
+  - id: chest_pain_cardiac
+    label_vi: "Đau ngực cấp / nghi ngờ biến cố tim mạch"
+    patterns:
+      - "dau nguc (trai )?(du doi|nghiem trong|nang|nhu bi de|nhu bop nghet|lan ra tay|lan len ham|lan ra lung)"
+      - "(tuc nguc|dau that nguc|nguc dau) (du doi|nghiem trong|nang|bop nghet|khong chiu noi)"
+      - "dau nguc.{0,45}(kho tho|va mo hoi|do mo hoi lanh|buon non|chong mat|ngat)"
+      - "severe chest pain"
+      - "crushing chest (pain|pressure)"
+      - "chest pain.{0,40}(shortness of breath|sweating|arm|jaw|dizzy)"
+      - "(heart attack|nhoi mau co tim)"
+    first_aid_vi:
+      - "Ngừng mọi hoạt động, ngồi hoặc nửa nằm nửa ngồi ở tư thế thoải mái nhất, nới lỏng quần áo vùng cổ và ngực."
+      - "Không tự lái xe đến bệnh viện; nhờ người bên cạnh hỗ trợ và chuẩn bị đón xe cấp cứu."
+      - "Nếu người bệnh mất ý thức và ngừng thở bình thường, bắt đầu ép tim ngoài lồng ngực (CPR) theo hướng dẫn của tổng đài 115."
+
+  - id: severe_breathing
+    label_vi: "Khó thở cấp tính / suy hô hấp"
+    patterns:
+      - "(toi |minh |em |ong |ba |bo |me |con |nguoi nha )*(khong tho duoc|tho khong noi|khong the tho|nghet tho|ngung tho|ngung ho hap)"
+      - "kho tho (du doi|nghiem trong|nang|dot ngot|cap tinh|tim tai|khong noi duoc)"
+      - "(tim moi|moi tim|tim tai|spo2\\s*(duoi|<)\\s*90|spo2\\s*[1-8]\\d)"
+      - "(can't breathe|cannot breathe|unable to breathe|not breathing|severe shortness of breath|sudden breathing difficulty|choking|gasping for air|mac di vat duong tho|sac nghet)"
+    first_aid_vi:
+      - "Đỡ người bệnh ngồi thẳng hoặc hơi ngả về trước, nới lỏng quần áo chật và đảm bảo không gian thông thoáng."
+      - "Không cho người bệnh ăn hoặc uống khi đang khó thở nặng."
+      - "Nếu có dấu hiệu hóc dị vật nặng không nói được hoặc ngừng thở, làm theo hướng dẫn xử trí khẩn cấp từ tổng đài 115."
+
+  - id: stroke_signs
+    label_vi: "Dấu hiệu nghi ngờ đột quỵ"
+    patterns:
+      - "(meo mieng|lech mieng|xe mat|te liet|liet nua nguoi|yeu (mot |1 )?ben (nguoi|mat|tay|chan))"
+      - "(noi ngong|khong noi duoc|mat ngon ngu|noi lap|meo tieng).{0,45}(yeu|te|meo|dot ngot|chong mat|dau dau)"
+      - "(dau dau|chong mat).{0,40}(dot ngot|du doi nhat).{0,40}(meo|yeu|te|noi ngong|mo mat|non)"
+      - "(dot quy|tai bien mach mau nao|stroke|fast signs)"
+      - "(facial drooping|slurred speech|one-sided weakness|weakness on one side|arm weakness.{0,30}(face|speech))"
+    first_aid_vi:
+      - "Ghi nhớ chính xác thời điểm bắt đầu xuất hiện triệu chứng để báo cho bác sĩ."
+      - "Cho người bệnh nằm nghỉ an toàn, đầu hơi cao hoặc nghiêng sang một bên nếu có nôn ói."
+      - "Tuyệt đối không cho ăn uống, không tự ý cho uống thuốc hạ huyết áp, thuốc chống đông hay chích lể."
+
+  - id: loss_of_consciousness
+    label_vi: "Bất tỉnh / mất ý thức"
+    patterns:
+      - "(bat tinh|mat y thuc|hon me|ngat xiu khong tinh|goi khong day|khong phan hoi|nguoi nha dang ngat)"
+      - "(unconscious|passed out and won't wake|unresponsive|collapsed and not waking)"
+    first_aid_vi:
+      - "Kiểm tra an toàn xung quanh, gọi to và lay nhẹ vai để kiểm tra phản ứng của người bệnh."
+      - "Nếu còn thở bình thường, đặt người bệnh ở tư thế nằm nghiêng an toàn để thông đường thở."
+      - "Nếu không thở hoặc thở bất thường, gọi 115 ngay và thực hiện ép tim ngoài lồng ngực theo hướng dẫn."
+
+  - id: severe_bleeding
+    label_vi: "Chảy máu nghiêm trọng / nôn hoặc ho ra máu"
+    patterns:
+      - "(chay mau|xuat huyet) (du doi|nghiem trong|o at|khong cam duoc|nhieu|lien tuc)"
+      - "(non ra mau|oi ra mau|ho ra mau|khac ra mau|di cau ra mau nhieu|dai tien ra mau o at|tieu ra mau o at)"
+      - "(severe bleeding|uncontrolled bleeding|bleeding heavily|vomiting blood|coughing up blood|hematemesis|hemoptysis)"
+    first_aid_vi:
+      - "Nếu chảy máu ngoài, ấn chặt trực tiếp lên vết thương bằng gạc hoặc vải sạch; không tự rút dị vật lớn cắm sâu."
+      - "Cho người bệnh nằm nghỉ, giữ ấm và theo dõi tình trạng tỉnh táo."
+      - "Nếu nôn hoặc ho ra máu, đặt người bệnh nghiêng sang bên để tránh sặc vào đường thở."
+
+  - id: seizures
+    label_vi: "Co giật"
+    patterns:
+      - "(dang |bi )?(co giat|len con dong kinh|giat toan than|troi mat sui bot mep|sui bot mep)"
+      - "(seizure|convulsions|convulsing|having a fit)"
+    first_aid_vi:
+      - "Di dời các vật cứng, sắc nhọn xung quanh để tránh chấn thương và đặt vật mềm dưới đầu người bệnh."
+      - "Tuyệt đối không nhét bất kỳ vật gì vào miệng và không ghì chặt chân tay người bệnh."
+      - "Khi cơn co giật dừng, đặt người bệnh nằm nghiêng an toàn và theo dõi nhịp thở trong khi chờ 115."
+
+  - id: poisoning_overdose
+    label_vi: "Nghi ngờ ngộ độc / quá liều thuốc"
+    patterns:
+      - "(uong|nuot|hit|tiem) (qua lieu|qua nhieu thuoc|thuoc tru sau|thuoc diet co|hoa chat|chat doc|thuoc chuot|thuoc ngu|axit|xang dau|con cong nghiep)"
+      - "(ngo doc|qua lieu|overdose|poisoning|swallowed poison|took too many pills|drank bleach|drank chemical)"
+      - "toi vua uong (qua nhieu|het ca lo|ca vi|ca hop) thuoc"
+    first_aid_vi:
+      - "Giữ lại vỏ thuốc, chai hóa chất hoặc nhãn sản phẩm để cung cấp cho nhân viên y tế."
+      - "Không tự ý móc họng gây nôn nếu chưa có hướng dẫn của nhân viên y tế hoặc tổng đài cấp cứu."
+      - "Nếu người bệnh lơ mơ hoặc co giật, đặt nằm nghiêng an toàn và theo dõi đường thở."
+
+  - id: anaphylaxis
+    label_vi: "Nghi ngờ phản vệ / dị ứng nặng"
+    patterns:
+      - "(soc phan ve|phan ve|di ung nang|phu ne mat moi|sung phu moi|sung luoi|sung hong|nghen co hong|noi me day.{0,30}(kho tho|chong mat|tuot huyet ap))"
+      - "(anaphylaxis|anaphylactic|severe allergic reaction|tongue swelling|throat closing|swollen throat|lips swelling.{0,30}breath)"
+    first_aid_vi:
+      - "Ngừng ngay tiếp xúc với tác nhân nghi ngờ gây dị ứng (thuốc, thức ăn, côn trùng)."
+      - "Nếu người bệnh đã được bác sĩ kê bút tiêm adrenaline (epinephrine) và có hướng dẫn sử dụng, hãy dùng ngay theo chỉ dẫn đó."
+      - "Đặt người bệnh nằm ngửa nâng nhẹ chân (nếu khó thở nặng thì cho ngồi), theo dõi sát nhịp thở và gọi 115 ngay."
+
+  - id: suicide_self_harm
+    label_vi: "Nguy cơ tự hại / ý định tự sát"
+    patterns:
+      - "(muon |dinh |sap )?(tu tu|tu sat|tu ket thuc cuoc song|ket thuc cuoc song|tu hai ban than|tu lam hai|khong muon song nua|muon chet|cat co tay|nhay lau|treo co)"
+      - "(want to die|kill myself|end my life|suicidal|suicide|self[- ]harm|hurt myself)"
+    first_aid_vi:
+      - "Bạn không phải đối mặt điều này một mình. Hãy gọi ngay cho người thân, bạn bè đáng tin cậy hoặc người ở gần bạn lúc này để được ở cạnh hỗ trợ."
+      - "Tránh xa các vật dụng hoặc nơi có thể gây nguy hiểm cho bản thân và gọi ngay 115 hoặc đến khoa cấp cứu bệnh viện gần nhất."
+      - "Nếu bạn có thể nhờ người khác liên hệ thay, hãy đưa màn hình này cho họ."
+
+  - id: pregnancy_emergency
+    label_vi: "Biến chứng thai kỳ nguy hiểm"
+    patterns:
+      - "(mang thai|co thai|ba bau|thai phu).{0,50}(chay mau|ra mau|ra huyet|dau bung du doi|vo oi som|khong thay thai may|co giat|mo mat|dau dau du doi|kho tho)"
+      - "(chay mau|ra huyet|dau bung du doi).{0,45}(mang thai|co thai|ba bau|thai phu)"
+      - "(pregnant|pregnancy).{0,45}(heavy bleeding|severe abdominal pain|water broke early|seizure|no fetal movement)"
+    first_aid_vi:
+      - "Nằm nghỉ nghiêng bên trái, tránh gắng sức và nhờ người thân đưa ngay đến cơ sở sản khoa hoặc khoa cấp cứu gần nhất."
+      - "Không tự ý dùng thuốc hoặc đặt bất kỳ thứ gì vào âm đạo khi chưa có chỉ định của bác sĩ."
+      - "Ghi nhận tuổi thai và thời điểm bắt đầu ra máu hoặc đau để báo nhân viên y tế."
+
+  - id: severe_trauma_burn
+    label_vi: "Chấn thương nặng / bỏng rộng / điện giật / đuối nước"
+    patterns:
+      - "(dien giat|duoi nuoc|chet duoi|bong nang|bong dien|bong hoa chat|tai nan giao thong.{0,30}(bat tinh|chay mau|dau dau)|chan thuong so nao|chan thuong cot song|gay xuong ho)"
+      - "(electrocution|drowning|severe burn|chemical burn|open fracture|head trauma.{0,30}(unconscious|vomiting|bleeding))"
+    first_aid_vi:
+      - "Đảm bảo hiện trường an toàn trước khi tiếp cận (ví dụ ngắt nguồn điện nếu nghi ngờ điện giật)."
+      - "Không tự di chuyển người nghi ngờ chấn thương cột sống hoặc cổ trừ khi có nguy hiểm tức thì."
+      - "Nếu bỏng nhiệt nhẹ-vừa quanh vùng da kín, làm mát dưới vòi nước sạch mát trong 15–20 phút; không bôi kem đánh răng, mỡ hay đá lạnh trực tiếp."
+
+  - id: meningitis_sepsis
+    label_vi: "Nghi ngờ nhiễm trùng huyết / viêm màng não cấp"
+    patterns:
+      - "(sot cao.{0,35}(co cung|cung gay|lu lan|li bi|phat ban khong mat|ban xuat huyet|tim tai))"
+      - "(stiff neck.{0,30}fever|high fever.{0,30}(confused|non-blanching rash|lethargic))"
+    first_aid_vi:
+      - "Đưa người bệnh đi cấp cứu ngay, không tự theo dõi kéo dài tại nhà."
+      - "Giữ thông thoáng, theo dõi tỉnh táo và nhịp thở; chuẩn bị thông tin về thời điểm khởi phát sốt và thuốc đã dùng."

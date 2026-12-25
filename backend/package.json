@@ -14,6 +14,7 @@
     "db:generate": "prisma generate",
     "db:bootstrap:roles": "node scripts/bootstrap-roles.js",
     "db:create-admin": "node scripts/create-admin.js",
+    "db:seed:doctors": "node scripts/seed-doctors.js",
     "db:prepare": "npm run db:migrate:deploy && npm run db:generate"
   },
   "dependencies": {

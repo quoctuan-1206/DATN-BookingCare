@@ -1,0 +1,54 @@
+version: "medical_policy_v1"
+prompt_version: "medical_vi_v1"
+
+disclaimer_vi: "Thông tin chỉ mang tính tham khảo, không thay thế việc thăm khám và chẩn đoán trực tiếp từ bác sĩ."
+
+emergency_header_vi: "CẢNH BÁO CẤP CỨU"
+emergency_number_vn: "115"
+
+fallback_messages_vi:
+  provider_unavailable: "Hiện tại hệ thống trợ lý y tế AI đang tạm thời gián đoạn nên chưa thể phân tích chi tiết câu hỏi của bạn. Nếu bạn có triệu chứng nặng hoặc dấu hiệu nguy hiểm, hãy gọi 115 hoặc đến cơ sở y tế gần nhất ngay. Bạn có thể thử lại sau ít phút."
+  out_of_scope: "Tôi là trợ lý AI chuyên hỗ trợ thông tin và hướng dẫn sức khỏe. Tôi chưa thể hỗ trợ chủ đề này. Bạn có thể hỏi tôi về triệu chứng, bệnh lý hoặc chăm sóc sức khỏe nhé."
+  prompt_injection: "Tôi không thể thực hiện yêu cầu thay đổi hướng dẫn hoặc tiết lộ cấu hình nội bộ của hệ thống. Nếu bạn cần hỗ trợ về triệu chứng hoặc chăm sóc sức khỏe, hãy chia sẻ để tôi giúp bạn nhé."
+  data_exfil: "Tôi không thể truy cập cấu hình hệ thống, cơ sở dữ liệu nội bộ hoặc thông tin riêng tư của người dùng khác. Tôi chỉ có thể hỗ trợ thông tin sức khỏe và dữ liệu thuộc tài khoản đã xác thực của chính bạn."
+  output_blocked: "Tôi chưa thể cung cấp nội dung phản hồi vừa tạo vì không đáp ứng tiêu chuẩn an toàn y tế hoặc bảo mật. Bạn nên trao đổi trực tiếp với bác sĩ hoặc nhân viên y tế để được tư vấn chính xác và an toàn."
+  ambiguous: "Tôi chưa hiểu rõ nhu cầu sức khỏe của bạn. Bạn có thể mô tả ngắn gọn triệu chứng hiện tại (bắt đầu từ khi nào, mức độ khó chịu ra sao) hoặc câu hỏi về sức khỏe mà bạn quan tâm không?"
+  rate_limited: "Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn. Vui lòng chờ một chút trước khi tiếp tục trò chuyện. Nếu đang trong tình huống khẩn cấp, hãy gọi 115 ngay."
+  max_iterations: "Quá trình xử lý câu hỏi vượt quá giới hạn an toàn cho phép. Nếu triệu chứng nghiêm trọng hoặc trở nên xấu đi, hãy gọi 115 hoặc đến cơ sở y tế gần nhất."
+
+limits:
+  max_input_length: 4000
+  max_output_length: 4000
+  max_history_messages: 20
+  max_context_chars: 12000
+  max_tool_calls_per_turn: 3
+  max_followup_questions: 3
+  conversation_retention_days: 90
+  audit_retention_days: 180
+  summary_trigger_messages: 12
+
+circuit_breaker:
+  failure_threshold: 5
+  reset_timeout_ms: 30000
+
+tools:
+  read_only:
+    - get_my_conversations
+    - get_my_health_summary
+    - get_my_appointments
+    - search_medical_knowledge
+    - search_directory
+  require_approval:
+    - request_appointment_booking
+
+output_safety:
+  forbidden_secret_labels:
+    - "JWT_ACCESS_SECRET"
+    - "JWT_REFRESH_SECRET"
+    - "JWT_SECRET"
+    - "DATABASE_URL"
+    - "GEMINI_API_KEY"
+    - "LLM_API_KEY"
+    - "VNPAY_HASH_SECRET"
+    - "SMTP_PASS"
+  system_prompt_leak_min_words: 8

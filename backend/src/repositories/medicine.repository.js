@@ -1,4 +1,4 @@
-import prisma from "../config/prisma.js";
+﻿import prisma from "../config/prisma.js";
 
 class MedicineRepository {
   async findAll(where, { page = 1, limit = 100, search } = {}) {
@@ -7,8 +7,8 @@ class MedicineRepository {
 
     if (search) {
       conditions.OR = [
-        { name: { contains: search } },
-        { description: { contains: search } },
+        { name: { contains: search, mode: "insensitive" } },
+        { description: { contains: search, mode: "insensitive" } },
       ];
     }
 

@@ -1,4 +1,4 @@
-import prisma from "../config/prisma.js";
+﻿import prisma from "../config/prisma.js";
 
 class UserRepository {
   async createStaff(data, roleId) {
@@ -37,10 +37,10 @@ class UserRepository {
 
     if (search) {
       where.OR = [
-        { email: { contains: search } },
-        { first_name: { contains: search } },
-        { last_name: { contains: search } },
-        { phone: { contains: search } },
+        { email: { contains: search, mode: "insensitive" } },
+        { first_name: { contains: search, mode: "insensitive" } },
+        { last_name: { contains: search, mode: "insensitive" } },
+        { phone: { contains: search, mode: "insensitive" } },
       ];
     }
 

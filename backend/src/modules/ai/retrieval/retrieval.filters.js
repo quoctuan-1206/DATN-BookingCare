@@ -1,4 +1,4 @@
-const DOCTOR_ROLE_ID = 2;
+﻿const DOCTOR_ROLE_ID = 2;
 
 function nameTokens(value) {
   return value?.trim().split(/\s+/).filter(Boolean) || [];
@@ -10,8 +10,8 @@ export function buildDoctorNameWhere(value) {
   return {
     AND: tokens.map((token) => ({
       OR: [
-        { first_name: { contains: token } },
-        { last_name: { contains: token } },
+        { first_name: { contains: token, mode: "insensitive" } },
+        { last_name: { contains: token, mode: "insensitive" } },
       ],
     })),
   };
@@ -35,15 +35,15 @@ export function buildWorkplaceWhere(filters, { withUser = false } = {}) {
   };
 
   if (filters.specialty) {
-    where.specialties = { is_active: true, name: { contains: filters.specialty } };
+    where.specialties = { is_active: true, name: { contains: filters.specialty, mode: "insensitive" } };
   }
   if (filters.clinicName) {
-    where.clinics = { is_active: true, name: { contains: filters.clinicName } };
+    where.clinics = { is_active: true, name: { contains: filters.clinicName, mode: "insensitive" } };
   }
   if (filters.district) {
     where.clinics = {
       ...where.clinics,
-      address: { contains: filters.district },
+      address: { contains: filters.district, mode: "insensitive" },
     };
   }
 
@@ -80,8 +80,8 @@ export function buildActiveDoctorWhere(filters) {
 
 export function buildActiveClinicWhere(filters) {
   const where = { is_active: true };
-  if (filters.clinicName) where.name = { contains: filters.clinicName };
-  if (filters.district) where.address = { contains: filters.district };
+  if (filters.clinicName) where.name = { contains: filters.clinicName, mode: "insensitive" };
+  if (filters.district) where.address = { contains: filters.district, mode: "insensitive" };
 
   const workplaceWhere = buildWorkplaceWhere(filters, { withUser: true });
   const hasWorkplaceFilter = Boolean(
@@ -99,7 +99,7 @@ export function buildActiveClinicWhere(filters) {
 export function buildActiveSpecialtyWhere(filters) {
   const where = { is_active: true };
   if (filters.specialty) {
-    where.name = { contains: filters.specialty };
+    where.name = { contains: filters.specialty, mode: "insensitive" };
   }
   return where;
 }

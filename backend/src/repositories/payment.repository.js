@@ -177,7 +177,7 @@ class PaymentRepository {
         pp.phone AS patient_phone,
         u.email AS patient_email,
         c.name AS clinic_name,
-        CAST(i.amount AS DOUBLE) AS amount,
+        CAST(i.amount AS DOUBLE PRECISION) AS amount,
         'VND' AS currency,
         i.payment_method AS payment_method,
         CASE
@@ -215,7 +215,7 @@ class PaymentRepository {
         pp.phone AS patient_phone,
         u.email AS patient_email,
         c.name AS clinic_name,
-        CAST(lo.payment_amount AS DOUBLE) AS amount,
+        CAST(lo.payment_amount AS DOUBLE PRECISION) AS amount,
         'VND' AS currency,
         lo.payment_method AS payment_method,
         CASE
@@ -255,7 +255,7 @@ class PaymentRepository {
     }
     if (term) {
       conditions.push(
-        Prisma.sql`(t.reference LIKE ${likeTerm} OR t.patient_name LIKE ${likeTerm} OR t.patient_phone LIKE ${likeTerm} OR t.patient_email LIKE ${likeTerm} OR t.transaction_id LIKE ${likeTerm})`,
+        Prisma.sql`(t.reference ILIKE ${likeTerm} OR t.patient_name ILIKE ${likeTerm} OR t.patient_phone ILIKE ${likeTerm} OR t.patient_email ILIKE ${likeTerm} OR t.transaction_id ILIKE ${likeTerm})`,
       );
     }
 
@@ -373,10 +373,10 @@ class PaymentRepository {
     const clinicSearch = term
       ? {
           OR: [
-            { appointments: { booking_code: { contains: term } } },
-            { appointments: { patient_profiles: { full_name: { contains: term } } } },
-            { appointments: { patient_profiles: { phone: { contains: term } } } },
-            { appointments: { patient_profiles: { users: { email: { contains: term } } } } },
+            { appointments: { booking_code: { contains: term, mode: "insensitive" } } },
+            { appointments: { patient_profiles: { full_name: { contains: term, mode: "insensitive" } } } },
+            { appointments: { patient_profiles: { phone: { contains: term, mode: "insensitive" } } } },
+            { appointments: { patient_profiles: { users: { email: { contains: term, mode: "insensitive" } } } } },
           ],
         }
       : {};
@@ -384,10 +384,10 @@ class PaymentRepository {
     const clinicalSearch = term
       ? {
           OR: [
-            { booking_code: { contains: term } },
-            { patient_profiles: { full_name: { contains: term } } },
-            { patient_profiles: { phone: { contains: term } } },
-            { patient_profiles: { users: { email: { contains: term } } } },
+            { booking_code: { contains: term, mode: "insensitive" } },
+            { patient_profiles: { full_name: { contains: term, mode: "insensitive" } } },
+            { patient_profiles: { phone: { contains: term, mode: "insensitive" } } },
+            { patient_profiles: { users: { email: { contains: term, mode: "insensitive" } } } },
           ],
         }
       : {};

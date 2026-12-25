@@ -1,4 +1,4 @@
-import prisma from "../../../config/prisma.js";
+﻿import prisma from "../../../config/prisma.js";
 import { tokenizeKnowledgeText } from "./knowledge.normalizer.js";
 import { KnowledgeRetrievalError } from "./knowledge.error.js";
 import { MAX_KNOWLEDGE_CANDIDATES } from "./knowledge.constants.js";
@@ -9,7 +9,7 @@ function buildCandidateWhere(query) {
   const terms = [...new Set(tokenizeKnowledgeText(query, { removeStopWords: true }))].slice(0, 6);
   const where = { is_active: true, is_published: true, article_type: "NEWS" };
   if (terms.length) {
-    where.OR = terms.flatMap((term) => SEARCH_FIELDS.map((field) => ({ [field]: { contains: term } })));
+    where.OR = terms.flatMap((term) => SEARCH_FIELDS.map((field) => ({ [field]: { contains: term, mode: "insensitive" } })));
   }
   return where;
 }

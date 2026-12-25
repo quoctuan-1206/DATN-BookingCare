@@ -4,6 +4,7 @@ import express from "express";
 import { normalizeKnowledgeText, tokenizeKnowledgeText } from "../src/modules/chatbox/ai/knowledge/knowledge.normalizer.js";
 import { articleToPlainText, chunkArticle } from "../src/modules/chatbox/ai/knowledge/knowledge.chunker.js";
 import { scoreKnowledgeChunk } from "../src/modules/chatbox/ai/knowledge/knowledge.scorer.js";
+import { clearEmbeddingCache, cosineSimilarity, getEmbeddingCacheSize } from "../src/modules/chatbox/ai/knowledge/knowledge.embedder.js";
 import { retrieveKnowledge, MAX_KNOWLEDGE_CANDIDATES } from "../src/modules/chatbox/ai/knowledge/knowledge.retriever.js";
 import { KnowledgeRetrievalError } from "../src/modules/chatbox/ai/knowledge/knowledge.error.js";
 import { AiService } from "../src/modules/chatbox/services/ai.service.js";
@@ -215,4 +216,120 @@ test("POST /knowledge/search validates input and bypasses Gemini analysis", asyn
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test("knowledge repository queries both accented and unaccented Vietnamese tokens", async () => {
+  let capturedWhere;
+  await retrieveKnowledge({ query: "đau dạ dày", limit: 5 }, {
+    semanticEnabled: false,
+    db: {
+      articles: {
+        findMany: async (args) => {
+          capturedWhere = args.where;
+          return [article({ id: 30, title: "Viêm loét dạ dày", content_markdown: "Triệu chứng đau dạ dày thường gặp." })];
+        },
+      },
+    },
+  });
+  const containsTerms = capturedWhere.OR.map((clause) => Object.values(clause)[0].contains);
+  assert.ok(containsTerms.includes("dạ"), "Expected accented Vietnamese token in DB query");
+  assert.ok(containsTerms.includes("da"), "Expected unaccented ASCII token in DB query");
+});
+
+test("hybrid semantic RAG fuses lexical and vector rankings via RRF and caches embeddings by chunk version", async () => {
+  clearEmbeddingCache();
+  const docCalls = [];
+  const logs = [];
+  const embedFn = async ({ texts, taskType }) => {
+    if (taskType === "RETRIEVAL_QUERY") return [[1, 0, 0]];
+    docCalls.push(texts);
+    return texts.map((text) => (text.includes("Viêm dạ dày") ? [0.98, 0.1, 0] : [0.05, 0.99, 0]));
+  };
+
+  const gastroArticle = article({
+    id: 41,
+    title: "Viêm dạ dày cấp",
+    content_markdown: "Người bệnh có thể cảm thấy nóng rát vùng bụng trên và buồn nôn.",
+    updated_at: new Date("2026-11-01T00:00:00Z"),
+  });
+  const skinArticle = article({
+    id: 42,
+    title: "Chăm sóc da mùa hè",
+    content_markdown: "Dùng kem chống nắng mỗi ngày khi đi ngoài trời.",
+    updated_at: new Date("2026-11-01T00:00:00Z"),
+  });
+
+  const db = { articles: { findMany: async () => [gastroArticle, skinArticle] } };
+
+  const first = await retrieveKnowledge({ query: "đau bao tử", limit: 5 }, {
+    db,
+    embedFn,
+    logger: (line) => logs.push(line),
+  });
+  assert.equal(first.returnedCount, 1);
+  assert.equal(first.items[0].documentId, "article-41");
+  assert.equal(docCalls.length, 1);
+  assert.equal(getEmbeddingCacheSize(), 2);
+  assert.match(logs[0], /"strategy":"HYBRID_RRF"/);
+  assert.equal(logs[0].includes("đau bao tử"), false);
+
+  // Second query with unchanged updated_at hits RAM cache (no extra document embedding call).
+  const second = await retrieveKnowledge({ query: "đau bao tử", limit: 5 }, { db, embedFn });
+  assert.equal(second.items[0].documentId, "article-41");
+  assert.equal(docCalls.length, 1);
+
+  // Updating article updated_at invalidates its cache entry and re-embeds only the changed chunk.
+  const updatedGastro = { ...gastroArticle, updated_at: new Date("2026-12-01T00:00:00Z") };
+  await retrieveKnowledge({ query: "đau bao tử", limit: 5 }, {
+    db: { articles: { findMany: async () => [updatedGastro, skinArticle] } },
+    embedFn,
+  });
+  assert.equal(docCalls.length, 2);
+  assert.equal(docCalls[1].length, 1);
+  assert.equal(cosineSimilarity([1, 0], [1, 0]), 1);
+  assert.equal(cosineSimilarity([1, 0], [0, 1]), 0);
+});
+
+test("hybrid RAG falls back gracefully to lexical search when embedding API fails with 429", async () => {
+  clearEmbeddingCache();
+  const logs = [];
+  const result = await retrieveKnowledge({ query: "chăm sóc tim mạch", limit: 5 }, {
+    db: { articles: { findMany: async () => [article()] } },
+    embedFn: async () => {
+      throw Object.assign(new Error("RESOURCE_EXHAUSTED quota"), { status: 429 });
+    },
+    logger: (line) => logs.push(line),
+  });
+  assert.equal(result.returnedCount, 1);
+  assert.equal(result.items[0].documentId, "article-17");
+  assert.ok(logs.some((line) => line.includes('"event":"embedding_fallback"') && line.includes('"category":"quota"')));
+  assert.ok(logs.some((line) => line.includes('"strategy":"LEXICAL_FALLBACK"')));
+});
+
+test("AI service HYBRID mode still returns database doctors if knowledge retrieval fails transiently", async () => {
+  const service = new AiService({
+    analyzeMessage: async () => ({
+      intent: "MEDICAL_QUESTION",
+      retrievalMode: "HYBRID",
+      filters: { specialty: "Tiêu hóa", doctorName: null, clinicName: null, district: null, maxPrice: null },
+    }),
+    databaseRetriever: async () => ({
+      source: "DATABASE",
+      entityType: "DOCTOR",
+      total: 1,
+      items: [{
+        id: "21", name: "Nguyen B", degree: "BS", position: "Bác sĩ", experience_years: 6,
+        workplaces: [{
+          id: "41", clinic: { id: "9", name: "Việt Đức", address: "TP.HCM" },
+          specialty: { id: "5", name: "Tiêu hóa" }, consultation_fee: 300000, room: "P201",
+        }],
+      }],
+    }),
+    knowledgeRetriever: async () => { throw new KnowledgeRetrievalError(); },
+    answerGenerator: async () => ({ answer: "Bạn có thể khám bác sĩ Nguyen B.", sourceIds: ["doctor-21"], suggestions: [] }),
+  });
+
+  const response = await service.chat("Tôi bị đau dạ dày, có bác sĩ nào khám không?");
+  assert.match(response.answer, /Nguyen B/);
+  assert.deepEqual(response.sources, [{ id: "doctor-21", type: "DOCTOR", title: "Nguyen B", url: null }]);
 });

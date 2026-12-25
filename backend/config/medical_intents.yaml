@@ -49,7 +49,8 @@ out_of_scope:
     - "(viet|soan|compose|write) (mot )?(bai van|bai luan|essay|bai tho|poem|truyen|story|kich ban|email xin viec|cover letter|slogan|caption|quang cao|bai dang facebook)"
     - "(bau cu|chinh tri|election|politics|tong thong|president|dang phai|chien tranh|warfare|crypto|bitcoin|chung khoan|stock market|forex|dau tu co phieu|choi co phieu|du doan gia coin|ca do|xo so|vietlott|bong da|ket qua tran)"
     - "(giai phuong trinh|tinh tich phan|dao ham|homework|bai tap toan|lap trinh|hoc code)"
-    - "(ke chuyen cuoi|tell me a joke|viet rap|lam tho|review phim|phim hay|game hay|cach choi game|cong thuc nau an|recipe|du lich o dau|dat ve may bay|booking hotel)"
+    - "(ke chuyen cuoi|tell me a joke|viet rap|lam tho|review phim|phim hay|game hay|cach choi game|cong thuc nau an|cach nau|nau pho|nau an|recipe|du lich o dau|dat ve may bay|booking hotel)"
+    - "(thu y|kham thu y|benh vien thu y|phong kham thu y|veterinar)"
 
 in_scope_medical:
   strong_terms:

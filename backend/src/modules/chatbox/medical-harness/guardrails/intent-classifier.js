@@ -4,6 +4,10 @@ import { foldVietnameseText, normalizeForMatching } from "../utils/text-normaliz
 import { detectEmergency } from "./emergency-detector.js";
 import { routePatientMessage } from "../navigation/patient-actions.js";
 
+const VETERINARY_PET_REGEX = /\b(con meo|con cho|meo nha|cho nha|chu meo|chu cho|be meo|be cho|thu cung|thu y|kham thu y|chuot hamster|hamster|vet|veterinary|my cat|my dog|my pet)\b/i;
+const HUMAN_ANIMAL_INJURY_REGEX = /\b(bi (?:cho|meo) (?:can|cao)|cho can|meo cao|tiem phong dai|benh dai|rabies|animal bite|dog bite|cat scratch)\b/i;
+const GREETING_OR_CAPABILITY_REGEX = /^(?:(?:xin\s+)?(?:chao|hello|hi|hey|alo|helo|hii|good\s+(?:morning|afternoon|evening))(?:\s+(?:ban|ad|admin|bac\s*si|bs|em|anh|chi|moi\s*nguoi|cau|ad\s*oi|oi|a|nhe|nha|b|shop|mediute(?:\s*ai)?))*[\s!.,?~]*|(?:(?:xin\s+)?(?:chao|hello|hi|hey|alo)[\s,!.]+)?(?:ban|bot|mediute(?:\s*ai)?|tro ly)\s+(?:la ai|lam duoc(?: nhung)? gi|co the(?: lam| giup| ho tro)(?: duoc)?(?: nhung)? gi|giup(?: duoc)?(?: nhung)? gi|ho tro(?: duoc)?(?: nhung)? gi)(?:\s+(?:cho\s+)?(?:toi|minh|em|ban))?[\s!.,?~]*)$/iu;
+
 function matchesAny(regexes, text) {
   return regexes.some((regex) => regex.test(text));
 }
@@ -62,7 +66,17 @@ export function classifyMedicalIntent(
   const isOutOfScope = matchesAny(bundle.intents.outOfScopeRegexes, normalized)
     || matchesAny(bundle.intents.outOfScopeRegexes, folded);
 
-  // 4. Out-of-scope check (only overrides if no genuine medical question exists).
+  // 4. Veterinary / pet care check (out-of-scope for human medical platform, unless a human was bitten/scratched).
+  if (VETERINARY_PET_REGEX.test(folded) && !HUMAN_ANIMAL_INJURY_REGEX.test(folded)) {
+    return {
+      intent: MedicalIntent.OUT_OF_SCOPE,
+      reason: "veterinary_out_of_scope",
+      emergency: null,
+      confidence: 0.95,
+    };
+  }
+
+  // 4b. Out-of-scope check (only overrides if no genuine medical question exists).
   if (isOutOfScope && !hasMedical) {
     return {
       intent: MedicalIntent.OUT_OF_SCOPE,
@@ -117,10 +131,8 @@ export function classifyMedicalIntent(
     };
   }
 
-const GREETING_REGEX = /^(xin\s+)?(chao|hello|hi|hey|alo|helo|hii|good\s+(morning|afternoon|evening))(\s+(ban|ad|admin|bac\s*si|bs|em|anh|chi|moi\s*nguoi|cau|ad\s*oi|oi|a|nhe|nha|b|shop))*[\s!.,?~]*$/iu;
-
-  // 6. Pure greeting vs vague input.
-  if (GREETING_REGEX.test(folded.trim())) {
+  // 6. Pure greeting / capability inquiry vs vague input.
+  if (GREETING_OR_CAPABILITY_REGEX.test(folded.trim())) {
     return {
       intent: MedicalIntent.AMBIGUOUS,
       reason: "greeting",

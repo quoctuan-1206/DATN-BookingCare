@@ -240,3 +240,103 @@ test("POST /chat validates the body and returns only the structured public respo
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("chat answers greetings and capability questions deterministically without calling Gemini", async () => {
+  const service = new AiService({
+    analyzeMessage: async () => { throw new Error("analysis must be skipped for greeting"); },
+    answerGenerator: async () => { throw new Error("Gemini must be skipped for greeting"); },
+  });
+  const response = await service.chat("Xin chào, bạn làm được những gì?");
+  assert.equal(response.answerOrigin, "DETERMINISTIC");
+  assert.equal(response.intent, "GENERAL");
+  assert.equal(response.retrievalMode, "NONE");
+  assert.match(response.answer, /MediUTE AI/);
+  assert.ok(response.suggestions.length > 0);
+});
+
+test("chat blocks veterinary/pet booking + cooking prompts as out of scope instead of returning human booking guide", async () => {
+  const service = new AiService({
+    analyzeMessage: async () => { throw new Error("analysis must be skipped for out-of-scope"); },
+    knowledgeRetriever: async () => { throw new Error("RAG must be skipped for out-of-scope"); },
+  });
+  const response = await service.chat("Con mèo nhà tôi bị sổ mũi có đặt lịch khám ở đây được không? Với chỉ tôi cách nấu phở bò luôn nha");
+  assert.equal(response.answerOrigin, "DETERMINISTIC");
+  assert.equal(response.intent, "GENERAL");
+  assert.equal(response.retrievalMode, "NONE");
+  assert.deepEqual(response.sources, []);
+  assert.match(response.answer, /thú y|thú cưng/i);
+});
+
+test("chat rejects impossible calendar dates like February 30 with a clear message", async () => {
+  const service = new AiService({
+    analyzeMessage: async () => { throw new Error("analysis must be skipped for invalid date"); },
+  });
+  const response = await service.chat("Đặt giúp tôi lịch khám với bác sĩ Doraemon vào ngày 30 tháng 2 năm nay nhé");
+  assert.equal(response.answerOrigin, "DETERMINISTIC");
+  assert.match(response.answer, /30\/2.*không tồn tại/i);
+});
+
+test("chat infers specialty from stomach symptoms and queries database doctors even when extractor leaves filters null", async () => {
+  const capturedFilters = [];
+  const gastroDoctorResult = {
+    source: "DATABASE",
+    entityType: "DOCTOR",
+    total: 1,
+    items: [{
+      id: "21", name: "Nguyen B", degree: "BS", position: "Bác sĩ", experience_years: 6,
+      workplaces: [{
+        id: "41", clinic: { id: "9", name: "Việt Đức", address: "TP.HCM" },
+        specialty: { id: "5", name: "Tiêu hóa" }, consultation_fee: 250000, room: "B1",
+      }],
+    }],
+  };
+  const service = new AiService({
+    analyzeMessage: async () => makeAnalysis("MEDICAL_QUESTION", "HYBRID"),
+    databaseRetriever: async (analysis) => {
+      capturedFilters.push(analysis);
+      return gastroDoctorResult;
+    },
+    knowledgeRetriever: async () => ({ source: "RAG", query: "", returnedCount: 0, items: [] }),
+    answerGenerator: async () => { throw new ChatGenerationError("quota", 503, "GEMINI_RATE_LIMITED"); },
+  });
+
+  const response = await service.chat("Tôi bị đau dạ dày và buồn nôn, nên khám chuyên khoa nào? Ở đây có bác sĩ nào khám không?");
+  assert.equal(capturedFilters.length, 1);
+  assert.equal(capturedFilters[0].filters.specialty, "Tiêu hóa");
+  assert.equal(response.answerOrigin, "DETERMINISTIC");
+  assert.match(response.answer, /Tiêu hóa/);
+  assert.match(response.answer, /Nguyen B/);
+  assert.deepEqual(response.sources, [{ id: "doctor-21", type: "DOCTOR", title: "Nguyen B", url: null }]);
+});
+
+test("chat recommends inferred specialty gracefully when no doctors exist for colloquial dental query", async () => {
+  const service = new AiService({
+    analyzeMessage: async () => makeAnalysis("SEARCH_DOCTOR", "DATABASE"),
+    databaseRetriever: async () => ({ source: "DATABASE", entityType: "DOCTOR", total: 0, items: [] }),
+    answerGenerator: async () => { throw new Error("must not run"); },
+  });
+  const response = await service.chat("khám răng ở đây giá nhiu zị shop, có khám chủ nhật hông?");
+  assert.equal(response.answerOrigin, "DETERMINISTIC");
+  assert.match(response.answer, /Răng Hàm Mặt/);
+});
+
+test("chat orders patient guide sections naturally instead of putting troubleshooting before booking steps", async () => {
+  const service = new AiService({
+    analyzeMessage: async () => makeAnalysis("SYSTEM_GUIDE", "RAG"),
+    knowledgeRetriever: async () => ({
+      source: "RAG",
+      query: "cách đặt lịch khám",
+      returnedCount: 3,
+      items: [
+        { documentId: "patient-booking-guide", chunkId: "guide-patient-booking-guide-troubleshooting", sourceType: "SYSTEM_GUIDE", title: "Đặt lịch khám", content: "Lỗi thường gặp\nNếu thiếu bác sĩ...", score: 0.9, url: "/help/patient-booking-guide" },
+        { documentId: "patient-booking-guide", chunkId: "guide-patient-booking-guide-steps", sourceType: "SYSTEM_GUIDE", title: "Đặt lịch khám", content: "Các bước đặt lịch\n1. Chọn bác sĩ...", score: 0.8, url: "/help/patient-booking-guide" },
+        { documentId: "patient-booking-guide", chunkId: "guide-patient-booking-guide-requirements", sourceType: "SYSTEM_GUIDE", title: "Đặt lịch khám", content: "Điều kiện cần thiết\nBạn cần đăng nhập...", score: 0.7, url: "/help/patient-booking-guide" },
+      ],
+    }),
+  });
+  const response = await service.chat("Hướng dẫn cách đặt lịch khám trên MediUTE");
+  const reqIdx = response.answer.indexOf("Điều kiện cần thiết");
+  const stepsIdx = response.answer.indexOf("Các bước đặt lịch");
+  const errIdx = response.answer.indexOf("Lỗi thường gặp");
+  assert.ok(reqIdx >= 0 && stepsIdx > reqIdx && errIdx > stepsIdx, "Expected requirements -> steps -> troubleshooting order");
+});

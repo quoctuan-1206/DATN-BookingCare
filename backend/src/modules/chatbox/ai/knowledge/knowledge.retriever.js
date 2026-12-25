@@ -1,6 +1,7 @@
 import { chunkArticle } from "./knowledge.chunker.js";
 import { normalizeKnowledgeText, tokenizeKnowledgeText } from "./knowledge.normalizer.js";
-import { scoreKnowledgeChunk } from "./knowledge.scorer.js";
+import { fuseHybridRanks, scoreKnowledgeChunk } from "./knowledge.scorer.js";
+import { computeSemanticScores } from "./knowledge.embedder.js";
 import { knowledgeSearchSchema } from "./knowledge.schema.js";
 import { findPublishedKnowledgeArticles } from "./knowledge.repository.js";
 import { PATIENT_GUIDES } from "./patient-guides.js";
@@ -10,6 +11,15 @@ export { KNOWLEDGE_SOURCE_TYPES, MAX_KNOWLEDGE_RESULTS, MAX_KNOWLEDGE_CANDIDATES
 
 function isRequestedSource(sourceTypes, type) {
   return !sourceTypes || sourceTypes.includes(type);
+}
+
+function safeLogRetrieval(logger, details) {
+  if (typeof logger !== "function") return;
+  try {
+    logger(JSON.stringify({ scope: "mediute-rag", event: "retrieve_complete", ...details }));
+  } catch {
+    // Logging must not alter retrieval output.
+  }
 }
 
 export async function retrieveKnowledge({ query, sourceTypes, limit = MAX_KNOWLEDGE_RESULTS }, dependencies = {}) {
@@ -23,14 +33,19 @@ export async function retrieveKnowledge({ query, sourceTypes, limit = MAX_KNOWLE
   const empty = { source: "RAG", query, returnedCount: 0, items: [] };
   if (!normalizedQuery || !tokenizeKnowledgeText(query, { removeStopWords: true }).length) return empty;
 
+  const semanticEnabled = dependencies.semanticEnabled !== undefined
+    ? Boolean(dependencies.semanticEnabled)
+    : typeof dependencies.embedFn === "function" || Boolean(process.env.GEMINI_API_KEY?.trim());
+
   const articles = isRequestedSource(requestedTypes, "ARTICLE")
     ? await (dependencies.findArticles || findPublishedKnowledgeArticles)(query, {
       db: dependencies.db,
       take: MAX_KNOWLEDGE_CANDIDATES,
+      allowRecentFallback: semanticEnabled,
     })
     : [];
 
-  const ranked = articles.flatMap((article) => {
+  const articleChunks = articles.flatMap((article) => {
     if (article.article_type !== "NEWS" || article.is_active !== true || article.is_published !== true) return [];
     const chunks = chunkArticle(article);
     return chunks.map((chunk) => ({
@@ -43,9 +58,7 @@ export async function retrieveKnowledge({ query, sourceTypes, limit = MAX_KNOWLE
       url: `/articles/${article.id}`,
       updatedAt: article.updated_at ?? null,
     }));
-  })
-    .filter((item) => item.score >= MIN_KNOWLEDGE_SCORE)
-    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title) || a.chunkId.localeCompare(b.chunkId));
+  });
 
   const guideChunks = sourceTypes?.includes("SYSTEM_GUIDE")
     ? PATIENT_GUIDES.flatMap((guide) => [
@@ -76,16 +89,42 @@ export async function retrieveKnowledge({ query, sourceTypes, limit = MAX_KNOWLE
     ])
     : [];
 
+  const allCandidates = [...articleChunks, ...guideChunks]
+    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title) || a.chunkId.localeCompare(b.chunkId));
+
+  let rankedCandidates;
+  let strategy = "LEXICAL_FALLBACK";
+
+  const semantic = semanticEnabled && allCandidates.length > 0
+    ? await computeSemanticScores(query, allCandidates, {
+      embedFn: dependencies.embedFn,
+      enabled: semanticEnabled,
+      logger: dependencies.logger,
+    })
+    : { available: false, scores: null };
+
+  if (semantic.available) {
+    strategy = "HYBRID_RRF";
+    rankedCandidates = fuseHybridRanks(allCandidates, { semanticScores: semantic.scores });
+  } else {
+    rankedCandidates = allCandidates.filter((item) => item.score >= MIN_KNOWLEDGE_SCORE);
+  }
+
   const seenChunks = new Set();
-  const uniqueRanked = [...ranked, ...guideChunks]
-    .filter((item) => item.score >= MIN_KNOWLEDGE_SCORE)
-    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title) || a.chunkId.localeCompare(b.chunkId))
+  const uniqueRanked = rankedCandidates
     .filter((item) => {
       const key = normalizeKnowledgeText(item.content);
       if (seenChunks.has(key)) return false;
       seenChunks.add(key);
       return true;
-    }).slice(0, resultLimit);
+    })
+    .slice(0, resultLimit);
+
+  safeLogRetrieval(dependencies.logger, {
+    strategy,
+    candidateCount: allCandidates.length,
+    returnedCount: uniqueRanked.length,
+  });
 
   return { source: "RAG", query, returnedCount: uniqueRanked.length, items: uniqueRanked };
 }

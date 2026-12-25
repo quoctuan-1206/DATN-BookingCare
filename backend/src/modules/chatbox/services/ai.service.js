@@ -1,13 +1,15 @@
-import { extractFilters } from "../ai/filters/filter.extractor.js";
+import { extractFilters, AiAnalysisError } from "../ai/filters/filter.extractor.js";
 import { filterAnalysisSchema } from "../ai/filters/filter.schema.js";
 import { retrieveDatabase } from "../ai/retrieval/database.retriever.js";
 import { retrieveKnowledge } from "../ai/knowledge/knowledge.retriever.js";
 import { buildChatContext } from "../ai/context/context.builder.js";
-import { generateChatAnswer } from "../ai/generation/answer.generator.js";
+import { generateChatAnswer, ChatGenerationError } from "../ai/generation/answer.generator.js";
 import { noRetrievalResult } from "../ai/retrieval/retrieval.mapper.js";
 import { normalizeKnowledgeText } from "../ai/knowledge/knowledge.normalizer.js";
+import { findPatientGuide } from "../ai/knowledge/patient-guides.js";
 import { detectEmergency, buildEmergencyResponse } from "../medical-harness/guardrails/emergency-detector.js";
 import { classifyMedicalIntent } from "../medical-harness/guardrails/intent-classifier.js";
+import { extractAndMergeSymptoms, recommendSpecialty } from "../medical-harness/conversation/symptom-extractor.js";
 import { MedicalIntent } from "../medical-harness/constants.js";
 import { getMedicalHarnessBundle } from "../medical-harness/policy/policy-loader.js";
 import { getMedicalLlmConfig } from "../config/medical-llm.config.js";
@@ -30,6 +32,23 @@ function emergencyResponse(message) {
     suggestions: [],
   };
 }
+
+const GREETING_CAPABILITY_ANSWER = [
+  "Xin chào! Mình là **MediUTE AI** — trợ lý tra cứu thông tin y tế và hỗ trợ sử dụng nền tảng MediUTE.",
+  "Mình có thể giúp bạn:",
+  "- Gợi ý chuyên khoa phù hợp theo triệu chứng bạn đang gặp phải",
+  "- Tìm kiếm bác sĩ, phòng khám, chuyên khoa và mức phí khám trên hệ thống",
+  "- Hướng dẫn các bước đặt lịch khám, xem lịch hẹn, thanh toán VNPAY hoặc tư vấn trực tuyến",
+  "Bạn đang cần tìm bác sĩ, hỏi về triệu chứng hay cần hướng dẫn thao tác nào trên MediUTE?",
+].join("\n\n");
+
+const GREETING_SUGGESTIONS = [
+  "Tôi bị đau dạ dày và buồn nôn, nên khám khoa nào?",
+  "Tìm bác sĩ chuyên khoa Tiêu hóa",
+  "Cách đặt lịch khám trên MediUTE",
+];
+
+const VETERINARY_OUT_OF_SCOPE_ANSWER = "MediUTE là nền tảng hỗ trợ khám chữa bệnh cho người, hiện chưa hỗ trợ khám thú y cho thú cưng (chó, mèo...). Bạn hãy đưa bé đến phòng khám thú y gần nhất để được kiểm tra nhé. Nếu bạn cần tư vấn sức khỏe hoặc tìm bác sĩ cho người, mình luôn sẵn sàng hỗ trợ!";
 
 function legacyGuardrailResponse(message) {
   const classification = classifyMedicalIntent(message);
@@ -54,6 +73,71 @@ function legacyGuardrailResponse(message) {
       suggestions: [],
     };
   }
+  if (classification.intent === MedicalIntent.OUT_OF_SCOPE) {
+    const answer = classification.reason === "veterinary_out_of_scope"
+      ? VETERINARY_OUT_OF_SCOPE_ANSWER
+      : bundle.policy.fallback_messages_vi.out_of_scope;
+    return {
+      answer,
+      answerOrigin: "DETERMINISTIC",
+      intent: "GENERAL",
+      retrievalMode: "NONE",
+      sources: [],
+      suggestions: [],
+    };
+  }
+  if (classification.intent === MedicalIntent.AMBIGUOUS && classification.reason === "greeting") {
+    return {
+      answer: GREETING_CAPABILITY_ANSWER,
+      answerOrigin: "DETERMINISTIC",
+      intent: "GENERAL",
+      retrievalMode: "NONE",
+      sources: [],
+      suggestions: GREETING_SUGGESTIONS,
+    };
+  }
+  return null;
+}
+
+function isLeapYear(year) {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+function invalidCalendarDateResponse(message) {
+  const normalized = normalizeKnowledgeText(message);
+  const matches = [
+    ...normalized.matchAll(/\bngay\s+(\d{1,2})\s+thang\s+(\d{1,2})(?:\s+nam\s+(\d{4}))?\b/g),
+    ...normalized.matchAll(/\bngay\s+(\d{1,2})[/-](\d{1,2})(?:[/-](\d{4}))?\b/g),
+  ];
+  for (const match of matches) {
+    const day = Number.parseInt(match[1], 10);
+    const month = Number.parseInt(match[2], 10);
+    const explicitYear = match[3] ? Number.parseInt(match[3], 10) : null;
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      return {
+        answer: `Ngày ${day}/${month} không tồn tại trên lịch dương. Bạn vui lòng chọn một ngày hợp lệ (hôm nay hoặc trong tương lai) trên trang hồ sơ bác sĩ để xem khung giờ khám khả dụng nhé.`,
+        answerOrigin: "DETERMINISTIC",
+        intent: "GENERAL",
+        retrievalMode: "NONE",
+        sources: [],
+        suggestions: ["Cách đặt lịch khám trên MediUTE"],
+      };
+    }
+    const maxDay = month === 2
+      ? (explicitYear ? (isLeapYear(explicitYear) ? 29 : 28) : 29)
+      : [4, 6, 9, 11].includes(month) ? 30 : 31;
+    if (day > maxDay) {
+      const dateLabel = explicitYear ? `${day}/${month}/${explicitYear}` : `${day}/${month}`;
+      return {
+        answer: `Ngày ${dateLabel} không tồn tại trên lịch dương (tháng ${month} chỉ có tối đa ${maxDay} ngày). Bạn vui lòng chọn một ngày hợp lệ trên hồ sơ bác sĩ để kiểm tra khung giờ khám khả dụng nhé.`,
+        answerOrigin: "DETERMINISTIC",
+        intent: "GENERAL",
+        retrievalMode: "NONE",
+        sources: [],
+        suggestions: ["Cách đặt lịch khám trên MediUTE"],
+      };
+    }
+  }
   return null;
 }
 
@@ -67,7 +151,7 @@ function hybridDirectoryAnalysis(analysis) {
 }
 
 const PATIENT_WORKFLOW_TERMS = /\b(dang ky|dang nhap|tai khoan|mat khau|tim bac si|chuyen khoa|dat lich|hen lich|lich hen|huy lich|doi lich|phong tu van|tu van truc tuyen|kham online|kham truc tuyen|ho so|don thuoc|thanh toan|tra cuu|danh gia|chatbot|mediute ai|mediute|booking care|bookingcare|website|trang web|web|camera|micro|xet nghiem|can lam sang)\b/;
-const PATIENT_WORKFLOW_QUESTION = /\b(cach|lam sao|huong dan|dung|su dung|o dau|bam nut nao|nhu the nao|tai sao|khong thay|khong dat duoc|chua dat duoc|khong the|khong vao duoc|khong mo duoc|gap loi|loi ket noi)\b/;
+const PATIENT_WORKFLOW_QUESTION = /\b(cach\s+(?:dang ky|dang nhap|dat lich|huy lich|doi lich|thanh toan|tim bac si|xem|tao|su dung|vao)|lam sao|huong dan|o dau|bam nut nao|nhu the nao|tai sao|khong thay|khong dat duoc|chua dat duoc|khong the|khong vao duoc|khong mo duoc|gap loi|loi ket noi)\b/;
 const PATIENT_WORKFLOW_ACTION = /\b(huy lich|doi lich|vao phong tu van|tham gia tu van|cap quyen camera|cap quyen micro)\b/;
 
 function isPatientWorkflowQuestion(message) {
@@ -87,6 +171,20 @@ function resolvePatientWorkflowIntent(message, analysis) {
   return { ...analysis, intent: "SYSTEM_GUIDE", retrievalMode: "RAG" };
 }
 
+function getGuideChunkNaturalOrder(record) {
+  const guide = findPatientGuide(record.sourceId);
+  if (!guide || typeof record.chunkId !== "string") return 999;
+  const sectionPrefix = `guide-${guide.id}-`;
+  if (!record.chunkId.startsWith(sectionPrefix)) return 999;
+  const suffix = record.chunkId.slice(sectionPrefix.length);
+  if (suffix.startsWith("faq-")) {
+    const faqIndex = Number.parseInt(suffix.slice("faq-".length), 10);
+    return 100 + (Number.isFinite(faqIndex) ? faqIndex : 99);
+  }
+  const sectionIndex = guide.sections.findIndex((section) => section.id === suffix);
+  return sectionIndex >= 0 ? sectionIndex : 50;
+}
+
 function formatPatientGuideAnswer(records) {
   const uniqueRecords = [];
   const seen = new Set();
@@ -98,7 +196,89 @@ function formatPatientGuideAnswer(records) {
     if (uniqueRecords.length === 3) break;
   }
   if (!uniqueRecords.length) return null;
+
+  // Preserve primary guide priority, while sorting chunks from the same guide
+  // in their natural document order (e.g., Prerequisites -> Steps -> Troubleshooting).
+  const guideRank = new Map();
+  uniqueRecords.forEach((record, index) => {
+    if (!guideRank.has(record.sourceId)) guideRank.set(record.sourceId, index);
+  });
+  uniqueRecords.sort((a, b) => {
+    const rankDiff = (guideRank.get(a.sourceId) ?? 0) - (guideRank.get(b.sourceId) ?? 0);
+    if (rankDiff !== 0) return rankDiff;
+    return getGuideChunkNaturalOrder(a) - getGuideChunkNaturalOrder(b);
+  });
+
   return `Theo hướng dẫn sử dụng MediUTE:\n\n${uniqueRecords.map((record) => record.content).join("\n\n")}`;
+}
+
+function formatDeterministicDatabaseFallback(context, inferredSpecialty) {
+  const records = context?.retrieval?.database?.records || [];
+  if (!records.length) return null;
+  const entityType = context.retrieval.database.entityType;
+  if (entityType === "DOCTOR") {
+    const lines = records.slice(0, 5).map((record) => {
+      const doc = record.data;
+      const wp = doc.workplaces?.[0];
+      const details = [
+        wp?.specialty?.name ? `Chuyên khoa: ${wp.specialty.name}` : null,
+        wp?.clinic?.name ? `Cơ sở: ${wp.clinic.name}` : null,
+        wp?.consultationFeeVnd ? `Phí khám: ${wp.consultationFeeVnd.toLocaleString("vi-VN")}đ` : null,
+      ].filter(Boolean).join(" · ");
+      return `- **${doc.name}**${details ? ` (${details})` : ""}`;
+    });
+    const intro = inferredSpecialty
+      ? `Với triệu chứng bạn mô tả, chuyên khoa phù hợp để tham khảo là **${inferredSpecialty}**. Dưới đây là các bác sĩ hiện có trên MediUTE:`
+      : "Dưới đây là các bác sĩ phù hợp trên hệ thống MediUTE:";
+    return `${intro}\n\n${lines.join("\n")}\n\nBạn có thể nhấn vào từng bác sĩ bên dưới để xem lịch làm việc và đặt lịch khám nhé.`;
+  }
+  if (entityType === "CLINIC") {
+    const lines = records.slice(0, 5).map((record) => {
+      const clinic = record.data;
+      return `- **${clinic.name}**${clinic.address ? ` — ${clinic.address}` : ""}`;
+    });
+    return `Các phòng khám / cơ sở y tế phù hợp trên MediUTE:\n\n${lines.join("\n")}`;
+  }
+  if (entityType === "SPECIALTY") {
+    const lines = records.slice(0, 8).map((record) => `- **${record.data.name}**`);
+    return `Các chuyên khoa hiện có trên MediUTE:\n\n${lines.join("\n")}`;
+  }
+  return null;
+}
+
+function deterministicFallbackAnalysis(message, inferredSpecialty) {
+  const normalized = normalizeKnowledgeText(message);
+  const baseFilters = { specialty: null, doctorName: null, clinicName: null, district: null, maxPrice: null };
+  if (inferredSpecialty) {
+    return { intent: "MEDICAL_QUESTION", retrievalMode: "HYBRID", filters: { ...baseFilters, specialty: inferredSpecialty } };
+  }
+  if (/\b(bac si|bs)\b/.test(normalized)) {
+    return { intent: "SEARCH_DOCTOR", retrievalMode: "DATABASE", filters: baseFilters };
+  }
+  if (/\b(phong kham|benh vien|co so)\b/.test(normalized)) {
+    return { intent: "SEARCH_CLINIC", retrievalMode: "DATABASE", filters: baseFilters };
+  }
+  if (/\b(chuyen khoa)\b/.test(normalized)) {
+    return { intent: "SEARCH_SPECIALTY", retrievalMode: "DATABASE", filters: baseFilters };
+  }
+  return { intent: "MEDICAL_QUESTION", retrievalMode: "RAG", filters: baseFilters };
+}
+
+function formatDeterministicCombinedFallback(context, inferredSpecialty) {
+  const parts = [];
+  const knowledgeRecords = context?.retrieval?.knowledge?.records || [];
+  const articleRecords = knowledgeRecords.filter((r) => r.type === "ARTICLE");
+  if (articleRecords.length > 0) {
+    const top = articleRecords[0];
+    parts.push(`Theo bài viết trên MediUTE (**${top.title}**):\n\n${top.content}`);
+  }
+  const dbText = formatDeterministicDatabaseFallback(context, inferredSpecialty);
+  if (dbText) parts.push(dbText);
+  return parts.length > 0 ? parts.join("\n\n") : null;
+}
+function formatInferredSpecialtyNoDoctorsAnswer(inferredSpecialty, symptoms) {
+  const symptomLabel = symptoms.length > 0 ? ` (${symptoms.join(", ")})` : "";
+  return `Với các biểu hiện bạn mô tả${symptomLabel}, chuyên khoa phù hợp để thăm khám là **${inferredSpecialty}**.\n\nHiện tại mình chưa tìm thấy bác sĩ thuộc chuyên khoa **${inferredSpecialty}** trong danh mục dữ liệu MediUTE hiện có. Bạn có thể xem toàn bộ danh sách bác sĩ và chuyên khoa trên website, hoặc đặt khám **Nội tổng quát** để được bác sĩ đánh giá ban đầu nhé.`;
 }
 
 function noDataAnswer(retrievalMode) {
@@ -226,32 +406,81 @@ export class AiService {
     const blocked = legacyGuardrailResponse(message);
     if (blocked) return blocked;
 
+    const invalidDate = invalidCalendarDateResponse(message);
+    if (invalidDate) return invalidDate;
+
     // If Gemini is not configured, seamlessly route public /api/ai/chat through
     // the local open-source Medical Harness (public tools only, no personal DB access).
     if (this._usesDefaultAnalyze && !process.env.GEMINI_API_KEY?.trim()) {
       return this.publicHarnessRunner(message);
     }
 
-    const analysis = isPatientWorkflowQuestion(message)
-      ? PATIENT_GUIDE_ANALYSIS
-      : resolvePatientWorkflowIntent(message, filterAnalysisSchema.parse(await this.analyzeMessage(message)));
+    const symptomState = extractAndMergeSymptoms({ message });
+    const inferredSpecialty = symptomState.symptoms.length > 0 ? recommendSpecialty(symptomState) : null;
+
+    let analysis;
+    if (isPatientWorkflowQuestion(message)) {
+      analysis = PATIENT_GUIDE_ANALYSIS;
+    } else {
+      try {
+        analysis = resolvePatientWorkflowIntent(message, filterAnalysisSchema.parse(await this.analyzeMessage(message)));
+      } catch (error) {
+        if (error instanceof AiAnalysisError || error?.name === "AiAnalysisError") {
+          analysis = deterministicFallbackAnalysis(message, inferredSpecialty);
+        } else {
+          throw error;
+        }
+      }
+    }
     let databaseResults = noRetrievalResult();
     let knowledgeResults = noKnowledgeResult();
 
     if (analysis.retrievalMode === "DATABASE") {
       databaseResults = await this.databaseRetriever(analysis);
+      if (databaseResults.items.length === 0 && inferredSpecialty && analysis.filters.specialty !== inferredSpecialty) {
+        databaseResults = await this.databaseRetriever({
+          ...analysis,
+          intent: "SEARCH_DOCTOR",
+          filters: { ...analysis.filters, specialty: inferredSpecialty },
+        });
+      }
     } else if (analysis.retrievalMode === "RAG") {
-      knowledgeResults = await this.knowledgeRetriever({
-        query: message,
-        ...(analysis.intent === "SYSTEM_GUIDE" ? { sourceTypes: ["SYSTEM_GUIDE"] } : {}),
-      });
+      try {
+        knowledgeResults = await this.knowledgeRetriever({
+          query: message,
+          ...(analysis.intent === "SYSTEM_GUIDE" ? { sourceTypes: ["SYSTEM_GUIDE"] } : {}),
+        });
+      } catch (error) {
+        if (databaseResults.items.length === 0) throw error;
+        knowledgeResults = noKnowledgeResult();
+      }
+      if (analysis.intent === "MEDICAL_QUESTION" && knowledgeResults.items.length === 0 && inferredSpecialty) {
+        databaseResults = await this.databaseRetriever({
+          intent: "SEARCH_DOCTOR",
+          retrievalMode: "DATABASE",
+          filters: { ...analysis.filters, specialty: inferredSpecialty },
+        });
+      }
     } else if (analysis.retrievalMode === "HYBRID") {
       const directoryAnalysis = hybridDirectoryAnalysis(analysis);
-      if (directoryAnalysis) databaseResults = await this.databaseRetriever(directoryAnalysis);
-      knowledgeResults = await this.knowledgeRetriever({
-        query: message,
-        ...(analysis.intent === "SYSTEM_GUIDE" ? { sourceTypes: ["SYSTEM_GUIDE"] } : {}),
-      });
+      if (directoryAnalysis) {
+        databaseResults = await this.databaseRetriever(directoryAnalysis);
+      } else if (inferredSpecialty) {
+        databaseResults = await this.databaseRetriever({
+          intent: "SEARCH_DOCTOR",
+          retrievalMode: "DATABASE",
+          filters: { ...analysis.filters, specialty: inferredSpecialty },
+        });
+      }
+      try {
+        knowledgeResults = await this.knowledgeRetriever({
+          query: message,
+          ...(analysis.intent === "SYSTEM_GUIDE" ? { sourceTypes: ["SYSTEM_GUIDE"] } : {}),
+        });
+      } catch (error) {
+        if (databaseResults.items.length === 0) throw error;
+        knowledgeResults = noKnowledgeResult();
+      }
     }
 
     const { context, sources } = buildChatContext({ message, analysis, databaseResults, knowledgeResults });
@@ -272,10 +501,44 @@ export class AiService {
     }
 
     if (["DATABASE", "RAG", "HYBRID"].includes(analysis.retrievalMode) && !hasRetrievedData) {
+      if (inferredSpecialty) {
+        return chatResponse(
+          formatInferredSpecialtyNoDoctorsAnswer(inferredSpecialty, symptomState.symptoms),
+          analysis,
+          [],
+          [`Tìm bác sĩ chuyên khoa ${inferredSpecialty}`, "Cách đặt lịch khám trên MediUTE"],
+          "DETERMINISTIC",
+        );
+      }
       return chatResponse(noDataAnswer(analysis.retrievalMode), analysis, [], [], "DETERMINISTIC");
     }
 
-    const generated = await this.answerGenerator({ message, context });
+    let generated;
+    try {
+      generated = await this.answerGenerator({ message, context });
+    } catch (error) {
+      if (error instanceof ChatGenerationError || error?.name === "ChatGenerationError") {
+        const combinedFallback = formatDeterministicCombinedFallback(context, inferredSpecialty);
+        if (combinedFallback) {
+          return chatResponse(combinedFallback, analysis, sources, [], "DETERMINISTIC");
+        }
+        const guideFallback = formatPatientGuideAnswer(context.retrieval.knowledge.records);
+        if (guideFallback) {
+          return chatResponse(guideFallback, analysis, sources, [], "DETERMINISTIC");
+        }
+        if (inferredSpecialty) {
+          return chatResponse(
+            formatInferredSpecialtyNoDoctorsAnswer(inferredSpecialty, symptomState.symptoms),
+            analysis,
+            [],
+            [],
+            "DETERMINISTIC",
+          );
+        }
+      }
+      throw error;
+    }
+
     const allowedSources = new Map(sources.map((source) => [source.id, source]));
     const verifiedSources = [...new Set(generated.sourceIds)].map((id) => allowedSources.get(id)).filter(Boolean);
     if (hasRetrievedData && verifiedSources.length === 0) {

@@ -163,10 +163,14 @@ function getSourceLink(source) {
   if (source.type === "SYSTEM_GUIDE" && /^patient-[a-z0-9-]+-guide$/.test(source.id) && source.url === `/help/${source.id}`) {
     return source.url;
   }
-  const routes = { DOCTOR: "doctors", CLINIC: "clinics", SPECIALTY: "specialties" };
-  const route = routes[source.type];
-  const match = route ? new RegExp(`^${route}-(\\d+)$`).exec(source.id) : null;
-  return match ? `/${route}/${match[1]}` : null;
+  const routes = {
+    DOCTOR: { route: "doctors", prefix: "doctors?" },
+    CLINIC: { route: "clinics", prefix: "clinics?" },
+    SPECIALTY: { route: "specialties", prefix: "specialt(?:y|ies)" },
+  };
+  const config = routes[source.type];
+  const match = config ? new RegExp(`^${config.prefix}-(\\d+)$`).exec(source.id) : null;
+  return match ? `/${config.route}/${match[1]}` : null;
 }
 
 function getBookingActionTarget(message) {
@@ -282,6 +286,7 @@ function AIChatWidget() {
 
   const inputRef = useRef(null);
   const messageAreaRef = useRef(null);
+  const lastMessageRef = useRef(null);
   const bottomRef = useRef(null);
   const shouldStickToBottomRef = useRef(true);
   const loadingRef = useRef(false);
@@ -314,9 +319,13 @@ function AIChatWidget() {
   }
 
   useEffect(() => {
-    if (isOpen && shouldStickToBottomRef.current) {
-      bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (!isOpen || !shouldStickToBottomRef.current) return;
+    const latestMessage = messages[messages.length - 1];
+    if (!isLoading && latestMessage?.role === "assistant" && latestMessage.id !== "welcome" && lastMessageRef.current) {
+      lastMessageRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
     }
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [isOpen, messages, isLoading]);
 
   useEffect(() => {
@@ -458,7 +467,10 @@ function AIChatWidget() {
       timestamp: new Date().toISOString(),
     }]);
     setInput("");
-    if (inputRef.current) inputRef.current.style.height = "24px";
+    if (inputRef.current) {
+      inputRef.current.style.height = "24px";
+      inputRef.current.style.overflowY = "hidden";
+    }
     shouldStickToBottomRef.current = true;
     requestAnswer(question);
   }
@@ -485,7 +497,9 @@ function AIChatWidget() {
     const value = event.target.value.slice(0, maxMessageLength);
     setInput(value);
     event.target.style.height = "24px";
-    event.target.style.height = `${Math.min(event.target.scrollHeight, 90)}px`;
+    const nextHeight = Math.min(event.target.scrollHeight, 90);
+    event.target.style.height = `${nextHeight}px`;
+    event.target.style.overflowY = event.target.scrollHeight > 90 ? "auto" : "hidden";
   }
 
   function handleScroll() {
@@ -590,7 +604,8 @@ function AIChatWidget() {
           ) : (
             <>
               <div className="ai-chat-messages" ref={messageAreaRef} onScroll={handleScroll} aria-live="polite">
-                {messages.map((message) => {
+                {messages.map((message, index) => {
+                  const isLastMessage = index === messages.length - 1;
                   const isNonTriageMode = message.mode && message.mode !== "MEDICAL_TRIAGE";
                   const badgeInfo = message.id === "welcome" || message.isEmergency
                     ? null
@@ -599,6 +614,7 @@ function AIChatWidget() {
                       : (message.riskLevel && RISK_META[message.riskLevel]);
                   return (
                     <article
+                      ref={isLastMessage ? lastMessageRef : null}
                       className={`ai-chat-message ai-chat-message--${message.role}${message.isEmergency ? " ai-chat-message--emergency" : ""}`}
                       key={message.id}
                     >
@@ -676,8 +692,8 @@ function AIChatWidget() {
                     value={input}
                     onChange={handleInputChange}
                     onKeyDown={handleKeyDown}
-                    placeholder="Mô tả triệu chứng hoặc câu hỏi sức khỏe..."
-                    aria-label="Mô tả triệu chứng hoặc câu hỏi sức khỏe"
+                    placeholder="Nhập triệu chứng hoặc câu hỏi..."
+                    aria-label="Nhập triệu chứng hoặc câu hỏi"
                     maxLength={maxMessageLength}
                     rows={1}
                     disabled={isLoading}

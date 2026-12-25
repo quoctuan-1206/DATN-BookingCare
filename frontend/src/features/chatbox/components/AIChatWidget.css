@@ -501,9 +501,12 @@ a.ai-chat-source:hover { border-color: #a8cfb7; background: #f8fcf9; }
 }
 .ai-chat-composer__field:focus-within { border-color: #76b88f; box-shadow: 0 0 0 3px rgba(33, 148, 92, 0.1); }
 .ai-chat-composer textarea {
+  box-sizing: border-box;
   width: 100%;
   max-height: 90px;
   min-height: 24px;
+  padding: 2px 0;
+  overflow-y: hidden;
   resize: none;
   border: 0;
   outline: 0;

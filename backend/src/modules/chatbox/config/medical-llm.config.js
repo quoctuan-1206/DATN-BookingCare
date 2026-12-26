@@ -39,16 +39,19 @@ const httpUrlSchema = z.string().trim().url().refine((raw) => {
   return parsed.protocol === "http:" || parsed.protocol === "https:";
 }, "LLM_BASE_URL must use http or https protocol");
 
+const DEFAULT_GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai";
+const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+
 const rawEnvSchema = z.object({
   LLM_PROVIDER: z
     .string()
     .optional()
-    .transform((v) => (v && v.trim() ? v.trim().toLowerCase() : "ollama"))
+    .transform((v) => (v && v.trim() ? v.trim().toLowerCase() : "openai_compatible"))
     .pipe(z.enum(["ollama", "vllm", "openai_compatible"])),
   LLM_BASE_URL: z
     .string()
     .optional()
-    .transform((v) => (v && v.trim() ? v.trim().replace(/\/+$/, "") : "http://localhost:11434/v1"))
+    .transform((v) => (v && v.trim() ? v.trim().replace(/\/+$/, "") : DEFAULT_GEMINI_OPENAI_BASE_URL))
     .pipe(httpUrlSchema),
   LLM_API_KEY: z
     .string()
@@ -57,7 +60,7 @@ const rawEnvSchema = z.object({
   LLM_MODEL: z
     .string()
     .optional()
-    .transform((v) => (v && v.trim() ? v.trim() : "hf.co/Intelligent-Internet/II-Medical-8B-1706-GGUF:Q4_K_M")),
+    .transform((v) => (v ? v.trim() : "")),
   LLM_TIMEOUT_SECONDS: positiveInt(60, 1, 300),
   LLM_MAX_RETRIES: nonNegativeInt(2, 5),
   MAX_TOKENS: positiveInt(1200, 64, 8192),
@@ -91,12 +94,14 @@ export function loadMedicalLlmConfig(env = process.env) {
   }
   const d = parsed.data;
   const auditHashSecret = d.MEDICAL_AUDIT_HASH_SECRET || env.JWT_ACCESS_SECRET || "mediute-local-audit-salt";
+  const resolvedApiKey = d.LLM_API_KEY || (d.LLM_PROVIDER === "openai_compatible" ? String(env.GEMINI_API_KEY || "").trim() : "");
+  const resolvedModel = d.LLM_MODEL || String(env.GEMINI_MODEL || "").trim() || DEFAULT_GEMINI_MODEL;
 
   return Object.freeze({
     provider: d.LLM_PROVIDER,
     baseUrl: d.LLM_BASE_URL,
-    apiKey: d.LLM_API_KEY,
-    model: d.LLM_MODEL,
+    apiKey: resolvedApiKey,
+    model: resolvedModel,
     timeoutMs: d.LLM_TIMEOUT_SECONDS * 1000,
     timeoutSeconds: d.LLM_TIMEOUT_SECONDS,
     maxRetries: d.LLM_MAX_RETRIES,

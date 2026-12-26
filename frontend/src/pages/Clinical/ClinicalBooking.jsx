@@ -52,6 +52,7 @@ function ClinicalBooking() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState("VNPAY");
   const [completedOrder, setCompletedOrder] = useState(null);
 
   useEffect(() => {
@@ -202,8 +203,9 @@ function ClinicalBooking() {
         service_type: service.service_type,
         service_ids: [service.id],
         patient_note: patientNote.trim() || null,
+        payment_method: paymentMethod,
       });
-      if (order?.payment?.status === "UNPAID") {
+      if (order?.payment?.status === "UNPAID" && paymentMethod === "VNPAY") {
         try {
           const payment = await paymentService.createClinicalPaymentUrl(order.id);
           if (payment?.payment_url) {
@@ -263,14 +265,26 @@ function ClinicalBooking() {
                   <strong>{completedOrder.schedule?.date_display} · {completedOrder.schedule?.time}</strong>
                 </div>
                 {completedOrder.payment && (
-                  <div className="success-row success-row--highlight">
-                    <span>Phí dịch vụ</span>
-                    <strong>{Number(completedOrder.payment.amount || 0).toLocaleString("vi-VN")} đ</strong>
-                  </div>
+                  <>
+                    <div className="success-row success-row--highlight">
+                      <span>Phí dịch vụ</span>
+                      <strong>{Number(completedOrder.payment.amount || 0).toLocaleString("vi-VN")} đ</strong>
+                    </div>
+                    <div className="success-row">
+                      <span>Phương thức thanh toán</span>
+                      <strong>
+                        {completedOrder.payment.method === "CASH"
+                          ? "Thanh toán tại quầy (tiền mặt)"
+                          : "Thanh toán trực tuyến (VNPAY)"}
+                      </strong>
+                    </div>
+                  </>
                 )}
               </div>
               <div className="success-actions">
-                {completedOrder.payment?.status === "UNPAID" && <button className="btn btn-primary" type="button" onClick={retryPayment}>Thanh toán ngay</button>}
+                {completedOrder.payment?.status === "UNPAID" && completedOrder.payment?.method !== "CASH" && (
+                  <button className="btn btn-primary" type="button" onClick={retryPayment}>Thanh toán ngay</button>
+                )}
                 <Link className="btn btn-outline" to="/clinical-services">Xem dịch vụ khác</Link>
                 <Link className="btn btn-primary" to="/patient/clinical">Xem phiếu của tôi</Link>
               </div>
@@ -506,6 +520,63 @@ function ClinicalBooking() {
                         <span>Khung giờ</span>
                         <strong>{selectedSchedule?.time || "Chưa chọn"}</strong>
                       </div>
+                    </div>
+                  </div>
+                  <div style={{ marginBottom: 16 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: "#374151" }}>
+                      Phương thức thanh toán
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 10,
+                          padding: "12px 14px",
+                          borderRadius: 10,
+                          border: paymentMethod === "VNPAY" ? "2px solid #2E8B57" : "1px solid #d1d5db",
+                          background: paymentMethod === "VNPAY" ? "#f0fdf4" : "#fff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name="clinical-payment-method"
+                          checked={paymentMethod === "VNPAY"}
+                          onChange={() => setPaymentMethod("VNPAY")}
+                        />
+                        <div>
+                          <strong style={{ display: "block", fontSize: 14 }}>Thanh toán qua VNPAY</strong>
+                          <small style={{ color: "#6b7280", fontSize: 12 }}>
+                            Hoàn tất trong vòng 10 phút sau khi đặt
+                          </small>
+                        </div>
+                      </label>
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 10,
+                          padding: "12px 14px",
+                          borderRadius: 10,
+                          border: paymentMethod === "CASH" ? "2px solid #2E8B57" : "1px solid #d1d5db",
+                          background: paymentMethod === "CASH" ? "#f0fdf4" : "#fff",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <input
+                          type="radio"
+                          name="clinical-payment-method"
+                          checked={paymentMethod === "CASH"}
+                          onChange={() => setPaymentMethod("CASH")}
+                        />
+                        <div>
+                          <strong style={{ display: "block", fontSize: 14 }}>Thanh toán tại quầy</strong>
+                          <small style={{ color: "#6b7280", fontSize: 12 }}>
+                            Nộp tiền mặt trực tiếp tại cơ sở thực hiện
+                          </small>
+                        </div>
+                      </label>
                     </div>
                   </div>
                   <div className="booking-fee-row">

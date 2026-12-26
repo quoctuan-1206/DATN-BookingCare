@@ -28,6 +28,12 @@ export const paymentService = {
     return res.data?.data;
   },
 
+  // Chọn thanh toán đơn thuốc tại quầy (CASH)
+  async selectMedicineCashPayment(prescriptionId) {
+    const res = await axiosClient.post(`/payments/medicine/${prescriptionId}/cash`);
+    return res.data?.data;
+  },
+
   // Lấy trạng thái thanh toán đơn thuốc
   async getMedicineStatus(prescriptionId) {
     const res = await axiosClient.get(`/payments/medicine/${prescriptionId}/status`);
@@ -37,6 +43,14 @@ export const paymentService = {
   // Chủ động đồng bộ trạng thái từ VNPAY (querydr)
   async queryTransaction(source, id) {
     const res = await axiosClient.post(`/payments/query/${String(source).toLowerCase()}/${id}`);
+    return res.data?.data;
+  },
+
+  // Xác nhận đã thu tiền mặt tại quầy (STAFF / Admin)
+  async confirmCashPayment(source, id) {
+    const res = await axiosClient.post(
+      `/payments/cash/${String(source).toLowerCase()}/${id}/confirm`,
+    );
     return res.data?.data;
   },
 

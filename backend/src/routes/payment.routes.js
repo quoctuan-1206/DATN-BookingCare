@@ -54,6 +54,13 @@ router.post(
   paymentController.createMedicinePaymentUrl,
 );
 
+router.post(
+  "/medicine/:prescriptionId/cash",
+  verifyAccessTokenMiddleware,
+  authorize("Patient"),
+  paymentController.selectMedicineCashPayment,
+);
+
 router.get(
   "/medicine/:prescriptionId/status",
   verifyAccessTokenMiddleware,
@@ -66,6 +73,13 @@ router.post(
   verifyAccessTokenMiddleware,
   authorize("Patient", "Admin"),
   paymentController.queryTransaction,
+);
+
+router.post(
+  "/cash/:source/:id/confirm",
+  verifyAccessTokenMiddleware,
+  authorize("STAFF", "Admin"),
+  paymentController.confirmCashPayment,
 );
 
 router.post(

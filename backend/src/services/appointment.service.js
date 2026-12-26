@@ -100,11 +100,14 @@ class AppointmentService {
     }
 
     if (patientAccountId) {
-      const hasUnpaidClinicFee = appointment.invoices?.some(
+      const clinicFeeInvoice = appointment.invoices?.find(
         (inv) => inv.invoice_type === "CLINIC_FEE" && inv.payment_status === "UNPAID",
       );
-      const content = hasUnpaidClinicFee
-        ? `Bạn đã đặt lịch ${bookingCode}${when ? ` vào ${when}` : ""}. Vui lòng hoàn tất thanh toán phí khám trong vòng 10 phút.`
+      const isCash = clinicFeeInvoice?.payment_method === "CASH";
+      const content = clinicFeeInvoice
+        ? isCash
+          ? `Bạn đã đặt lịch ${bookingCode}${when ? ` vào ${when}` : ""}. Vui lòng thanh toán phí khám tại quầy khi đến cơ sở.`
+          : `Bạn đã đặt lịch ${bookingCode}${when ? ` vào ${when}` : ""}. Vui lòng hoàn tất thanh toán phí khám trong vòng 10 phút.`
         : `Bạn đã đặt lịch ${bookingCode}${when ? ` vào ${when}` : ""}. Vui lòng chờ xác nhận.`;
 
       await notificationService.notify(patientAccountId, {
@@ -345,6 +348,7 @@ class AppointmentService {
         ? {
             id: clinicInvoice.id,
             amount: Number(clinicInvoice.amount),
+            payment_method: clinicInvoice.payment_method || null,
             payment_status: clinicInvoice.payment_status,
             payment_expires_at: clinicInvoice.payment_expires_at,
             vnp_txn_ref: clinicInvoice.vnp_txn_ref || null,

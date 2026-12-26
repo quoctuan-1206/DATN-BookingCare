@@ -407,6 +407,7 @@ class LabRepository {
     patientNote,
     tests,
     createPayment = false,
+    paymentMethod = "VNPAY",
     paymentExpiresAt = true,
     now = new Date(),
   }) {
@@ -466,11 +467,12 @@ class LabRepository {
           patient_note: patientNote || null,
           ...(createPayment ? {
             payment_amount: tests.reduce((sum, test) => sum + Math.round(Number(test.price || 0) * 100), 0) / 100,
-            payment_method: "VNPAY",
+            payment_method: paymentMethod === "CASH" ? "CASH" : "VNPAY",
             payment_status: "UNPAID",
-            payment_expires_at: paymentExpiresAt
-              ? new Date(now.getTime() + 10 * 60 * 1000)
-              : null,
+            payment_expires_at:
+              paymentMethod === "CASH" || !paymentExpiresAt
+                ? null
+                : new Date(now.getTime() + 10 * 60 * 1000),
           } : {}),
           lab_results: {
             create: tests.map((test) => ({

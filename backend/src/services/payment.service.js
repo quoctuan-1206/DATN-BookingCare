@@ -10,6 +10,7 @@ import {
 } from "../utils/vnpay.js";
 import defaultNotificationService from "./notification.service.js";
 import defaultAuditLogService from "./audit-log.service.js";
+import { assertStaffClinicAccess } from "../utils/facility-scope.js";
 
 class PaymentService {
   constructor({
@@ -640,6 +641,84 @@ class PaymentService {
     };
   }
 
+  // Chọn thanh toán tiền thuốc tại quầy (CASH) cho đơn thuốc đã phát hành
+  async selectMedicineCashPayment(user, prescriptionId, now = new Date()) {
+    const id = this.parseId(prescriptionId);
+    const prescription = await this.repository.findIssuedPrescriptionForPayment(id);
+
+    if (!prescription || prescription.status !== "ISSUED") {
+      const error = new Error("Không tìm thấy đơn thuốc đã phát hành");
+      error.statusCode = 404;
+      throw error;
+    }
+
+    const appointment = prescription.medical_records?.appointments;
+    const patientAccountId = appointment?.patient_profiles?.account_id;
+
+    if (
+      user?.role?.name !== "Patient" ||
+      !this.isSameAccountId(patientAccountId, user?.id)
+    ) {
+      const error = new Error("Bạn không có quyền thanh toán đơn thuốc này");
+      error.statusCode = 403;
+      throw error;
+    }
+
+    if (!appointment || appointment.status === "CANCELLED") {
+      const error = new Error("Lịch hẹn liên quan đã bị hủy");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const totalAmount = (prescription.prescription_details || []).reduce(
+      (sum, item) => sum + Number(item.price_at_sale || 0) * Number(item.quantity || 0),
+      0,
+    );
+
+    if (totalAmount <= 0) {
+      const error = new Error("Đơn thuốc không có chi phí cần thanh toán");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const existing = await this.repository.findMedicineInvoiceByAppointmentId(appointment.id);
+    if (existing?.payment_status === "PAID") {
+      const error = new Error("Đơn thuốc này đã được thanh toán");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const invoice = await this.repository.upsertMedicineCashInvoice({
+      appointmentId: appointment.id,
+      amount: totalAmount,
+      now,
+    });
+
+    await this.recordPaymentAudit({
+      invoice,
+      action: "UPDATE",
+      actorId: user.id,
+      oldValue: existing
+        ? { payment_method: existing.payment_method, payment_status: existing.payment_status }
+        : null,
+      newValue: { payment_method: "CASH", payment_status: invoice.payment_status },
+      metadata: {
+        prescriptionId: prescription.id,
+        source: "MEDICINE_COUNTER_SELECTED",
+      },
+    });
+
+    return {
+      invoice_id: invoice.id,
+      prescription_id: prescription.id,
+      appointment_id: appointment.id,
+      payment_method: "CASH",
+      payment_status: invoice.payment_status,
+      amount: Number(invoice.amount),
+      can_pay: true,
+    };
+  }
+
   // Tra cứu trạng thái thanh toán tiền thuốc theo prescriptionId
   async getMedicinePaymentStatus(user, prescriptionId, _now = new Date()) {
     const id = this.parseId(prescriptionId);
@@ -671,6 +750,7 @@ class PaymentService {
       prescription_id: prescription.id,
       appointment_id: appointment.id,
       invoice_id: invoice?.id || null,
+      payment_method: invoice?.payment_method || null,
       payment_status: invoice?.payment_status || "UNPAID",
       payment_expires_at: invoice?.payment_expires_at || null,
       amount: invoice ? Number(invoice.amount) : totalAmount,
@@ -1153,6 +1233,130 @@ class PaymentService {
         syncResult.code === "SUCCESS" || syncResult.code === "ALREADY_PAID"
           ? "Đã đồng bộ thanh toán thành công từ VNPAY"
           : syncResult.message || "Không thể đồng bộ giao dịch",
+    };
+  }
+
+  // Xác nhận đã thu tiền mặt tại quầy (STAFF/Admin) - không áp dụng cho khám trực tuyến
+  async confirmCashPayment(actorUser, source, targetId, now = new Date()) {
+    const roleName = actorUser?.role?.name;
+    if (roleName !== "Admin" && roleName !== "STAFF") {
+      const error = new Error("Chỉ nhân viên tại quầy hoặc Admin mới được xác nhận thu tiền mặt");
+      error.statusCode = 403;
+      throw error;
+    }
+
+    const { kind, record } = await this.loadTargetBySource(source, targetId);
+
+    if (kind === "CLINICAL") {
+      if (roleName === "STAFF") {
+        assertStaffClinicAccess(actorUser, record.clinic_id);
+      }
+      if (record.status === "CANCELLED") {
+        const error = new Error("Không thể xác nhận thanh toán cho phiếu đã bị hủy");
+        error.statusCode = 400;
+        throw error;
+      }
+      if (record.payment_status === "PAID") {
+        const error = new Error("Phiếu cận lâm sàng này đã được thanh toán");
+        error.statusCode = 409;
+        throw error;
+      }
+      if (record.payment_status === "REFUNDED") {
+        const error = new Error("Phiếu cận lâm sàng này đã hoàn tiền");
+        error.statusCode = 400;
+        throw error;
+      }
+
+      const transactionId = `CASH-CLS-${record.id}-${now.getTime()}`;
+      const updated = await this.repository.markClinicalOrderPaidCash(record.id, {
+        transactionId,
+        paidAt: now,
+      });
+      await this.notifyClinicalPayment(updated, true);
+      await this.recordClinicalPaymentAudit(
+        updated,
+        "PAYMENT_SUCCESS",
+        { provider: "CASH", source: "COUNTER", transactionId },
+        actorUser.id,
+      );
+      return {
+        success: true,
+        source: "CLINICAL",
+        id: updated.id,
+        payment_method: "CASH",
+        payment_status: "PAID",
+        transaction_id: transactionId,
+        payment_date: updated.payment_date,
+      };
+    }
+
+    const appointment = record.appointments;
+    if (roleName === "STAFF") {
+      const clinicId = appointment?.schedules?.doctor_workplaces?.clinic_id;
+      assertStaffClinicAccess(actorUser, clinicId);
+    }
+
+    if (
+      kind === "CLINIC" &&
+      (appointment?.consultation_type || appointment?.schedules?.consultation_type) === "ONLINE"
+    ) {
+      const error = new Error(
+        "Lịch tư vấn trực tuyến không hỗ trợ thanh toán tại quầy",
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+
+    if (appointment?.status === "CANCELLED") {
+      const error = new Error("Không thể xác nhận thanh toán cho lịch hẹn đã bị hủy");
+      error.statusCode = 400;
+      throw error;
+    }
+    if (record.payment_status === "PAID") {
+      const error = new Error("Hóa đơn này đã được thanh toán");
+      error.statusCode = 409;
+      throw error;
+    }
+    if (record.payment_status === "REFUNDED") {
+      const error = new Error("Hóa đơn này đã được hoàn tiền");
+      error.statusCode = 400;
+      throw error;
+    }
+
+    const transactionId = `CASH-${kind}-${record.id}-${now.getTime()}`;
+    const updated = await this.repository.markInvoicePaidCash(record.id, {
+      transactionId,
+      paidAt: now,
+    });
+    await this.notifyPayment(updated, true);
+    await this.recordPaymentAudit({
+      invoice: updated,
+      action: "PAYMENT_SUCCESS",
+      actorId: actorUser.id,
+      oldValue: {
+        payment_status: record.payment_status,
+        payment_method: record.payment_method,
+      },
+      newValue: {
+        payment_status: updated.payment_status,
+        payment_method: updated.payment_method,
+        transaction_id: updated.transaction_id,
+        payment_date: updated.payment_date,
+      },
+      metadata: {
+        provider: "CASH",
+        source: "COUNTER",
+        transactionId,
+      },
+    });
+    return {
+      success: true,
+      source: kind,
+      id: updated.id,
+      payment_method: "CASH",
+      payment_status: "PAID",
+      transaction_id: transactionId,
+      payment_date: updated.payment_date,
     };
   }
 

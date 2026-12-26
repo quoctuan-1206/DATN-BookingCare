@@ -647,6 +647,7 @@ class LabService {
       patientNote: data.patient_note,
       tests,
       createPayment: true,
+      paymentMethod: data.payment_method === "CASH" ? "CASH" : "VNPAY",
     });
     const response = formatOrder(order, currentUser);
     await auditLogService.record({

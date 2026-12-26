@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CreditCard, Pill } from "lucide-react";
+import { Banknote, CreditCard, Pill } from "lucide-react";
 import toast from "react-hot-toast";
 import prescriptionService, {
   PRESCRIPTION_STATUS_LABEL,
@@ -13,6 +13,7 @@ function PatientPrescriptionView({ medicalRecordId, hasPrescription = false }) {
   const [error, setError] = useState("");
   const [paymentStatus, setPaymentStatus] = useState(null);
   const [paying, setPaying] = useState(false);
+  const [selectingCash, setSelectingCash] = useState(false);
 
   useEffect(() => {
     if (!medicalRecordId || !hasPrescription) return undefined;
@@ -163,36 +164,71 @@ function PatientPrescriptionView({ medicalRecordId, hasPrescription = false }) {
                   </span>
                 ) : paymentStatus?.payment_status === "REFUNDED" ? (
                   <span style={{ color: "#0369a1", fontWeight: 600 }}>Đã hoàn tiền</span>
+                ) : paymentStatus?.payment_method === "CASH" ? (
+                  <span style={{ color: "#b45309", fontWeight: 600 }}>
+                    Chờ thanh toán tại quầy (tiền mặt)
+                  </span>
                 ) : (
                   <span style={{ color: "#b45309", fontWeight: 600 }}>Chưa thanh toán</span>
                 )}
               </div>
 
               {paymentStatus?.can_pay && (
-                <button
-                  type="button"
-                  className="patient-profile-save-btn"
-                  style={{ marginTop: 0, display: "inline-flex", alignItems: "center", gap: 8 }}
-                  disabled={paying}
-                  onClick={async () => {
-                    setPaying(true);
-                    try {
-                      const res = await paymentService.createMedicinePaymentUrl(prescription.id);
-                      if (res?.payment_url) {
-                        window.location.assign(res.payment_url);
-                      } else {
-                        toast.error("Không nhận được link thanh toán VNPAY");
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  {paymentStatus?.payment_method !== "CASH" && (
+                    <button
+                      type="button"
+                      className="apd-btn apd-btn--secondary"
+                      style={{ marginTop: 0, display: "inline-flex", alignItems: "center", gap: 6 }}
+                      disabled={selectingCash || paying}
+                      onClick={async () => {
+                        setSelectingCash(true);
+                        try {
+                          const res = await paymentService.selectMedicineCashPayment(prescription.id);
+                          setPaymentStatus((prev) => ({
+                            ...(prev || {}),
+                            ...(res || {}),
+                            payment_method: "CASH",
+                            payment_status: res?.payment_status || "UNPAID",
+                            can_pay: true,
+                          }));
+                          toast.success("Đã chọn thanh toán tại quầy. Vui lòng nộp tiền mặt khi nhận thuốc.");
+                        } catch (err) {
+                          toast.error(getApiErrorMessage(err, "Không thể chọn thanh toán tại quầy"));
+                        } finally {
+                          setSelectingCash(false);
+                        }
+                      }}
+                    >
+                      <Banknote size={16} />
+                      {selectingCash ? "Đang lưu..." : "Thanh toán tại quầy"}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="patient-profile-save-btn"
+                    style={{ marginTop: 0, display: "inline-flex", alignItems: "center", gap: 8 }}
+                    disabled={paying || selectingCash}
+                    onClick={async () => {
+                      setPaying(true);
+                      try {
+                        const res = await paymentService.createMedicinePaymentUrl(prescription.id);
+                        if (res?.payment_url) {
+                          window.location.assign(res.payment_url);
+                        } else {
+                          toast.error("Không nhận được link thanh toán VNPAY");
+                        }
+                      } catch (err) {
+                        toast.error(getApiErrorMessage(err, "Không thể tạo thanh toán đơn thuốc"));
+                      } finally {
+                        setPaying(false);
                       }
-                    } catch (err) {
-                      toast.error(getApiErrorMessage(err, "Không thể tạo thanh toán đơn thuốc"));
-                    } finally {
-                      setPaying(false);
-                    }
-                  }}
-                >
-                  <CreditCard size={16} />
-                  {paying ? "Đang chuyển đến VNPAY..." : "Thanh toán đơn thuốc (VNPAY)"}
-                </button>
+                    }}
+                  >
+                    <CreditCard size={16} />
+                    {paying ? "Đang chuyển đến VNPAY..." : "Thanh toán đơn thuốc (VNPAY)"}
+                  </button>
+                </div>
               )}
             </div>
           )}

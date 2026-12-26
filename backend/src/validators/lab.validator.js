@@ -111,6 +111,7 @@ export const createPatientLabOrderSchema = z.object({
     .min(1, "Cần chọn ít nhất một xét nghiệm")
     .transform((ids) => [...new Set(ids)]),
   patient_note: z.string().trim().max(500).nullable().optional(),
+  payment_method: z.enum(["VNPAY", "CASH"]).optional().default("VNPAY"),
 });
 
 export const createPatientClinicalOrderSchema = z.object({
@@ -122,6 +123,7 @@ export const createPatientClinicalOrderSchema = z.object({
     .min(1, "Cần chọn ít nhất một dịch vụ cận lâm sàng")
     .transform((ids) => [...new Set(ids)]),
   patient_note: z.string().trim().max(500).nullable().optional(),
+  payment_method: z.enum(["VNPAY", "CASH"]).optional().default("VNPAY"),
 });
 
 export const queryLabScheduleSchema = z.object({

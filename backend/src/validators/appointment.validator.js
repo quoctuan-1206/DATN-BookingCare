@@ -16,6 +16,7 @@ export const createAppointmentSchema = z.object({
   schedule_id: z.coerce.number().int().positive(),
   patient_profile_id: z.coerce.number().int().positive(),
   reason: z.string().min(1, "Lý do khám không được để trống"),
+  payment_method: z.enum(["VNPAY", "CASH"]).optional().default("VNPAY"),
 });
 
 export const updateAppointmentStatusSchema = z.object({

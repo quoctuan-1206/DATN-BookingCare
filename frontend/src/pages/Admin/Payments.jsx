@@ -177,6 +177,20 @@ function Payments() {
     }
   };
 
+  const handleConfirmCash = async (row) => {
+    if (!window.confirm(`Xác nhận đã thu ${formatMoney(row.amount)} tiền mặt tại quầy cho mã ${row.reference}?`)) return;
+    setActionId(row.id);
+    try {
+      await paymentService.confirmCashPayment(row.source, row.source_id);
+      toast.success("Đã xác nhận thu tiền mặt tại quầy");
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Không thể xác nhận thu tiền mặt"));
+    } finally {
+      setActionId(null);
+    }
+  };
+
   const openRefundModal = (row) => {
     setRefundTarget(row);
     setRefundReason("");
@@ -394,7 +408,20 @@ function Payments() {
                       <td>{formatDateTime(row.paid_at || row.created_at)}</td>
                       <td>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                          {(row.payment_status === "UNPAID" || row.payment_status === "EXPIRED") && (
+                          {row.payment_status === "UNPAID" && row.payment_method === "CASH" && (
+                            <button
+                              type="button"
+                              className="admin-btn admin-btn-primary"
+                              style={{ padding: "4px 8px", fontSize: 12 }}
+                              disabled={actionId === row.id}
+                              onClick={() => handleConfirmCash(row)}
+                              title="Xác nhận đã thu tiền mặt tại quầy"
+                            >
+                              <Banknote size={13} />
+                              {actionId === row.id ? "Đang xử lý..." : "Thu tiền mặt"}
+                            </button>
+                          )}
+                          {(row.payment_status === "UNPAID" || row.payment_status === "EXPIRED") && row.payment_method !== "CASH" && (
                             <button
                               type="button"
                               className="admin-btn admin-btn-secondary"

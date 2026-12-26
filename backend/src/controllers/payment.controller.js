@@ -110,6 +110,23 @@ class PaymentController {
     }
   }
 
+  // Chọn thanh toán tiền thuốc tại quầy (POST /api/payments/medicine/:prescriptionId/cash)
+  async selectMedicineCashPayment(req, res, next) {
+    try {
+      const data = await paymentService.selectMedicineCashPayment(
+        req.user,
+        req.params.prescriptionId,
+      );
+      return res.status(200).json({
+        success: true,
+        message: "Đã chọn thanh toán đơn thuốc tại quầy",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   // Tra cứu trạng thái thanh toán đơn thuốc (GET /api/payments/medicine/:prescriptionId/status)
   async getMedicinePaymentStatus(req, res, next) {
     try {
@@ -139,6 +156,24 @@ class PaymentController {
       return res.status(200).json({
         success: true,
         message: data.message,
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // Xác nhận thu tiền mặt tại quầy (POST /api/payments/cash/:source/:id/confirm)
+  async confirmCashPayment(req, res, next) {
+    try {
+      const data = await paymentService.confirmCashPayment(
+        req.user,
+        req.params.source,
+        req.params.id,
+      );
+      return res.status(200).json({
+        success: true,
+        message: "Đã xác nhận thanh toán tại quầy thành công",
         data,
       });
     } catch (error) {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
+  Banknote,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
@@ -20,6 +21,7 @@ import KpiCard from "../../components/ui/KpiCard";
 import PanelState from "../../components/ui/PanelState";
 import StatusBadge from "../../components/ui/StatusBadge";
 import appointmentService, { STATUS_LABEL } from "../../services/appointment.service";
+import paymentService from "../../services/payment.service";
 import { getApiErrorMessage } from "../../api/axios";
 
 function getVietnamToday() {
@@ -159,6 +161,24 @@ function Appointments() {
     return [...groups.values()];
   }, [orderedWaitingQueue]);
 
+  async function confirmCash(item) {
+    const invoice = item.clinic_fee_invoice;
+    if (busyId !== null || !invoice?.id) return;
+    if (!window.confirm(`Xác nhận đã thu ${Number(invoice.amount || 0).toLocaleString("vi-VN")} đ tiền mặt tại quầy cho lịch ${item.booking_code || `#${item.id}`}?`)) return;
+
+    setBusyId(item.id);
+    try {
+      await paymentService.confirmCashPayment("CLINIC", invoice.id);
+      toast.success("Đã xác nhận thu tiền mặt tại quầy");
+      setReloadToken((token) => token + 1);
+      setQueueToken((token) => token + 1);
+    } catch (cashError) {
+      toast.error(getApiErrorMessage(cashError, "Không thể xác nhận thu tiền mặt"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function runAction(item, action) {
     if (busyId !== null || date !== today) return;
     if (action === "no-show" && !window.confirm(`Xác nhận đánh dấu lịch ${item.booking_code || `#${item.id}`} là “Không đến”?`)) return;
@@ -221,12 +241,17 @@ function Appointments() {
               <div className="staff-appointments-table-wrap"><table className="staff-appointments-table"><caption className="sr-only">Danh sách lịch khám</caption><thead><tr><th scope="col">STT</th><th scope="col">Bệnh nhân</th><th scope="col">Bác sĩ</th><th scope="col">Giờ khám</th><th scope="col">Phòng</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead><tbody>
                 {appointments.map((item) => {
                   const actions = (actionsByStatus[item.status] || []).filter((action) => item.consultation_type !== "ONLINE" || !["check-in", "enqueue"].includes(action.action));
+                  const canCollectCash =
+                    item.consultation_type !== "ONLINE" &&
+                    item.status !== "CANCELLED" &&
+                    item.status !== "NO_SHOW" &&
+                    item.clinic_fee_invoice?.payment_status === "UNPAID";
                   return <tr key={item.id}>
                     <td><span className={`staff-appointments-queue-number${item.queue_number ? " is-assigned" : ""}`}>{item.queue_number ? `#${String(item.queue_number).padStart(2, "0")}` : "—"}</span></td>
-                    <td><div className="staff-appointments-patient"><span><UserRound size={17} /></span><div><strong>{item.patient_name || "—"}</strong><small>{item.booking_code || `#${item.id}`} · {item.patient_phone || "—"}</small></div></div></td>
+                    <td><div className="staff-appointments-patient"><span><UserRound size={17} /></span><div><strong>{item.patient_name || "—"}</strong><small>{item.booking_code || `#${item.id}`} · {item.patient_phone || "—"}</small>{item.clinic_fee_invoice && item.consultation_type !== "ONLINE" && (<small style={{ display: "block", color: item.clinic_fee_invoice.payment_status === "PAID" ? "#15803d" : "#b45309" }}>{item.clinic_fee_invoice.payment_method === "CASH" ? "Tại quầy" : "VNPAY"} · {item.clinic_fee_invoice.payment_status === "PAID" ? "Đã thanh toán" : "Chưa thanh toán"}</small>)}</div></div></td>
                     <td>{item.doctor_name || "—"}</td><td><span className="staff-appointments-time"><Clock3 size={14} />{item.start_time || item.time || "—"}</span></td><td>{item.room || "—"}</td>
                     <td><AppointmentStatus status={item.status} /></td>
-                    <td><div className="staff-appointments-row-actions">{actions.length ? actions.map(({ action, label, kind, icon: Icon }) => <span className="staff-appointments-action-wrap" key={action} title={date !== today ? "Chỉ có thể thao tác với lịch khám hôm nay" : undefined}><button type="button" className={`staff-appointments-action staff-appointments-action--${kind}`} disabled={busyId === item.id || busyId !== null || date !== today} onClick={() => runAction(item, action)}>{busyId === item.id ? <span className="staff-appointments-spinner" /> : <Icon size={14} />}{busyId === item.id ? "Đang xử lý" : label}</button></span>) : <span className="staff-appointments-no-action">—</span>}</div></td>
+                    <td><div className="staff-appointments-row-actions">{canCollectCash && (<button type="button" className="staff-appointments-action staff-appointments-action--primary" disabled={busyId === item.id || busyId !== null} onClick={() => confirmCash(item)}>{busyId === item.id ? <span className="staff-appointments-spinner" /> : <Banknote size={14} />}{busyId === item.id ? "Đang xử lý" : "Thu tiền mặt"}</button>)}{actions.length ? actions.map(({ action, label, kind, icon: Icon }) => <span className="staff-appointments-action-wrap" key={action} title={date !== today ? "Chỉ có thể thao tác với lịch khám hôm nay" : undefined}><button type="button" className={`staff-appointments-action staff-appointments-action--${kind}`} disabled={busyId === item.id || busyId !== null || date !== today} onClick={() => runAction(item, action)}>{busyId === item.id ? <span className="staff-appointments-spinner" /> : <Icon size={14} />}{busyId === item.id ? "Đang xử lý" : label}</button></span>) : (!canCollectCash && <span className="staff-appointments-no-action">—</span>)}</div></td>
                   </tr>;
                 })}
               </tbody></table></div>

@@ -163,11 +163,22 @@ class AppointmentRepository {
         throw error;
       }
 
+      const consultationType = schedule.consultation_type || "IN_PERSON";
+      const paymentMethod = data.payment_method === "CASH" ? "CASH" : "VNPAY";
+
+      if (consultationType === "ONLINE" && paymentMethod === "CASH") {
+        const error = new Error(
+          "Lịch tư vấn trực tuyến bắt buộc thanh toán qua VNPAY",
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+
       const appointment = await tx.appointments.create({
         data: {
           schedule_id: Number(data.schedule_id),
           patient_profile_id: Number(data.patient_profile_id),
-          consultation_type: schedule.consultation_type || "IN_PERSON",
+          consultation_type: consultationType,
           reason: data.reason,
           status: "PENDING",
           booking_code: data.booking_code,
@@ -195,9 +206,12 @@ class AppointmentRepository {
           appointment_id: appointment.id,
           invoice_type: "CLINIC_FEE",
           amount,
-          payment_method: "VNPAY",
+          payment_method: paymentMethod,
           payment_status: "UNPAID",
-          payment_expires_at: new Date(now.getTime() + 10 * 60 * 1000),
+          payment_expires_at:
+            paymentMethod === "CASH"
+              ? null
+              : new Date(now.getTime() + 10 * 60 * 1000),
         },
       });
 

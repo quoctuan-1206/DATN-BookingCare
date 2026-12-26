@@ -224,6 +224,7 @@ test("formatAppointment extracts clinic_fee_invoice metadata and ignores non-cli
   assert.deepEqual(formatted.clinic_fee_invoice, {
     id: 101,
     amount: 150000,
+    payment_method: null,
     payment_status: "UNPAID",
     payment_expires_at: expiresAt,
     vnp_txn_ref: "INV10120260925",

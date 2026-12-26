@@ -34,6 +34,7 @@ function BookingSuccess() {
     }
 
     const hasInvoice = Boolean(booking.invoiceId);
+    const isCashPayment = booking.paymentMethod === "CASH";
 
     return (
         <>
@@ -50,12 +51,14 @@ function BookingSuccess() {
                         <h1>Đặt lịch thành công</h1>
 
                         <p className="success-message">
-                            {getBookingSuccessMessage({
-                                consultationType:
-                                    booking.consultationType ||
-                                    booking.consultation_type,
-                                hasInvoice,
-                            })}
+                            {isCashPayment
+                                ? "Đặt lịch thành công. Vui lòng thanh toán phí khám tại quầy lễ tân khi đến cơ sở khám."
+                                : getBookingSuccessMessage({
+                                    consultationType:
+                                        booking.consultationType ||
+                                        booking.consultation_type,
+                                    hasInvoice,
+                                })}
                         </p>
 
                         <div className="success-info">
@@ -103,6 +106,15 @@ function BookingSuccess() {
                                 <span>Phí khám</span>
                                 <strong>{booking.fee}</strong>
                             </div>
+
+                            <div className="success-row">
+                                <span>Phương thức thanh toán</span>
+                                <strong>
+                                    {isCashPayment
+                                        ? "Thanh toán tại quầy (tiền mặt)"
+                                        : "Thanh toán trực tuyến (VNPAY)"}
+                                </strong>
+                            </div>
                         </div>
 
                         <div className="success-actions">
@@ -110,7 +122,7 @@ function BookingSuccess() {
                                 Về trang chủ
                             </Link>
 
-                            {hasInvoice ? (
+                            {hasInvoice && !isCashPayment ? (
                                 <button
                                     type="button"
                                     className="btn btn-primary"

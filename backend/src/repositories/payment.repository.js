@@ -8,7 +8,16 @@ const clinicInvoiceInclude = {
         select: { id: true, account_id: true, full_name: true },
       },
       schedules: {
-        select: { id: true, work_date: true, start_time: true, end_time: true },
+        select: {
+          id: true,
+          work_date: true,
+          start_time: true,
+          end_time: true,
+          consultation_type: true,
+          doctor_workplaces: {
+            select: { clinic_id: true },
+          },
+        },
       },
     },
   },
@@ -107,6 +116,37 @@ class PaymentRepository {
         payment_status: "UNPAID",
         payment_expires_at: expiresAt,
         vnp_txn_ref: txnRef,
+      },
+      include: clinicInvoiceInclude,
+    });
+  }
+
+  // Tạo hoặc chuyển hóa đơn tiền thuốc chưa thanh toán sang thanh toán tại quầy (CASH)
+  async upsertMedicineCashInvoice({ appointmentId, amount, now = new Date() }) {
+    const existing = await this.findMedicineInvoiceByAppointmentId(appointmentId);
+    if (existing) {
+      if (existing.payment_status === "PAID") {
+        return existing;
+      }
+      return this.prisma.invoices.update({
+        where: { id: existing.id },
+        data: {
+          amount,
+          payment_method: "CASH",
+          payment_expires_at: null,
+          updated_at: now,
+        },
+        include: clinicInvoiceInclude,
+      });
+    }
+    return this.prisma.invoices.create({
+      data: {
+        appointment_id: Number(appointmentId),
+        invoice_type: "MEDICINE_FEE",
+        amount,
+        payment_method: "CASH",
+        payment_status: "UNPAID",
+        payment_expires_at: null,
       },
       include: clinicInvoiceInclude,
     });
@@ -562,6 +602,39 @@ class PaymentRepository {
         message: "Confirm Success",
         invoice: updated,
       };
+    });
+  }
+
+  async markInvoicePaidCash(invoiceId, { transactionId, paidAt = new Date() } = {}) {
+    return this.prisma.invoices.update({
+      where: { id: Number(invoiceId) },
+      data: {
+        payment_method: "CASH",
+        payment_status: "PAID",
+        transaction_id: transactionId || null,
+        payment_date: paidAt,
+        payment_expires_at: null,
+        updated_at: paidAt,
+      },
+      include: clinicInvoiceInclude,
+    });
+  }
+
+  async markClinicalOrderPaidCash(orderId, { transactionId, paidAt = new Date() } = {}) {
+    return this.prisma.lab_orders.update({
+      where: { id: Number(orderId) },
+      data: {
+        payment_method: "CASH",
+        payment_status: "PAID",
+        transaction_id: transactionId || null,
+        payment_date: paidAt,
+        payment_expires_at: null,
+        updated_at: paidAt,
+      },
+      include: {
+        patient_profiles: { select: { id: true, account_id: true, full_name: true } },
+        clinics: { select: { id: true, name: true } },
+      },
     });
   }
 

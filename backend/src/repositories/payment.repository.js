@@ -605,18 +605,37 @@ class PaymentRepository {
     });
   }
 
-  async markInvoicePaidCash(invoiceId, { transactionId, paidAt = new Date() } = {}) {
-    return this.prisma.invoices.update({
-      where: { id: Number(invoiceId) },
-      data: {
-        payment_method: "CASH",
-        payment_status: "PAID",
-        transaction_id: transactionId || null,
-        payment_date: paidAt,
-        payment_expires_at: null,
-        updated_at: paidAt,
-      },
-      include: clinicInvoiceInclude,
+  async markInvoicePaidCash(
+    invoiceId,
+    { transactionId, paidAt = new Date(), confirmPendingAppointment = false } = {},
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const updatedInvoice = await tx.invoices.update({
+        where: { id: Number(invoiceId) },
+        data: {
+          payment_method: "CASH",
+          payment_status: "PAID",
+          transaction_id: transactionId || null,
+          payment_date: paidAt,
+          payment_expires_at: null,
+          updated_at: paidAt,
+        },
+        include: clinicInvoiceInclude,
+      });
+
+      if (
+        confirmPendingAppointment &&
+        updatedInvoice.appointment_id &&
+        updatedInvoice.appointments?.status === "PENDING"
+      ) {
+        await tx.appointments.updateMany({
+          where: { id: updatedInvoice.appointment_id, status: "PENDING" },
+          data: { status: "CONFIRMED", updated_at: paidAt },
+        });
+        updatedInvoice.appointments.status = "CONFIRMED";
+      }
+
+      return updatedInvoice;
     });
   }
 

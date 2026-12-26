@@ -1327,6 +1327,7 @@ class PaymentService {
     const updated = await this.repository.markInvoicePaidCash(record.id, {
       transactionId,
       paidAt: now,
+      confirmPendingAppointment: kind === "CLINIC",
     });
     await this.notifyPayment(updated, true);
     await this.recordPaymentAudit({

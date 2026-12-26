@@ -442,21 +442,23 @@ function Booking() {
                   </div>
                 </div>
 
-                <div style={{ marginBottom: 16 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8, color: "#374151" }}>
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: "#374151" }}>
                     Phương thức thanh toán
                   </div>
-                  <div style={{ display: "grid", gridTemplateColumns: isOnlineConsultation ? "1fr" : "1fr 1fr", gap: 10 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     <label
                       style={{
-                        display: "flex",
+                        display: "inline-flex",
                         alignItems: "center",
-                        gap: 10,
-                        padding: "12px 14px",
-                        borderRadius: 10,
-                        border: effectivePaymentMethod === "VNPAY" ? "2px solid #2E8B57" : "1px solid #d1d5db",
+                        gap: 7,
+                        padding: "7px 12px",
+                        borderRadius: 8,
+                        border: effectivePaymentMethod === "VNPAY" ? "1.5px solid #2E8B57" : "1px solid #d1d5db",
                         background: effectivePaymentMethod === "VNPAY" ? "#f0fdf4" : "#fff",
                         cursor: "pointer",
+                        fontSize: 13,
+                        fontWeight: 500,
                       }}
                     >
                       <input
@@ -464,25 +466,23 @@ function Booking() {
                         name="booking-payment-method"
                         checked={effectivePaymentMethod === "VNPAY"}
                         onChange={() => setPaymentMethod("VNPAY")}
+                        style={{ margin: 0 }}
                       />
-                      <div>
-                        <strong style={{ display: "block", fontSize: 14 }}>Thanh toán qua VNPAY</strong>
-                        <small style={{ color: "#6b7280", fontSize: 12 }}>
-                          Hoàn tất trong vòng 10 phút sau khi đặt
-                        </small>
-                      </div>
+                      <span>Thanh toán qua VNPAY</span>
                     </label>
                     {!isOnlineConsultation && (
                       <label
                         style={{
-                          display: "flex",
+                          display: "inline-flex",
                           alignItems: "center",
-                          gap: 10,
-                          padding: "12px 14px",
-                          borderRadius: 10,
-                          border: effectivePaymentMethod === "CASH" ? "2px solid #2E8B57" : "1px solid #d1d5db",
+                          gap: 7,
+                          padding: "7px 12px",
+                          borderRadius: 8,
+                          border: effectivePaymentMethod === "CASH" ? "1.5px solid #2E8B57" : "1px solid #d1d5db",
                           background: effectivePaymentMethod === "CASH" ? "#f0fdf4" : "#fff",
                           cursor: "pointer",
+                          fontSize: 13,
+                          fontWeight: 500,
                         }}
                       >
                         <input
@@ -490,18 +490,14 @@ function Booking() {
                           name="booking-payment-method"
                           checked={effectivePaymentMethod === "CASH"}
                           onChange={() => setPaymentMethod("CASH")}
+                          style={{ margin: 0 }}
                         />
-                        <div>
-                          <strong style={{ display: "block", fontSize: 14 }}>Thanh toán tại quầy</strong>
-                          <small style={{ color: "#6b7280", fontSize: 12 }}>
-                            Nộp tiền mặt trực tiếp khi đến cơ sở khám
-                          </small>
-                        </div>
+                        <span>Thanh toán tại quầy</span>
                       </label>
                     )}
                   </div>
                   {isOnlineConsultation && (
-                    <small style={{ display: "block", marginTop: 6, color: "#6b7280", fontSize: 12 }}>
+                    <small style={{ display: "block", marginTop: 4, color: "#6b7280", fontSize: 12 }}>
                       Lịch tư vấn trực tuyến bắt buộc thanh toán online qua VNPAY.
                     </small>
                   )}

@@ -841,6 +841,19 @@ class AppointmentService {
         throw error;
       }
 
+      if (action === "call") {
+        const hasClinicInvoice = (existing.invoices || []).some(
+          (inv) => inv.invoice_type === "CLINIC_FEE",
+        );
+        if (hasClinicInvoice && !hasPaidClinicFee(existing)) {
+          const error = new Error(
+            "Cần xác nhận đã thanh toán phí khám tại quầy trước khi gọi số",
+          );
+          error.statusCode = 409;
+          throw error;
+        }
+      }
+
       if (action === "complete") {
         const isOnline =
           (existing.consultation_type ||

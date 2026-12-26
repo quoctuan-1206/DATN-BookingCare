@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AppointmentRepository } from "../src/repositories/appointment.repository.js";
+import appointmentRepository from "../src/repositories/appointment.repository.js";
+import appointmentService from "../src/services/appointment.service.js";
 import { PaymentService } from "../src/services/payment.service.js";
 
 function createFakeBookingPrisma({ consultationType = "IN_PERSON" } = {}) {
@@ -127,6 +129,7 @@ test("confirmCashPayment allows STAFF of same clinic to settle IN_PERSON invoice
   assert.equal(result.payment_method, "CASH");
   assert.equal(result.payment_status, "PAID");
   assert.equal(updatedArgs.id, 12);
+  assert.equal(updatedArgs.confirmPendingAppointment, true);
   assert.match(updatedArgs.transactionId, /^CASH-CLINIC-12-/);
 });
 
@@ -244,4 +247,80 @@ test("selectMedicineCashPayment creates UNPAID CASH invoice with no expiry for I
   assert.equal(result.payment_method, "CASH");
   assert.equal(result.payment_status, "UNPAID");
   assert.equal(result.amount, 125000);
+});
+
+function getTodayVietnamDate() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+test("performWorkflowAction blocks call when clinic fee invoice is UNPAID", async () => {
+  const originalFindById = appointmentRepository.findById;
+  appointmentRepository.findById = async () => ({
+    id: 88,
+    status: "WAITING",
+    consultation_type: "IN_PERSON",
+    schedules: {
+      work_date: new Date(`${getTodayVietnamDate()}T00:00:00.000Z`),
+      doctor_workplaces: { clinic_id: 3, doctor_id: 10 },
+    },
+    invoices: [
+      { id: 501, invoice_type: "CLINIC_FEE", payment_method: "CASH", payment_status: "UNPAID" },
+    ],
+  });
+
+  try {
+    await assert.rejects(
+      () =>
+        appointmentService.performWorkflowAction(
+          { id: 9, role: { name: "STAFF" }, clinic_id: 3 },
+          88,
+          "call",
+        ),
+      (err) => err.statusCode === 409 && /gọi số/.test(err.message),
+    );
+  } finally {
+    appointmentRepository.findById = originalFindById;
+  }
+});
+
+test("performWorkflowAction allows call when clinic fee invoice is PAID", async () => {
+  const originalFindById = appointmentRepository.findById;
+  const originalTransitionStatus = appointmentRepository.transitionStatus;
+  const baseAppointment = {
+    id: 89,
+    status: "WAITING",
+    consultation_type: "IN_PERSON",
+    schedules: {
+      work_date: new Date(`${getTodayVietnamDate()}T00:00:00.000Z`),
+      doctor_workplaces: { clinic_id: 3, doctor_id: 10 },
+    },
+    invoices: [
+      { id: 502, invoice_type: "CLINIC_FEE", payment_method: "CASH", payment_status: "PAID" },
+    ],
+  };
+  appointmentRepository.findById = async () => baseAppointment;
+  appointmentRepository.transitionStatus = async (_id, _from, to, data) => ({
+    ...baseAppointment,
+    status: to,
+    ...data,
+  });
+
+  try {
+    const result = await appointmentService.performWorkflowAction(
+      { id: 9, role: { name: "STAFF" }, clinic_id: 3 },
+      89,
+      "call",
+    );
+    assert.equal(result.status, "CALLED");
+  } finally {
+    appointmentRepository.findById = originalFindById;
+    appointmentRepository.transitionStatus = originalTransitionStatus;
+  }
 });

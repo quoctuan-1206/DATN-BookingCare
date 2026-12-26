@@ -90,6 +90,26 @@ test("enrichActionsFromTools upgrades booking link to matched doctor detail page
   assert.match(enriched[0].label, /BS\. Nguyễn Văn A/);
 });
 
+test("enrichActionsFromTools outputs direct links for multiple matched doctors", () => {
+  const base = [{ id: "doctors", type: "DOCTORS", label: "Danh sách bác sĩ", url: "/doctors" }];
+  const enriched = enrichActionsFromTools(base, [{
+    status: "EXECUTED",
+    tool: "search_directory",
+    data: {
+      entityType: "DOCTOR",
+      items: [
+        { id: 10, name: "BS. Trần Thị B", specialty: "Cơ Xương Khớp" },
+        { id: 11, name: "BS. Lê Văn C", specialty: "Cơ Xương Khớp" },
+      ],
+    },
+  }]);
+  assert.equal(enriched[0].label, "BS. Trần Thị B");
+  assert.equal(enriched[0].url, "/doctors/10");
+  assert.equal(enriched[1].label, "BS. Lê Văn C");
+  assert.equal(enriched[1].url, "/doctors/11");
+  assert.equal(enriched[2].url, "/doctors");
+});
+
 test("prompt isolator omits triage followup instructions in SYSTEM_SUPPORT mode", () => {
   const isolated = buildIsolatedMessages({
     userMessage: "tôi muốn đặt lịch khám",

@@ -37,7 +37,6 @@ export async function retrieveDoctors(filters, { db = prisma } = {}) {
                 schedules: {
                   where: {
                     work_date: { gte: today },
-                    is_active: true,
                   },
                   orderBy: [{ work_date: "asc" }, { start_time: "asc" }],
                   take: 5,

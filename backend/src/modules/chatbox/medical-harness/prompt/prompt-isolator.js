@@ -83,7 +83,11 @@ function sanitizeContextPayload(contextData, maxContextChars) {
       serialized = JSON.stringify(safeObject);
     }
     if (serialized.length > maxContextChars) {
-      safeObject.tool_outputs = safeObject.tool_outputs.slice(0, 1);
+      // Preserve directory / personal data tool outputs before dropping static knowledge output.
+      const nonKnowledge = safeObject.tool_outputs.filter((t) => t?.tool !== "search_medical_knowledge");
+      safeObject.tool_outputs = nonKnowledge.length > 0
+        ? nonKnowledge.slice(0, 2)
+        : safeObject.tool_outputs.slice(0, 1);
       serialized = JSON.stringify(safeObject);
     }
     if (serialized.length > maxContextChars) {
@@ -108,7 +112,7 @@ function buildModeInstruction(mode) {
     return "Người dùng đang muốn tra cứu dữ liệu thuộc chính tài khoản đã xác thực của họ. Hãy tóm tắt rõ ràng, chính xác, dễ đọc bằng tiếng Việt CHỈ dựa trên dữ liệu trong tool_outputs (nếu không có dữ liệu thì nói rõ chưa ghi nhận). Tuyệt đối không bịa thêm thông tin, không hỏi lại câu hỏi sàng lọc triệu chứng trừ khi người dùng chủ động hỏi ý nghĩa triệu chứng. Nhắc người dùng có thể nhấn nút bên dưới để mở trang chi tiết.";
   }
   if (mode === "DIRECTORY") {
-    return "Người dùng đang tìm bác sĩ, phòng khám, chuyên khoa hoặc dịch vụ cận lâm sàng trên MediUTE. Hãy trình bày ngắn gọn, tự nhiên các lựa chọn phù hợp dựa trên dữ liệu truy xuất được và gợi ý người dùng nhấn thẻ nguồn hoặc nút chuyển hướng bên dưới để xem lịch khám chi tiết. KHÔNG hỏi lại câu hỏi sàng lọc triệu chứng.";
+    return "Người dùng đang tìm bác sĩ, phòng khám, chuyên khoa hoặc dịch vụ cận lâm sàng trên MediUTE. BẮT BUỘC liệt kê trực tiếp ngay trong câu trả lời tối đa 3 lựa chọn có thật từ `specialty_routing.doctors` hoặc `tool_outputs` (`search_directory`) nếu có: nêu rõ tên bác sĩ (kèm học vị/chức danh nếu có), chuyên khoa, cơ sở, phí khám và lịch trống gần nhất (`nextAvailableSlot`) nếu có; sau đó gợi ý nhấn nút chuyển hướng bên dưới để xem đầy đủ hoặc đặt lịch. TUYỆT ĐỐI KHÔNG né tránh kiểu 'bạn hãy mở danh sách bác sĩ để tự tìm' khi đã có sẵn danh sách bác sĩ trong ngữ cảnh. Chỉ báo chưa tìm thấy khi cả `specialty_routing.doctors` lẫn `search_directory.items` đều rỗng. KHÔNG hỏi lại câu hỏi sàng lọc triệu chứng.";
   }
   return "Hãy trả lời tự nhiên bằng tiếng Việt theo đúng hướng dẫn hệ thống (không rập khuôn, không lặp lại nguyên văn câu mẫu). Chỉ hỏi lại tự nhiên tối đa 1–2 ý thật sự cần thiết nếu người dùng chưa cung cấp; không hỏi dồn dập và không lặp lại câu hỏi đã hỏi. Nếu đang giữa cuộc trò chuyện thì không cần chào lại từ đầu.";
 }

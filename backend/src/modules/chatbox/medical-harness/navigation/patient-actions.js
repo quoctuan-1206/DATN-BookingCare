@@ -175,16 +175,24 @@ function addUniqueTool(list, toolName) {
 }
 
 const DIRECTORY_SPECIALTY_PATTERNS = [
-  { name: "Hô hấp", pattern: /\b(ho hap|phoi|phe quan|hen suyen)\b/iu },
-  { name: "Tim mạch", pattern: /\b(tim mach|tim|huyet ap)\b/iu },
-  { name: "Thần kinh", pattern: /\b(than kinh)\b/iu },
-  { name: "Tiêu hóa", pattern: /\b(tieu hoa|da day|dai trang|gan mat)\b/iu },
-  { name: "Da liễu", pattern: /\b(da lieu)\b/iu },
-  { name: "Tai Mũi Họng", pattern: /\b(tai mui hong|tmh)\b/iu },
+  { name: "Hô hấp", pattern: /\b(ho hap|phoi|phe quan|hen suyen|kham ho|bi ho|ho khan|ho keo dai|ho co dom|benh ho|kho tho)\b/iu },
+  { name: "Tim mạch", pattern: /\b(tim mach|benh tim|dau tim|kham tim|nhip tim|tim dap|bac si tim|chuyen khoa tim|huyet ap)\b/iu },
+  { name: "Thần kinh", pattern: /\b(than kinh|kham than kinh|tien dinh|dau dau(?!\s+goi)|chong mat|mat ngu|roi loan giac ngu|dong kinh)\b/iu },
+  { name: "Tiêu hóa", pattern: /\b(tieu hoa|kham tieu hoa|da day|kham da day|dai trang|gan mat|kham bung|dau bung|trao nguoc)\b/iu },
+  {
+    name: "Da liễu",
+    pattern: /\b(da lieu|kham da|bac si da|benh da|chuyen khoa da|viem da|nam da|ngua da|di ung da|noi man|me day|benh cham|mun trung ca)\b/iu,
+    accentedPattern: /(^|\s)(chàm|mụn|nấm da|khám da)(\s|$|[.,!?])/iu,
+  },
+  { name: "Tai Mũi Họng", pattern: /\b(tai mui hong|tmh|kham tai|kham mui|kham hong|viem hong|viem xoang|dau hong|amidan|nghet mui)\b/iu },
   { name: "Nhi khoa", pattern: /\b(nhi khoa|kham nhi|tre em)\b/iu },
   { name: "Sản phụ khoa", pattern: /\b(san phu khoa|san khoa|phu khoa|thai san)\b/iu },
-  { name: "Cơ xương khớp", pattern: /\b(co xuong khop|xuong khop|chan thuong chinh hinh|khop)\b/iu },
-  { name: "Mắt", pattern: /\b(nhan khoa|kham mat|mat)\b/iu },
+  { name: "Xương khớp", pattern: /\b(co xuong khop|xuong khop|chan thuong chinh hinh|kham xuong|kham khop|dau khop|dau goi|cot song|thoat vi|khop)\b/iu },
+  {
+    name: "Mắt",
+    pattern: /\b(nhan khoa|kham mat|chuyen khoa mat|dau mat|mo mat|do mat|ngua mat)\b/iu,
+    accentedPattern: /(^|\s)(mắt|bác sĩ mắt)(\s|$|[.,!?])/iu,
+  },
   { name: "Răng Hàm Mặt", pattern: /\b(rang ham mat|nha khoa|kham rang)\b/iu },
   { name: "Nội tiết", pattern: /\b(noi tiet|tieu duong|dai thao duong|tuyen giap)\b/iu },
   { name: "Tiết niệu", pattern: /\b(tiet nieu|nam khoa|kham than|than tiet nieu)\b/iu },
@@ -194,10 +202,11 @@ const DIRECTORY_SPECIALTY_PATTERNS = [
 ];
 
 export function extractSpecialtyFromMessage(message) {
-  const folded = foldVietnameseText(message);
+  const raw = String(message || "");
+  const folded = foldVietnameseText(raw);
   if (!folded) return null;
   for (const entry of DIRECTORY_SPECIALTY_PATTERNS) {
-    if (entry.pattern.test(folded)) {
+    if (entry.pattern.test(folded) || (entry.accentedPattern && entry.accentedPattern.test(raw))) {
       return entry.name;
     }
   }
@@ -400,25 +409,51 @@ export function enrichActionsFromTools(baseActions = [], toolOutputs = []) {
   for (const output of toolOutputs) {
     if (!output || output.status !== "EXECUTED" || !output.data) continue;
 
-    if (output.tool === "search_directory" && output.data.entityType === "DOCTOR" && Array.isArray(output.data.items) && output.data.items[0]?.id) {
-      const topDoc = output.data.items[0];
-      const docUrl = `/doctors/${topDoc.id}`;
-      if (isSafePatientActionUrl(docUrl)) {
+    if (output.tool === "search_directory" && output.data.entityType === "DOCTOR" && Array.isArray(output.data.items) && output.data.items.length > 0) {
+      const validDoctors = output.data.items
+        .filter((doc) => doc?.id && doc?.name && isSafePatientActionUrl(`/doctors/${doc.id}`))
+        .slice(0, 3);
+      if (validDoctors.length > 0) {
+        const topDoc = validDoctors[0];
         const bookingIdx = actions.findIndex((a) => a.type === "BOOKING");
         if (bookingIdx >= 0) {
           actions[bookingIdx] = {
             ...actions[bookingIdx],
             label: `Đặt khám với ${topDoc.name}`,
-            url: docUrl,
+            url: `/doctors/${topDoc.id}`,
           };
-        } else if (output.data.items.length === 1) {
-          const dirIdx = actions.findIndex((a) => a.type === "DOCTORS");
+        }
+        const doctorActions = validDoctors.map((doc) => {
+          const slot = doc.nextAvailableSlot;
+          const slotText = !slot
+            ? null
+            : typeof slot === "string"
+              ? slot
+              : [slot.date, slot.start_time && slot.end_time ? `${slot.start_time}–${slot.end_time}` : slot.start_time]
+                  .filter(Boolean)
+                  .join(" ");
+          return {
+            id: `doctor-${doc.id}`,
+            type: "DOCTORS",
+            label: doc.name,
+            description: [doc.specialty, doc.clinicName, slotText ? `Lịch gần nhất: ${slotText}` : null]
+              .filter(Boolean)
+              .join(" · ") || "Xem hồ sơ & đặt lịch khám",
+            url: `/doctors/${doc.id}`,
+          };
+        });
+
+        if (bookingIdx >= 0) {
+          // Put remaining matched doctors right after the upgraded booking action.
+          const extraDoctors = doctorActions.slice(1);
+          actions.splice(bookingIdx + 1, 0, ...extraDoctors);
+        } else {
+          // Put all matched doctor links before the generic /doctors button.
+          const dirIdx = actions.findIndex((a) => a.type === "DOCTORS" && a.url === "/doctors");
           if (dirIdx >= 0) {
-            actions[dirIdx] = {
-              ...actions[dirIdx],
-              label: `Xem hồ sơ & lịch ${topDoc.name}`,
-              url: docUrl,
-            };
+            actions.splice(dirIdx, 0, ...doctorActions);
+          } else {
+            actions.unshift(...doctorActions);
           }
         }
       }

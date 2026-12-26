@@ -15,6 +15,7 @@
     "db:bootstrap:roles": "node scripts/bootstrap-roles.js",
     "db:create-admin": "node scripts/create-admin.js",
     "db:seed:doctors": "node scripts/seed-doctors.js",
+    "db:seed:schedules": "node scripts/seed-schedules.js",
     "db:seed:medicines": "node scripts/seed-medicines.js",
     "db:prepare": "npm run db:migrate:deploy && npm run db:generate"
   },

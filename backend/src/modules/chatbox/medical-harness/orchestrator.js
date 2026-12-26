@@ -521,7 +521,14 @@ export class MedicalHarnessOrchestrator {
       )) {
         baseActions = [PATIENT_ACTION_CATALOG.BOOK_APPOINTMENT];
       }
-      const actions = enrichActionsFromTools(baseActions, toolOutputs);
+      const actionsToolOutputs = effectiveSpecialty
+        ? toolOutputs.map((t) => (
+            t?.tool === "search_directory" && t?.data?.entityType === "DOCTOR"
+              ? { ...t, data: { ...t.data, items: matchedDoctors } }
+              : t
+          ))
+        : toolOutputs;
+      const actions = enrichActionsFromTools(baseActions, actionsToolOutputs);
 
       // Conversation memory sliding window + historical separation.
       const memory = buildSlidingMemory({

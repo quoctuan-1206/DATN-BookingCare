@@ -1,7 +1,7 @@
 import { foldVietnameseText } from "../utils/text-normalizer.js";
 
 const SYMPTOM_PATTERNS = [
-  { key: "đau đầu", regex: /\b(dau dau|nhuc dau|headache|migraine)\b/i },
+  { key: "đau đầu", regex: /\b(dau dau(?!\s+goi)|nhuc dau|headache|migraine)\b/i },
   { key: "đau nửa đầu", regex: /\b(dau nua dau)\b/i },
   { key: "đau họng", regex: /\b(dau hong|rat hong|sore throat)\b/i },
   { key: "sốt nhẹ", regex: /\b(sot nhe|mild fever|low[- ]grade fever)\b/i },

@@ -12,6 +12,7 @@ import { buildEmergencyResponse } from "./guardrails/emergency-detector.js";
 import { validateMedicalOutput, buildSafeMedicalFallback } from "./guardrails/output-guardrail.js";
 import { buildIsolatedMessages } from "./prompt/prompt-isolator.js";
 import { extractAndMergeSymptoms, recommendSpecialty } from "./conversation/symptom-extractor.js";
+import { routeSpecialtyFromMessage } from "./conversation/specialty-router.js";
 import { planFollowupQuestions } from "./conversation/followup-planner.js";
 import { assessMedicalRisk } from "./conversation/risk-assessor.js";
 import { transitionConversationState } from "./conversation/state-machine.js";
@@ -26,6 +27,18 @@ import {
   enrichActionsFromTools,
   PATIENT_ACTION_CATALOG,
 } from "./navigation/patient-actions.js";
+import { foldVietnameseText } from "./utils/text-normalizer.js";
+
+function matchesRequestedSpecialty(itemSpecialty, targetSpecialty) {
+  if (!targetSpecialty) return true;
+  if (!itemSpecialty) return false;
+  const itemFolded = foldVietnameseText(itemSpecialty);
+  const targets = String(targetSpecialty)
+    .split("/")
+    .map((part) => foldVietnameseText(part))
+    .filter(Boolean);
+  return targets.some((target) => itemFolded.includes(target) || target.includes(itemFolded));
+}
 
 function wantsEndConversation(message) {
   return /^(cảm ơn|cam on|tạm biệt|tam biet|kết thúc|ket thuc|đã hiểu|xong rồi)\b/iu.test(message.trim());
@@ -53,7 +66,29 @@ function buildSystemOrDataFallback({ route, recommendedSpecialty, toolOutputs, a
       lines.push("Hiện chưa tìm thấy bản ghi nào thuộc tài khoản của bạn cho yêu cầu này. Bạn có thể mở trang tương ứng bên dưới để kiểm tra thêm.");
     }
   } else {
-    lines.push("Bạn có thể xem danh sách bác sĩ, phòng khám, chuyên khoa hoặc dịch vụ cận lâm sàng tại lối tắt bên dưới.");
+    const dirOutput = toolOutputs.find((t) => t?.tool === "search_directory" && t?.status === "EXECUTED");
+    const items = Array.isArray(dirOutput?.data?.items) ? dirOutput.data.items : [];
+    const targetSpec = route.requestedSpecialty || recommendedSpecialty || null;
+    if (dirOutput && items.length > 0) {
+      const entityLabel = dirOutput.data.entityType === "DOCTOR"
+        ? "bác sĩ"
+        : dirOutput.data.entityType === "CLINIC"
+          ? "phòng khám"
+          : "chuyên khoa";
+      const specText = targetSpec && dirOutput.data.entityType === "DOCTOR" ? ` chuyên khoa **${targetSpec}**` : "";
+      lines.push(`Mình tìm thấy các ${entityLabel}${specText} phù hợp trên MediUTE:`);
+      lines.push(items.map((item) => {
+        const details = [];
+        if (item.specialty) details.push(item.specialty);
+        if (item.consultationFee != null) details.push(`${Number(item.consultationFee).toLocaleString("vi-VN")}đ`);
+        if (item.address) details.push(item.address);
+        return `- **${item.name}**${details.length ? ` (${details.join(" · ")})` : ""}`;
+      }).join("\n"));
+    } else if (dirOutput && targetSpec && dirOutput.data.entityType === "DOCTOR") {
+      lines.push(`Hiện chưa tìm thấy bác sĩ thuộc chuyên khoa **${targetSpec}** trên hệ thống. Bạn có thể mở danh sách bác sĩ bên dưới để xem tất cả bác sĩ đang có lịch.`);
+    } else {
+      lines.push("Bạn có thể xem danh sách bác sĩ, phòng khám, chuyên khoa hoặc dịch vụ cận lâm sàng tại lối tắt bên dưới.");
+    }
   }
   if (actions.length > 0) {
     lines.push(actions.map((a) => `- **${a.label}**${a.description ? `: ${a.description}` : ""}`).join("\n"));
@@ -308,13 +343,18 @@ export class MedicalHarnessOrchestrator {
       let nextState = conversation?.state || MedicalConversationState.INITIAL;
       let updatedAskedTopics = priorAskedTopics;
 
+      // Layer 2.5 — Extract specialty_code from specialty_routing.yaml (after emergency_rules check).
+      const specialtyRoute = routeSpecialtyFromMessage(message, { bundle: this.bundle });
+
       if (isTriageMode) {
         symptomState = extractAndMergeSymptoms({
           message,
           existingState: conversation?.symptom_state || null,
           lastAskedTopics: priorAskedTopics.slice(-3),
         });
-        recommendedSpecialty = recommendSpecialty(symptomState);
+        recommendedSpecialty = specialtyRoute?.matched && !specialtyRoute.ambiguous
+          ? specialtyRoute.specialtyName
+          : recommendSpecialty(symptomState);
         followupPlan = planFollowupQuestions({
           symptomState,
           askedTopics: priorAskedTopics,
@@ -359,14 +399,22 @@ export class MedicalHarnessOrchestrator {
             }
           }
           if (name === "search_directory" && Array.isArray(result.data?.items)) {
-            const routePrefix = { DOCTOR: "doctors", CLINIC: "clinics", SPECIALTY: "specialties" }[result.data.entityType];
-            if (routePrefix) {
+            const entityType = result.data.entityType;
+            const routePrefix = { DOCTOR: "doctors", CLINIC: "clinics", SPECIALTY: "specialties" }[entityType];
+            const allowDoctorSources = entityType !== "DOCTOR"
+              || route.directoryIntent === "SEARCH_DOCTOR"
+              || (route.wantsBooking && Boolean(args?.specialty))
+              || (isTriageMode && Boolean(args?.specialty));
+            if (routePrefix && allowDoctorSources) {
               for (const item of result.data.items) {
+                if (entityType === "DOCTOR" && !matchesRequestedSpecialty(item.specialty, args?.specialty)) {
+                  continue;
+                }
                 const srcId = `${routePrefix}-${item.id}`;
                 if (!verifiedSources.some((s) => s.id === srcId)) {
                   verifiedSources.push({
                     id: srcId,
-                    type: result.data.entityType,
+                    type: entityType,
                     title: item.name,
                     url: `/${routePrefix}/${item.id}`,
                   });
@@ -392,32 +440,84 @@ export class MedicalHarnessOrchestrator {
         await tryTool(toolName, { limit: 5 });
       }
 
-      // Directory lookup (explicit search OR booking intent with recommended specialty).
+      // Directory lookup (explicit search, booking intent, OR concrete symptom specialty routing).
+      let inferredSpecialtyFromMessage = null;
+      if (!isTriageMode && (route.directoryIntent === "SEARCH_DOCTOR" || route.wantsBooking) && !route.requestedSpecialty) {
+        if (specialtyRoute?.matched && !specialtyRoute.ambiguous) {
+          inferredSpecialtyFromMessage = specialtyRoute.specialtyName;
+        } else {
+          const tempSymptoms = extractAndMergeSymptoms({ message });
+          inferredSpecialtyFromMessage = tempSymptoms.symptoms.length > 0 ? recommendSpecialty(tempSymptoms) : null;
+        }
+      }
+      const effectiveSpecialty = route.requestedSpecialty || inferredSpecialtyFromMessage || recommendedSpecialty || null;
+      const clinicHint = specialtyRoute?.clinicHint || null;
+
+      let directoryResult = null;
       if (route.directoryIntent) {
-        await tryTool("search_directory", {
+        directoryResult = await tryTool("search_directory", {
           intent: route.directoryIntent,
-          specialty: recommendedSpecialty,
+          specialty: effectiveSpecialty,
+          clinicName: clinicHint,
         });
-      } else if (route.wantsBooking && recommendedSpecialty) {
-        await tryTool("search_directory", {
+      } else if (route.wantsBooking && effectiveSpecialty) {
+        directoryResult = await tryTool("search_directory", {
           intent: "SEARCH_DOCTOR",
-          specialty: recommendedSpecialty,
+          specialty: effectiveSpecialty,
+          clinicName: clinicHint,
+        });
+      } else if (isTriageMode && effectiveSpecialty && !specialtyRoute?.ambiguous) {
+        directoryResult = await tryTool("search_directory", {
+          intent: "SEARCH_DOCTOR",
+          specialty: effectiveSpecialty,
+          clinicName: clinicHint,
         });
       }
 
-      if (route.wantsBooking && recommendedSpecialty) {
+      const matchedDoctors = (
+        directoryResult?.status === "EXECUTED"
+        && directoryResult?.data?.entityType === "DOCTOR"
+        && Array.isArray(directoryResult?.data?.items)
+      )
+        ? directoryResult.data.items.filter((item) => matchesRequestedSpecialty(item.specialty, effectiveSpecialty))
+        : [];
+
+      const specialtyRoutingContext = specialtyRoute
+        ? {
+            specialty_code: specialtyRoute.specialtyCode,
+            specialty_name: effectiveSpecialty || specialtyRoute.specialtyName,
+            reason_vi: specialtyRoute.reasonVi,
+            matched: specialtyRoute.matched,
+            ambiguous: specialtyRoute.ambiguous,
+            fallback_to_internal_medicine: specialtyRoute.fallbackToDefault,
+            candidate_specialties: specialtyRoute.candidateSpecialties.map((s) => ({
+              specialty_code: s.specialtyCode,
+              name_vi: s.nameVi,
+            })),
+            clarify_question_vi: specialtyRoute.clarifyQuestionVi,
+            clinic_filter: clinicHint,
+            has_doctors: matchedDoctors.length > 0,
+            doctors: matchedDoctors.slice(0, 3),
+          }
+        : null;
+
+      if (route.wantsBooking && effectiveSpecialty) {
         await tryTool("request_appointment_booking", {
-          specialty: recommendedSpecialty,
+          specialty: effectiveSpecialty,
           reason: symptomState?.chief_complaint || message.slice(0, 120),
           preferredDate: null,
         }, { approved: false });
       }
+
+      // Temporarily hide reference citations from responses (verifiedSources kept internally for LLM/guardrail).
+      const finalSources = [];
 
       // Build safe, enriched navigation actions for ALL patient operations.
       let baseActions = route.actions;
       if (isTriageMode && baseActions.length === 0 && (
         riskAssessment.riskLevel === MedicalRiskLevel.NON_URGENT
         || riskAssessment.riskLevel === MedicalRiskLevel.URGENT
+        || matchedDoctors.length > 0
       )) {
         baseActions = [PATIENT_ACTION_CATALOG.BOOK_APPOINTMENT];
       }
@@ -448,6 +548,7 @@ export class MedicalHarnessOrchestrator {
           verifiedSources,
           actions,
           toolOutputs,
+          specialtyRouting: specialtyRoutingContext,
         },
         bundle: this.bundle,
       });
@@ -472,34 +573,28 @@ export class MedicalHarnessOrchestrator {
         loop.recordTokens(llmResponse?.usage?.totalTokens || 0);
       } catch (error) {
         const isLoopLimit = error instanceof LoopLimitError;
-        const fallbackBody = isTriageMode
-          ? buildSafeMedicalFallback({
-              riskLevel: riskAssessment.riskLevel,
-              symptomState,
-              followupQuestions: followupPlan.questions,
-              recommendedSpecialty,
-              bundle: this.bundle,
-            })
-          : buildSystemOrDataFallback({
-              route,
-              recommendedSpecialty,
-              toolOutputs,
-              actions,
-            });
         const prefix = isLoopLimit
           ? this.bundle.policy.fallback_messages_vi.max_iterations
           : this.bundle.policy.fallback_messages_vi.provider_unavailable;
+        const text = isTriageMode
+          ? prefix
+          : buildSystemOrDataFallback({
+              route,
+              recommendedSpecialty: effectiveSpecialty,
+              toolOutputs,
+              actions,
+            });
 
         return finish({
           intent: MedicalIntent.IN_SCOPE,
           mode: route.lane,
           state: nextState,
           riskLevel: isTriageMode ? riskAssessment.riskLevel : MedicalRiskLevel.INSUFFICIENT_INFORMATION,
-          text: isTriageMode ? `${prefix}\n\n${fallbackBody}` : fallbackBody,
-          requiresFollowup: isTriageMode && followupPlan.questions.length > 0,
-          followupQuestions: isTriageMode ? followupPlan.questions : [],
-          disclaimer: responseDisclaimer,
-          sources: verifiedSources,
+          text,
+          requiresFollowup: false,
+          followupQuestions: [],
+          disclaimer: null,
+          sources: finalSources,
           actions,
           recommendedSpecialty,
           symptomState,
@@ -539,7 +634,7 @@ export class MedicalHarnessOrchestrator {
         requiresFollowup: isTriageMode && followupPlan.questions.length > 0,
         followupQuestions: isTriageMode ? followupPlan.questions : [],
         disclaimer: responseDisclaimer,
-        sources: verifiedSources,
+        sources: finalSources,
         actions,
         recommendedSpecialty,
         symptomState,

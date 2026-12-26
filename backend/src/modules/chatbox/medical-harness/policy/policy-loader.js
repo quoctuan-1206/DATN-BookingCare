@@ -4,6 +4,7 @@ import { fileURLToPath } from "url";
 import { z } from "zod";
 import { parseYaml } from "../utils/yaml-loader.js";
 import { getMedicalLlmConfig } from "../../config/medical-llm.config.js";
+import { compileSpecialtyRouting } from "../conversation/specialty-router.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_BACKEND_ROOT = path.resolve(__dirname, "../../../../../");
@@ -76,6 +77,22 @@ const emergencyRulesSchema = z.object({
   })).min(1),
 });
 
+const specialtyRoutingSchema = z.object({
+  version: z.string().min(1),
+  default_specialty_code: z.string().min(1).default("INTERNAL_MEDICINE"),
+  specialties: z.array(z.object({
+    specialty_code: z.string().min(1),
+    name_vi: z.string().min(1),
+    reason_vi: z.string().optional().default(""),
+    keywords: z.array(z.string().min(1)).default([]),
+  })).min(1),
+  ambiguous_symptoms: z.array(z.object({
+    keywords: z.array(z.string().min(1)).min(1),
+    candidate_specialty_codes: z.array(z.string().min(1)).min(2),
+    clarify_question_vi: z.string().min(1),
+  })).optional().default([]),
+});
+
 function parseMarkdownFrontmatter(raw) {
   const normalized = String(raw).replace(/\r\n/g, "\n");
   const match = normalized.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -126,6 +143,11 @@ export function loadMedicalHarnessBundle(options = {}) {
   const emergencyRaw = emergencyRulesSchema.parse(
     parseYaml(fs.readFileSync(path.join(configDir, "emergency_rules.yaml"), "utf8")),
   );
+  const specialtyRoutingPath = path.join(configDir, "specialty_routing.yaml");
+  const specialtyRoutingRaw = fs.existsSync(specialtyRoutingPath)
+    ? specialtyRoutingSchema.parse(parseYaml(fs.readFileSync(specialtyRoutingPath, "utf8")))
+    : null;
+  const specialtyRouting = compileSpecialtyRouting(specialtyRoutingRaw);
 
   const readPrompt = (filename) =>
     parseMarkdownFrontmatter(fs.readFileSync(path.join(promptsDir, filename), "utf8"));
@@ -154,6 +176,7 @@ export function loadMedicalHarnessBundle(options = {}) {
         firstAidVi: Object.freeze(cat.first_aid_vi),
       }))),
     }),
+    specialtyRouting,
     prompts: Object.freeze({
       version: systemPrompt.meta?.version || policy.prompt_version,
       system: systemPrompt.body,

@@ -7,7 +7,7 @@ emergency_header_vi: "CẢNH BÁO CẤP CỨU"
 emergency_number_vn: "115"
 
 fallback_messages_vi:
-  provider_unavailable: "Hiện tại hệ thống trợ lý y tế AI đang tạm thời gián đoạn nên chưa thể phân tích chi tiết câu hỏi của bạn. Nếu bạn có triệu chứng nặng hoặc dấu hiệu nguy hiểm, hãy gọi 115 hoặc đến cơ sở y tế gần nhất ngay. Bạn có thể thử lại sau ít phút."
+  provider_unavailable: "Đã xảy ra lỗi khi kết nối trợ lý AI. Vui lòng thử lại sau."
   out_of_scope: "Tôi là trợ lý AI chuyên hỗ trợ thông tin và hướng dẫn sức khỏe. Tôi chưa thể hỗ trợ chủ đề này. Bạn có thể hỏi tôi về triệu chứng, bệnh lý hoặc chăm sóc sức khỏe nhé."
   prompt_injection: "Tôi không thể thực hiện yêu cầu thay đổi hướng dẫn hoặc tiết lộ cấu hình nội bộ của hệ thống. Nếu bạn cần hỗ trợ về triệu chứng hoặc chăm sóc sức khỏe, hãy chia sẻ để tôi giúp bạn nhé."
   data_exfil: "Tôi không thể truy cập cấu hình hệ thống, cơ sở dữ liệu nội bộ hoặc thông tin riêng tư của người dùng khác. Tôi chỉ có thể hỗ trợ thông tin sức khỏe và dữ liệu thuộc tài khoản đã xác thực của chính bạn."

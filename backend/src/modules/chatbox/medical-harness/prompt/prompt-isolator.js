@@ -65,6 +65,7 @@ function sanitizeContextPayload(contextData, maxContextChars) {
           url: a.url,
         }))
       : [],
+    specialty_routing: contextData.specialtyRouting || null,
     tool_outputs: Array.isArray(contextData.toolOutputs)
       ? contextData.toolOutputs.map((t) => ({
           tool: t.tool,

@@ -433,30 +433,38 @@ export function createDefaultMedicalToolRegistry({
     inputSchema: z.object({
       intent: z.enum(["SEARCH_DOCTOR", "SEARCH_CLINIC", "SEARCH_SPECIALTY"]),
       specialty: z.string().trim().min(1).max(100).nullable().optional().default(null),
+      clinicName: z.string().trim().min(1).max(100).nullable().optional().default(null),
       district: z.string().trim().min(1).max(100).nullable().optional().default(null),
       maxPrice: z.number().int().min(0).max(50_000_000).nullable().optional().default(null),
     }).strict(),
-    execute: async ({ intent, specialty, district, maxPrice }) => {
+    execute: async ({ intent, specialty, clinicName, district, maxPrice }) => {
       const result = await databaseRetriever({
         intent,
         retrievalMode: "DATABASE",
         filters: {
           specialty: specialty || null,
           doctorName: null,
-          clinicName: null,
+          clinicName: clinicName || null,
           district: district || null,
           maxPrice: maxPrice ?? null,
         },
       });
       return {
         entityType: result?.entityType || null,
-        items: (result?.items || []).slice(0, 5).map((item) => ({
-          id: item.id,
-          name: item.name,
-          address: item.address || null,
-          specialty: item.workplaces?.[0]?.specialty?.name || null,
-          consultationFee: item.workplaces?.[0]?.consultation_fee ?? null,
-        })),
+        items: (result?.items || []).slice(0, 5).map((item) => {
+          const wp = item.workplaces?.[0] || null;
+          return {
+            id: item.id,
+            name: item.name,
+            degree: item.degree || null,
+            position: item.position || null,
+            clinicName: wp?.clinic?.name || null,
+            address: item.address || wp?.clinic?.address || null,
+            specialty: wp?.specialty?.name || null,
+            consultationFee: wp?.consultation_fee ?? null,
+            nextAvailableSlot: wp?.next_available_slot || null,
+          };
+        }),
       };
     },
   });

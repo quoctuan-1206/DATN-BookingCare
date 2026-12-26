@@ -174,6 +174,36 @@ function addUniqueTool(list, toolName) {
   if (!list.includes(toolName)) list.push(toolName);
 }
 
+const DIRECTORY_SPECIALTY_PATTERNS = [
+  { name: "Hô hấp", pattern: /\b(ho hap|phoi|phe quan|hen suyen)\b/iu },
+  { name: "Tim mạch", pattern: /\b(tim mach|tim|huyet ap)\b/iu },
+  { name: "Thần kinh", pattern: /\b(than kinh)\b/iu },
+  { name: "Tiêu hóa", pattern: /\b(tieu hoa|da day|dai trang|gan mat)\b/iu },
+  { name: "Da liễu", pattern: /\b(da lieu)\b/iu },
+  { name: "Tai Mũi Họng", pattern: /\b(tai mui hong|tmh)\b/iu },
+  { name: "Nhi khoa", pattern: /\b(nhi khoa|kham nhi|tre em)\b/iu },
+  { name: "Sản phụ khoa", pattern: /\b(san phu khoa|san khoa|phu khoa|thai san)\b/iu },
+  { name: "Cơ xương khớp", pattern: /\b(co xuong khop|xuong khop|chan thuong chinh hinh|khop)\b/iu },
+  { name: "Mắt", pattern: /\b(nhan khoa|kham mat|mat)\b/iu },
+  { name: "Răng Hàm Mặt", pattern: /\b(rang ham mat|nha khoa|kham rang)\b/iu },
+  { name: "Nội tiết", pattern: /\b(noi tiet|tieu duong|dai thao duong|tuyen giap)\b/iu },
+  { name: "Tiết niệu", pattern: /\b(tiet nieu|nam khoa|kham than|than tiet nieu)\b/iu },
+  { name: "Tâm thần", pattern: /\b(tam than|tam ly)\b/iu },
+  { name: "Ung bướu", pattern: /\b(ung buou|ung thu)\b/iu },
+  { name: "Nội tổng quát", pattern: /\b(noi tong quat|da khoa|noi khoa)\b/iu },
+];
+
+export function extractSpecialtyFromMessage(message) {
+  const folded = foldVietnameseText(message);
+  if (!folded) return null;
+  for (const entry of DIRECTORY_SPECIALTY_PATTERNS) {
+    if (entry.pattern.test(folded)) {
+      return entry.name;
+    }
+  }
+  return null;
+}
+
 /**
  * Deterministic router that separates:
  *   - SYSTEM_SUPPORT: how-to / navigation / booking / account / payments / actions
@@ -297,7 +327,7 @@ export function routePatientMessage(message, { hasActiveConversation = false } =
   }
 
   // 11. Directory lookup (doctors / clinics / specialties)
-  const asksDoctorDir = /(tim bac si|bac si nao|danh sach bac si|chon bac si|xem bac si|goi y bac si|bac si chuyen khoa|find a doctor|lich lam viec bac si)/iu.test(folded);
+  const asksDoctorDir = /(tim bac si|bac si nao|danh sach bac si|chon bac si|xem bac si|goi y bac si|bac si chuyen khoa|find a doctor|lich lam viec bac si|thong tin (?:ve )?bac si|ho so bac si|chi tiet bac si|gioi thieu bac si|xem lich bac si|dat (?:kham|lich) (?:voi )?bac si)/iu.test(folded);
   const asksClinicDir = /(tim phong kham|phong kham nao|co so y te|danh sach phong kham|chi nhanh|dia chi phong kham|kham o dau|find a clinic)/iu.test(folded);
   const asksSpecialtyDir = /(chuyen khoa nao|danh sach chuyen khoa|co nhung chuyen khoa|cac chuyen khoa|find a specialty)/iu.test(folded);
   if (asksDoctorDir) {
@@ -343,10 +373,15 @@ export function routePatientMessage(message, { hasActiveConversation = false } =
     // No special override; standard triage handles it.
   }
 
+  const requestedSpecialty = (directoryIntent || wantsBooking)
+    ? extractSpecialtyFromMessage(message)
+    : null;
+
   return {
     lane,
     personalTools,
     directoryIntent,
+    requestedSpecialty,
     wantsBooking,
     wantsClinicalBooking,
     includeGuides: lane === "SYSTEM_SUPPORT" || lane === "PERSONAL_DATA" || lane === "DIRECTORY",
@@ -367,14 +402,25 @@ export function enrichActionsFromTools(baseActions = [], toolOutputs = []) {
 
     if (output.tool === "search_directory" && output.data.entityType === "DOCTOR" && Array.isArray(output.data.items) && output.data.items[0]?.id) {
       const topDoc = output.data.items[0];
-      const bookingIdx = actions.findIndex((a) => a.type === "BOOKING");
       const docUrl = `/doctors/${topDoc.id}`;
-      if (bookingIdx >= 0 && isSafePatientActionUrl(docUrl)) {
-        actions[bookingIdx] = {
-          ...actions[bookingIdx],
-          label: `Đặt khám với ${topDoc.name}`,
-          url: docUrl,
-        };
+      if (isSafePatientActionUrl(docUrl)) {
+        const bookingIdx = actions.findIndex((a) => a.type === "BOOKING");
+        if (bookingIdx >= 0) {
+          actions[bookingIdx] = {
+            ...actions[bookingIdx],
+            label: `Đặt khám với ${topDoc.name}`,
+            url: docUrl,
+          };
+        } else if (output.data.items.length === 1) {
+          const dirIdx = actions.findIndex((a) => a.type === "DOCTORS");
+          if (dirIdx >= 0) {
+            actions[dirIdx] = {
+              ...actions[dirIdx],
+              label: `Xem hồ sơ & lịch ${topDoc.name}`,
+              url: docUrl,
+            };
+          }
+        }
       }
     }
 

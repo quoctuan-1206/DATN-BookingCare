@@ -14,6 +14,41 @@ function displayName(user, degree = null) {
   return [degree, name].filter(Boolean).join(" ");
 }
 
+function formatSlotDate(value) {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  const str = String(value);
+  return /^\d{4}-\d{2}-\d{2}/.test(str) ? str.slice(0, 10) : str;
+}
+
+function formatSlotTime(value) {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(11, 16);
+  }
+  const str = String(value);
+  const timeMatch = str.match(/(\d{2}:\d{2})/);
+  return timeMatch ? timeMatch[1] : str;
+}
+
+function pickNextAvailableSlot(schedules = []) {
+  if (!Array.isArray(schedules)) return null;
+  for (const s of schedules) {
+    const maxPatients = Number(s?.max_patients ?? 0);
+    const bookedPatients = Number(s?.booked_patients ?? 0);
+    if (maxPatients > 0 && bookedPatients >= maxPatients) continue;
+    return {
+      date: formatSlotDate(s.work_date),
+      start_time: formatSlotTime(s.start_time),
+      end_time: formatSlotTime(s.end_time),
+      consultation_type: s.consultation_type || null,
+    };
+  }
+  return null;
+}
+
 export function mapDoctorItem(user) {
   const profile = user.doctor_profiles;
   const workplaces = (profile?.doctor_workplaces || []).map((workplace) => {
@@ -31,6 +66,7 @@ export function mapDoctorItem(user) {
       },
       consultation_fee: numeric(fee, 0),
       room: workplace.room || null,
+      next_available_slot: pickNextAvailableSlot(workplace.schedules),
     };
   });
 

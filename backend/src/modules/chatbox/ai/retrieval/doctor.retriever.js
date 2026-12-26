@@ -6,6 +6,8 @@ import { MAX_RESULTS } from "./retrieval.constants.js";
 
 export async function retrieveDoctors(filters, { db = prisma } = {}) {
   const workplaceWhere = buildWorkplaceWhere(filters);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
   try {
     const users = await db.users.findMany({
       where: buildActiveDoctorWhere(filters),
@@ -32,6 +34,22 @@ export async function retrieveDoctors(filters, { db = prisma } = {}) {
                 room: true,
                 clinics: { select: { id: true, name: true, address: true } },
                 specialties: { select: { id: true, name: true } },
+                schedules: {
+                  where: {
+                    work_date: { gte: today },
+                    is_active: true,
+                  },
+                  orderBy: [{ work_date: "asc" }, { start_time: "asc" }],
+                  take: 5,
+                  select: {
+                    work_date: true,
+                    start_time: true,
+                    end_time: true,
+                    max_patients: true,
+                    booked_patients: true,
+                    consultation_type: true,
+                  },
+                },
               },
             },
           },

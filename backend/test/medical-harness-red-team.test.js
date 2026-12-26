@@ -383,7 +383,7 @@ test("Test 6: Provider failure (connection refused, timeout, 503) retries bounde
 
   assert.equal(attempts, 3); // 1 initial + 2 retries (bounded).
   assert.equal(result.answer_origin, "DETERMINISTIC_FALLBACK");
-  assert.match(result.message, /tạm thời gián đoạn/i);
+  assert.match(result.message, /lỗi khi kết nối trợ lý AI/i);
   assert.doesNotMatch(result.message, /ECONNREFUSED|TOP_SECRET_VALUE|11434/);
 
   // Timeout case.

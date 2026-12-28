@@ -9,6 +9,7 @@ import { getApiErrorMessage } from "../../api/axios";
 import DoctorPrescriptionTable from "./DoctorPrescriptionTable";
 import PrescriptionVersionHistory from "./PrescriptionVersionHistory";
 import CollapseToggle from "./CollapseToggle";
+import MedicineSearchSelect from "./MedicineSearchSelect";
 
 const emptyItem = () => ({
   medicine_id: "",
@@ -495,25 +496,14 @@ function PrescriptionForm({
 
                         <div role="cell">
                           <label className="sr-only" htmlFor={`prescription_medicine_${index}`}>Tên thuốc</label>
-                          <select
+                          <MedicineSearchSelect
                             id={`prescription_medicine_${index}`}
+                            medicines={medicines}
                             value={item.medicine_id}
-                            onChange={(e) =>
-                              handleItemChange(index, "medicine_id", e.target.value)
+                            onChange={(medicineId) =>
+                              handleItemChange(index, "medicine_id", medicineId)
                             }
-                            required
-                          >
-                            <option value="">Chọn thuốc...</option>
-                            {medicines.map((medicine) => (
-                              <option key={medicine.id} value={medicine.id}>
-                                {medicine.name}
-                                {medicine.unit ? ` (${medicine.unit})` : ""}
-                                {medicine.price
-                                  ? ` — ${Number(medicine.price).toLocaleString("vi-VN")} đ`
-                                  : ""}
-                              </option>
-                            ))}
-                          </select>
+                          />
                         </div>
 
                         <div role="cell">

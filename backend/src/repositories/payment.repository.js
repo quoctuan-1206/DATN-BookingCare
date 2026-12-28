@@ -219,13 +219,13 @@ class PaymentRepository {
         c.name AS clinic_name,
         CAST(i.amount AS DOUBLE PRECISION) AS amount,
         'VND' AS currency,
-        i.payment_method AS payment_method,
+        i.payment_method::text AS payment_method,
         CASE
-          WHEN i.payment_status IN ('PAID', 'REFUNDED') THEN i.payment_status
+          WHEN i.payment_status::text IN ('PAID', 'REFUNDED') THEN i.payment_status::text
           WHEN i.payment_status IS NULL THEN 'UNPAID'
-          WHEN a.status = 'CANCELLED' THEN 'EXPIRED'
+          WHEN a.status::text = 'CANCELLED' THEN 'EXPIRED'
           WHEN i.payment_expires_at IS NOT NULL AND i.payment_expires_at <= ${now} THEN 'EXPIRED'
-          ELSE i.payment_status
+          ELSE i.payment_status::text
         END AS payment_status,
         i.transaction_id AS transaction_id,
         i.vnp_txn_ref AS vnp_txn_ref,
@@ -233,8 +233,8 @@ class PaymentRepository {
         i.payment_expires_at AS expires_at,
         i.created_at AS created_at,
         COALESCE(i.appointment_id, a.id) AS appointment_id,
-        NULL AS order_id,
-        NULL AS service_type
+        NULL::integer AS order_id,
+        NULL::text AS service_type
       FROM invoices i
       LEFT JOIN appointments a ON a.id = i.appointment_id
       LEFT JOIN patient_profiles pp ON pp.id = a.patient_profile_id
@@ -257,13 +257,13 @@ class PaymentRepository {
         c.name AS clinic_name,
         CAST(lo.payment_amount AS DOUBLE PRECISION) AS amount,
         'VND' AS currency,
-        lo.payment_method AS payment_method,
+        lo.payment_method::text AS payment_method,
         CASE
-          WHEN lo.payment_status IN ('PAID', 'REFUNDED') THEN lo.payment_status
+          WHEN lo.payment_status::text IN ('PAID', 'REFUNDED') THEN lo.payment_status::text
           WHEN lo.payment_status IS NULL THEN 'UNPAID'
-          WHEN lo.status = 'CANCELLED' THEN 'EXPIRED'
+          WHEN lo.status::text = 'CANCELLED' THEN 'EXPIRED'
           WHEN lo.payment_expires_at IS NOT NULL AND lo.payment_expires_at <= ${now} THEN 'EXPIRED'
-          ELSE lo.payment_status
+          ELSE lo.payment_status::text
         END AS payment_status,
         lo.transaction_id AS transaction_id,
         lo.vnp_txn_ref AS vnp_txn_ref,
@@ -272,7 +272,7 @@ class PaymentRepository {
         lo.ordered_at AS created_at,
         lo.appointment_id AS appointment_id,
         lo.id AS order_id,
-        lo.service_type AS service_type
+        lo.service_type::text AS service_type
       FROM lab_orders lo
       LEFT JOIN patient_profiles pp ON pp.id = lo.patient_id
       LEFT JOIN users u ON u.id = pp.account_id

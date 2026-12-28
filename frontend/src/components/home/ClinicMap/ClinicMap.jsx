@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  ChevronDown,
   CircleAlert,
   ExternalLink,
   MapPin,
@@ -68,30 +69,32 @@ function ClinicMap({
         </div>
       ) : (
         <>
-          <div
-            className="home-clinic-map__choices"
-            role="group"
-            aria-label="Chọn cơ sở y tế"
-          >
-            {clinics.map((clinic) => {
-              const isActive =
-                String(clinic.id) === String(selectedClinic?.id);
-              return (
-                <button
-                  key={clinic.id}
-                  type="button"
-                  className={`home-clinic-map__choice${
-                    isActive ? " is-active" : ""
-                  }`}
-                  aria-pressed={isActive}
-                  title={clinic.name}
-                  onClick={() => setSelectedClinicId(String(clinic.id))}
-                >
-                  <MapPin size={13} aria-hidden="true" />
-                  <span>{clinic.name}</span>
-                </button>
-              );
-            })}
+          <div className="home-clinic-map__selector">
+            <label className="sr-only" htmlFor="home-clinic-map-select">
+              Chọn cơ sở y tế
+            </label>
+            <MapPin
+              size={15}
+              className="home-clinic-map__selector-icon"
+              aria-hidden="true"
+            />
+            <select
+              id="home-clinic-map-select"
+              className="home-clinic-map__select"
+              value={String(selectedClinic?.id || "")}
+              onChange={(event) => setSelectedClinicId(event.target.value)}
+            >
+              {clinics.map((clinic) => (
+                <option key={clinic.id} value={String(clinic.id)}>
+                  {clinic.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={16}
+              className="home-clinic-map__selector-arrow"
+              aria-hidden="true"
+            />
           </div>
 
           {hasAddress && mapUrl ? (

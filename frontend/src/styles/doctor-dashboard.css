@@ -2284,3 +2284,361 @@
 .prescription-history .doctor-prescription-detail {
     margin-top: 9px;
 }
+
+/*==================================================
+        DOCTOR PREVIOUS VISITS (HISTORY)
+==================================================*/
+
+.doctor-prev-visits-card {
+    margin-top: 20px;
+}
+
+.doctor-prev-visits-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    margin-left: 8px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: #e6f4f1;
+    color: #0f766e;
+    font-size: 12px;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.doctor-prev-visits-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.doctor-prev-visit-item {
+    border: 1px solid #d9e8e5;
+    border-radius: 12px;
+    background: #ffffff;
+    overflow: hidden;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.doctor-prev-visit-item.is-expanded {
+    border-color: #0f766e;
+    box-shadow: 0 4px 14px rgba(15, 118, 110, 0.08);
+}
+
+.doctor-prev-visit-summary {
+    width: 100%;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border: none;
+    background: #fafdfd;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.doctor-prev-visit-summary:hover {
+    background: #f1f8f7;
+}
+
+.doctor-prev-visit-summary-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.doctor-prev-visit-top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.doctor-prev-visit-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f4c46;
+}
+
+.doctor-prev-visit-code {
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.doctor-prev-visit-owner {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.doctor-prev-visit-owner.is-self {
+    background: #e6f4f1;
+    color: #0f766e;
+}
+
+.doctor-prev-visit-diagnosis {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 14px;
+    color: #1e293b;
+}
+
+.doctor-prev-visit-icd {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.doctor-prev-visit-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.doctor-prev-visit-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.doctor-prev-visit-chevron {
+    flex-shrink: 0;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+}
+
+.doctor-prev-visit-body {
+    padding: 16px;
+    border-top: 1px solid #e4efed;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    background: #ffffff;
+}
+
+.doctor-prev-visit-section {
+    padding: 12px 14px;
+    border: 1px solid #e6efed;
+    border-radius: 10px;
+    background: #fbfdfd;
+}
+
+.doctor-prev-visit-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.doctor-prev-visit-section-head h5 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f4c46;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.doctor-prev-visit-tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #e6f4f1;
+    color: #0f766e;
+}
+
+.doctor-prev-visit-vitals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.doctor-prev-visit-vital {
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: #f0f9f8;
+    border: 1px solid #d7ece8;
+    font-size: 12px;
+    color: #0f4c46;
+}
+
+.doctor-prev-visit-vital small {
+    color: #5b7874;
+    font-size: 11px;
+}
+
+.doctor-prev-visit-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px 16px;
+}
+
+.doctor-prev-visit-field span {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 3px;
+}
+
+.doctor-prev-visit-field p {
+    margin: 0;
+    font-size: 13px;
+    color: #1e293b;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+
+.doctor-prev-visit-muted {
+    margin: 0;
+    font-size: 13px;
+    color: #64748b;
+}
+
+.doctor-prev-visit-note {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: #475569;
+}
+
+.doctor-prev-visit-addenda {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed #d3e5e2;
+}
+
+.doctor-prev-visit-addenda h6 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #0f4c46;
+}
+
+.doctor-prev-visit-addenda ul {
+    margin: 0;
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.doctor-prev-visit-addenda li p {
+    margin: 0;
+    font-size: 13px;
+    color: #1e293b;
+}
+
+.doctor-prev-visit-addenda li small {
+    color: #64748b;
+    font-size: 11px;
+}
+
+.doctor-prev-visit-rx-wrap {
+    overflow-x: auto;
+}
+
+.doctor-prev-visit-rx-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.doctor-prev-visit-rx-table th,
+.doctor-prev-visit-rx-table td {
+    padding: 7px 10px;
+    border-bottom: 1px solid #e6efed;
+    text-align: left;
+    vertical-align: top;
+}
+
+.doctor-prev-visit-rx-table th {
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    background: #f4f9f8;
+}
+
+.doctor-prev-visit-rx-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.doctor-prev-visit-orders {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.doctor-prev-visit-orders li {
+    padding: 10px 12px;
+    border: 1px solid #e6efed;
+    border-radius: 8px;
+    background: #ffffff;
+}
+
+.doctor-prev-visit-order-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    color: #0f4c46;
+}
+
+.doctor-prev-visit-order-results {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.doctor-prev-visit-result-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+    color: #334155;
+}
+
+.doctor-prev-visit-result-name {
+    font-weight: 600;
+    color: #0f4c46;
+}
+
+.doctor-prev-visit-footer {
+    display: flex;
+    justify-content: flex-end;
+}

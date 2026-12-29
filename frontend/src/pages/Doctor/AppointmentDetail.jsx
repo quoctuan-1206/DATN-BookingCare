@@ -17,6 +17,7 @@ import FollowUpCard from "../../components/doctor-dashboard/FollowUpCard";
 import PrescriptionForm from "../../components/doctor-dashboard/PrescriptionForm";
 import AppointmentClinicalOrders from "../../components/doctor-dashboard/AppointmentClinicalOrders";
 import DoctorHealthRecordSummary from "../../components/doctor-dashboard/DoctorHealthRecordSummary";
+import DoctorPreviousVisits from "../../components/doctor-dashboard/DoctorPreviousVisits";
 import CollapseToggle from "../../components/doctor-dashboard/CollapseToggle";
 import StatusBadge from "../../components/ui/StatusBadge";
 import appointmentService, { STATUS_LABEL } from "../../services/appointment.service";
@@ -75,6 +76,9 @@ function AppointmentDetail() {
   const [healthRecord, setHealthRecord] = useState({ allergies: [], history: [], conditions: [], vitals: [] });
   const [healthRecordLoading, setHealthRecordLoading] = useState(true);
   const [healthRecordError, setHealthRecordError] = useState("");
+  const [previousVisits, setPreviousVisits] = useState([]);
+  const [previousVisitsLoading, setPreviousVisitsLoading] = useState(true);
+  const [previousVisitsError, setPreviousVisitsError] = useState("");
   const [examInfoExpanded, setExamInfoExpanded] = useState(true);
 
   const requestKey = `${id}|${reloadToken}`;
@@ -119,6 +123,25 @@ function AppointmentDetail() {
         setHealthRecordLoading(true);
         setHealthRecordError("");
         setHealthRecord({ allergies: [], history: [], conditions: [], vitals: [] });
+        setPreviousVisitsLoading(true);
+        setPreviousVisitsError("");
+        setPreviousVisits([]);
+
+        healthRecordService
+          .visits(data.patient_profile_id, { excludeAppointmentId: id })
+          .then((visits) => {
+            if (!cancelled) setPreviousVisits(Array.isArray(visits) ? visits : []);
+          })
+          .catch((error) => {
+            if (!cancelled) {
+              setPreviousVisitsError(
+                getApiErrorMessage(error, "Không tải được lịch sử các lần khám trước"),
+              );
+            }
+          })
+          .finally(() => {
+            if (!cancelled) setPreviousVisitsLoading(false);
+          });
 
         return Promise.all([
           healthRecordService.list(data.patient_profile_id, "allergies"),
@@ -602,6 +625,12 @@ function AppointmentDetail() {
           data={healthRecord}
           loading={healthRecordLoading}
           error={healthRecordError}
+        />
+
+        <DoctorPreviousVisits
+          visits={previousVisits}
+          loading={previousVisitsLoading}
+          error={previousVisitsError}
         />
 
         {showMedicalForm && (

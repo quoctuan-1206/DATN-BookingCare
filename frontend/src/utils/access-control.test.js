@@ -6,7 +6,6 @@ const patient = { id: 1, role: { name: "Patient" } };
 const doctor = { id: 2, role: { name: "Doctor" } };
 const staff = { id: 3, role: { name: "STAFF" } };
 const admin = { id: 4, role: { name: "Admin" } };
-const receptionist = { id: 5, role: { name: "Receptionist" } };
 
 test("getRoleName supports object role and string role", () => {
   assert.equal(getRoleName(patient), "Patient");
@@ -86,28 +85,12 @@ test("Staff and Admin keep their existing groups", () => {
   );
 });
 
-test("Receptionist and unknown roles never receive another role's routes", () => {
+test("unknown roles never receive another role's routes", () => {
   assert.equal(
     getRouteAccess({
-      user: receptionist,
+      user: { role: { name: "UnknownRole" } },
       loading: false,
       roles: ["Patient"],
-    }),
-    "unauthorized",
-  );
-  assert.equal(
-    getRouteAccess({
-      user: receptionist,
-      loading: false,
-      roles: ["Patient", "Doctor"],
-    }),
-    "unauthorized",
-  );
-  assert.equal(
-    getRouteAccess({
-      user: receptionist,
-      loading: false,
-      roles: ["STAFF", "Admin"],
     }),
     "unauthorized",
   );
@@ -115,7 +98,15 @@ test("Receptionist and unknown roles never receive another role's routes", () =>
     getRouteAccess({
       user: { role: { name: "UnknownRole" } },
       loading: false,
-      roles: ["Patient"],
+      roles: ["Patient", "Doctor"],
+    }),
+    "unauthorized",
+  );
+  assert.equal(
+    getRouteAccess({
+      user: { role: { name: "UnknownRole" } },
+      loading: false,
+      roles: ["STAFF", "Admin"],
     }),
     "unauthorized",
   );

@@ -222,34 +222,45 @@ test("PD2-15: patient cannot download unified attachment before COMPLETED", asyn
 });
 
 test("PD2-16: missing physical file returns 404", async () => {
-  labService.getAttachmentFile = async () => ({
-    path: "definitely-missing-7d2d2.pdf",
-    name: "missing.pdf",
-    type: "application/pdf",
-  });
+  const prevUrl = process.env.SUPABASE_URL;
+  const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  try {
+    labService.getAttachmentFile = async () => ({
+      path: "definitely-missing-7d2d2.pdf",
+      name: "missing.pdf",
+      type: "application/pdf",
+    });
 
-  const response = {
-    statusCode: 200,
-    body: null,
-    status(code) {
-      this.statusCode = code;
-      return this;
-    },
-    json(payload) {
-      this.body = payload;
-      return this;
-    },
-  };
-  const next = (error) => {
-    throw error;
-  };
+    const response = {
+      statusCode: 200,
+      body: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload) {
+        this.body = payload;
+        return this;
+      },
+    };
+    const next = (error) => {
+      throw error;
+    };
 
-  await labController.downloadAttachment(
-    { params: { id: "9" }, user: patient, query: {} },
-    response,
-    next,
-  );
+    await labController.downloadAttachment(
+      { params: { id: "9" }, user: patient, query: {} },
+      response,
+      next,
+    );
 
-  assert.equal(response.statusCode, 404);
-  assert.match(response.body.message, /không còn tồn tại/i);
+    assert.equal(response.statusCode, 404);
+    assert.match(response.body.message, /không còn tồn tại/i);
+  } finally {
+    if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  }
 });

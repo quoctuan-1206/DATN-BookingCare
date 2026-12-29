@@ -1,5 +1,8 @@
+import fs from "fs/promises";
+
 const DEFAULT_PUBLIC_BUCKET = "public-uploads";
 const DEFAULT_PRIVATE_BUCKET = "clinical-private";
+const ensuredPrivateBuckets = new Set();
 
 export function getSupabaseStorageConfig() {
   const url = String(process.env.SUPABASE_URL || "")
@@ -128,4 +131,93 @@ export async function uploadPublicImage({ buffer, filename, contentType }) {
     upsert: true,
   });
   return result.publicUrl;
+}
+
+export async function ensurePrivateBucketReady() {
+  const { privateBucket } = getSupabaseStorageConfig();
+  if (ensuredPrivateBuckets.has(privateBucket)) return privateBucket;
+  await ensureBucketExists(privateBucket, { isPublic: false });
+  ensuredPrivateBuckets.add(privateBucket);
+  return privateBucket;
+}
+
+export async function uploadPrivateFile({
+  filePath,
+  buffer,
+  filename,
+  contentType = "application/octet-stream",
+}) {
+  const privateBucket = await ensurePrivateBucketReady();
+  const data = buffer ?? (await fs.readFile(filePath));
+  const result = await uploadObjectToSupabase({
+    bucket: privateBucket,
+    objectPath: filename,
+    buffer: data,
+    contentType,
+    upsert: true,
+  });
+  return {
+    bucket: result.bucket,
+    path: result.path,
+  };
+}
+
+export async function downloadPrivateFile(objectPath) {
+  const { url, serviceRoleKey, privateBucket } = getSupabaseStorageConfig();
+  if (!url || !serviceRoleKey) {
+    throw new Error("Thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY");
+  }
+
+  const cleanPath = String(objectPath || "").replace(/^\/+/, "");
+  const encodedPath = cleanPath.split("/").map(encodeURIComponent).join("/");
+
+  const res = await fetch(
+    `${url}/storage/v1/object/${encodeURIComponent(privateBucket)}/${encodedPath}`,
+    {
+      method: "GET",
+      headers: authHeaders(serviceRoleKey),
+    },
+  );
+
+  if (res.status === 404 || res.status === 400) {
+    return null;
+  }
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(
+      `Tải tệp từ Supabase Storage thất bại (${res.status}): ${text || res.statusText}`,
+    );
+  }
+
+  const arrayBuffer = await res.arrayBuffer();
+  return {
+    buffer: Buffer.from(arrayBuffer),
+    contentType: res.headers.get("content-type") || "application/octet-stream",
+  };
+}
+
+export async function deletePrivateFile(objectPath) {
+  const { url, serviceRoleKey, privateBucket } = getSupabaseStorageConfig();
+  if (!url || !serviceRoleKey || !objectPath) return false;
+
+  const cleanPath = String(objectPath || "").replace(/^\/+/, "");
+  const encodedPath = cleanPath.split("/").map(encodeURIComponent).join("/");
+
+  const res = await fetch(
+    `${url}/storage/v1/object/${encodeURIComponent(privateBucket)}/${encodedPath}`,
+    {
+      method: "DELETE",
+      headers: authHeaders(serviceRoleKey),
+    },
+  );
+
+  if (res.ok || res.status === 404) {
+    return true;
+  }
+
+  const text = await res.text().catch(() => "");
+  throw new Error(
+    `Xóa tệp trên Supabase Storage thất bại (${res.status}): ${text || res.statusText}`,
+  );
 }

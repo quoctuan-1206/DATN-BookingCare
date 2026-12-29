@@ -6,6 +6,12 @@ import {
   LAB_RESULT_DIR,
 } from "../middlewares/upload.middleware.js";
 import {
+  deletePrivateFile,
+  downloadPrivateFile,
+  isSupabaseStorageEnabled,
+  uploadPrivateFile,
+} from "../services/storage.service.js";
+import {
   createClinicalOrderSchema,
   createPatientClinicalOrderSchema,
   createClinicalResultSchema,
@@ -105,23 +111,26 @@ function unlinkUploadedFile(filePath) {
   if (filePath) fs.promises.unlink(filePath).catch(() => {});
 }
 
-function paginationOf(result) {
-  return {
-    total: result.total,
-    page: result.page,
-    limit: result.limit,
-    total_pages: result.total_pages,
-  };
+async function persistPrivateUpload(file) {
+  if (!isSupabaseStorageEnabled()) return false;
+  await uploadPrivateFile({
+    filePath: file.path,
+    filename: path.basename(file.filename),
+    contentType: file.mimetype || "application/octet-stream",
+  });
+  return true;
 }
 
-function sendPrivateFile(res, file, directory, { allowInline = false } = {}) {
-  const absolutePath = path.join(directory, path.basename(file.path));
-  if (!fs.existsSync(absolutePath)) {
-    return res.status(404).json({
-      success: false,
-      message: "File kết quả không còn tồn tại trên máy chủ",
-    });
+function removePrivateStorageObject(storagePath, directory) {
+  if (!storagePath) return;
+  const baseName = path.basename(storagePath);
+  unlinkUploadedFile(path.join(directory, baseName));
+  if (isSupabaseStorageEnabled()) {
+    deletePrivateFile(baseName).catch(() => {});
   }
+}
+
+function applyPrivateFileHeaders(res, file, { allowInline = false } = {}) {
   res.type(file.type);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "private, no-store, max-age=0");
@@ -131,9 +140,49 @@ function sendPrivateFile(res, file, directory, { allowInline = false } = {}) {
     file.type?.startsWith("image/") ||
     file.type?.startsWith("video/") ||
     file.type === "application/pdf";
+  const encodedName = encodeURIComponent(path.basename(file.name));
   if (allowInline && canRenderInline) {
-    const encodedName = encodeURIComponent(path.basename(file.name));
     res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodedName}`);
+    return true;
+  }
+  return false;
+}
+
+function paginationOf(result) {
+  return {
+    total: result.total,
+    page: result.page,
+    limit: result.limit,
+    total_pages: result.total_pages,
+  };
+}
+
+async function sendPrivateFile(res, file, directory, { allowInline = false } = {}) {
+  const baseName = path.basename(file.path);
+  if (isSupabaseStorageEnabled()) {
+    const remote = await downloadPrivateFile(baseName);
+    if (remote) {
+      const isInline = applyPrivateFileHeaders(res, file, { allowInline });
+      if (!isInline) {
+        const encodedName = encodeURIComponent(path.basename(file.name));
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename*=UTF-8''${encodedName}`,
+        );
+      }
+      return res.send(remote.buffer);
+    }
+  }
+
+  const absolutePath = path.join(directory, baseName);
+  if (!fs.existsSync(absolutePath)) {
+    return res.status(404).json({
+      success: false,
+      message: "File kết quả không còn tồn tại trên máy chủ",
+    });
+  }
+  const isInline = applyPrivateFileHeaders(res, file, { allowInline });
+  if (isInline) {
     return res.sendFile(absolutePath);
   }
   return res.download(absolutePath, file.name);
@@ -729,6 +778,7 @@ class LabController {
       });
     }
 
+    let uploadedToSupabase = false;
     try {
       if (!hasValidDocumentSignature(req.file)) {
         unlinkUploadedFile(req.file.path);
@@ -737,15 +787,17 @@ class LabController {
           message: "Nội dung file không đúng định dạng PDF, DOC hoặc DOCX",
         });
       }
+      uploadedToSupabase = await persistPrivateUpload(req.file);
       const result = await labService.attachResultFile(
         req.params.id,
         sanitizeUpload(req.file),
         req.user,
       );
+      if (uploadedToSupabase) {
+        unlinkUploadedFile(req.file.path);
+      }
       if (result.previousFilePath) {
-        unlinkUploadedFile(
-          path.join(LAB_RESULT_DIR, path.basename(result.previousFilePath)),
-        );
+        removePrivateStorageObject(result.previousFilePath, LAB_RESULT_DIR);
       }
       return res.status(201).json({
         success: true,
@@ -754,6 +806,9 @@ class LabController {
       });
     } catch (error) {
       unlinkUploadedFile(req.file.path);
+      if (uploadedToSupabase) {
+        deletePrivateFile(path.basename(req.file.filename)).catch(() => {});
+      }
       next(error);
     }
   }
@@ -761,7 +816,7 @@ class LabController {
   async downloadResultFile(req, res, next) {
     try {
       const file = await labService.getResultFile(req.params.id, req.user);
-      return sendPrivateFile(res, file, LAB_RESULT_DIR);
+      return await sendPrivateFile(res, file, LAB_RESULT_DIR);
     } catch (error) {
       next(error);
     }
@@ -774,6 +829,7 @@ class LabController {
         message: "Vui lòng chọn file cận lâm sàng",
       });
     }
+    let uploadedToSupabase = false;
     try {
       if (!hasValidClinicalSignature(req.file)) {
         unlinkUploadedFile(req.file.path);
@@ -782,11 +838,15 @@ class LabController {
           message: "Nội dung file không đúng định dạng được hỗ trợ",
         });
       }
+      uploadedToSupabase = await persistPrivateUpload(req.file);
       const data = await labService.addAttachment(
         req.params.id,
         sanitizeUpload(req.file),
         req.user,
       );
+      if (uploadedToSupabase) {
+        unlinkUploadedFile(req.file.path);
+      }
       return res.status(201).json({
         success: true,
         message: "Tải tệp cận lâm sàng thành công",
@@ -794,6 +854,9 @@ class LabController {
       });
     } catch (error) {
       unlinkUploadedFile(req.file.path);
+      if (uploadedToSupabase) {
+        deletePrivateFile(path.basename(req.file.filename)).catch(() => {});
+      }
       next(error);
     }
   }
@@ -810,7 +873,7 @@ class LabController {
   async downloadAttachment(req, res, next) {
     try {
       const file = await labService.getAttachmentFile(req.params.id, req.user);
-      return sendPrivateFile(res, file, CLINICAL_RESULT_DIR, {
+      return await sendPrivateFile(res, file, CLINICAL_RESULT_DIR, {
         allowInline: req.query.download !== "true",
       });
     } catch (error) {
@@ -821,9 +884,7 @@ class LabController {
   async deleteAttachment(req, res, next) {
     try {
       const deleted = await labService.deleteAttachment(req.params.id, req.user);
-      unlinkUploadedFile(
-        path.join(CLINICAL_RESULT_DIR, path.basename(deleted.storagePath)),
-      );
+      removePrivateStorageObject(deleted.storagePath, CLINICAL_RESULT_DIR);
       res.json({
         success: true,
         message: "Xóa tệp đính kèm thành công",

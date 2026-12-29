@@ -11,6 +11,7 @@ router.get("/:patientId/summary", authorize("Patient", "Doctor", "STAFF", "Admin
 router.get("/:patientId/timeline", authorize("Patient", "Doctor", "STAFF", "Admin"), healthRecordController.timeline);
 router.get("/:patientId/medications", authorize("Patient", "Doctor", "STAFF", "Admin"), healthRecordController.medications);
 router.get("/:patientId/tests", authorize("Patient", "Doctor", "STAFF", "Admin"), healthRecordController.tests);
+router.get("/:patientId/visits", authorize("Patient", "Doctor", "Admin"), healthRecordController.visits);
 
 for (const kind of ["history", "allergies", "conditions", "vitals"]) {
   router.get(`/:patientId/${kind}`, authorize("Patient", "Doctor", "STAFF", "Admin"), healthRecordController.list(kind));

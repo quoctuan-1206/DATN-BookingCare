@@ -2,7 +2,7 @@ import "dotenv/config";
 import { pathToFileURL } from "node:url";
 import { SYSTEM_ROLES } from "./system-roles.js";
 
-// Nguồn duy nhất tạo 5 system roles. Idempotent: chạy lặp không tạo trùng,
+// Nguồn duy nhất tạo 4 system roles. Idempotent: chạy lặp không tạo trùng,
 // không sửa role đã đúng ID + tên, không tự đổi ID, không xóa role lạ.
 export function planRoleBootstrap(existingRoles) {
   const byId = new Map(existingRoles.map((role) => [role.id, role]));
@@ -89,7 +89,7 @@ export async function bootstrapRoles(prisma) {
 
   if (result.status !== "OK") return result;
 
-  // Xác minh sau ghi: đủ 5 role, đúng ID và tên.
+  // Xác minh sau ghi: đủ 4 role, đúng ID và tên.
   const after = await readRoles(prisma);
   const verify = planRoleBootstrap(after);
   if (verify.conflicts.length > 0 || verify.toCreate.length > 0) {
@@ -126,7 +126,7 @@ async function main() {
         `[bootstrap-roles] Role ngoài danh sách hệ thống (không thay đổi): ${result.extraRoles.join(", ")}`,
       );
     }
-    console.log("[bootstrap-roles] Hoàn tất: 5 system roles đúng ID và tên.");
+    console.log("[bootstrap-roles] Hoàn tất: 4 system roles đúng ID và tên.");
   } catch (error) {
     console.error("[bootstrap-roles] Lỗi:", error?.message || "không rõ");
     process.exitCode = 1;

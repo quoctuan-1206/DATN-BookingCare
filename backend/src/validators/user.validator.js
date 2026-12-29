@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const roleNames = ["Admin", "Doctor", "Patient", "Receptionist", "STAFF"];
+const roleNames = ["Admin", "Doctor", "Patient", "STAFF"];
 
 // Schema query danh sách người dùng (Admin)
 export const queryUserSchema = z.object({

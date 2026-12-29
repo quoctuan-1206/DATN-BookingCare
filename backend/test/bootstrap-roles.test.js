@@ -6,14 +6,13 @@ const ALL = [
   { id: 1, name: "Admin", description: "a" },
   { id: 2, name: "Doctor", description: "b" },
   { id: 3, name: "Patient", description: "c" },
-  { id: 4, name: "Receptionist", description: "d" },
   { id: 5, name: "STAFF", description: "e" },
 ];
 
-test("empty roles table plans creation of all five system roles", () => {
+test("empty roles table plans creation of all four system roles", () => {
   const plan = planRoleBootstrap([]);
   assert.deepEqual(plan.conflicts, []);
-  assert.deepEqual(plan.toCreate.map((r) => r.id), [1, 2, 3, 4, 5]);
+  assert.deepEqual(plan.toCreate.map((r) => r.id), [1, 2, 3, 5]);
   assert.deepEqual(plan.unchanged, []);
 });
 
@@ -21,13 +20,13 @@ test("exact matches are left unchanged and nothing is created", () => {
   const plan = planRoleBootstrap(ALL);
   assert.deepEqual(plan.conflicts, []);
   assert.equal(plan.toCreate.length, 0);
-  assert.equal(plan.unchanged.length, 5);
+  assert.equal(plan.unchanged.length, 4);
 });
 
 test("partial state only creates the missing roles", () => {
   const plan = planRoleBootstrap([ALL[0], ALL[2]]);
   assert.deepEqual(plan.conflicts, []);
-  assert.deepEqual(plan.toCreate.map((r) => r.name), ["Doctor", "Receptionist", "STAFF"]);
+  assert.deepEqual(plan.toCreate.map((r) => r.name), ["Doctor", "STAFF"]);
 });
 
 test("a name bound to a different ID is a conflict and never auto-fixed", () => {

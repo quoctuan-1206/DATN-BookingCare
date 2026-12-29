@@ -13,8 +13,6 @@ function getRedirectPathByRole(roleName) {
       return "/staff";
     case "Patient":
       return "/patient";
-    case "Receptionist":
-      return "/unauthorized";
     default:
       return "/unauthorized";
   }

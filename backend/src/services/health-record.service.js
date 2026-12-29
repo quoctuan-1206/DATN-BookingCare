@@ -15,7 +15,7 @@ const APPOINTMENT_DETAILS_INCLUDE = {
   schedules: {
     include: {
       doctor_workplaces: {
-        include: { clinics: true, doctor_profiles: { include: { users: true } } },
+        include: { clinics: true, specialties: true, doctor_profiles: { include: { users: true } } },
       },
     },
   },
@@ -329,6 +329,192 @@ export class HealthRecordService {
           ...attachment,
           download_url: `/api/clinical/attachments/${attachment.id}/file`,
         })) : [],
+      };
+    });
+  }
+
+  async visits(patientId, user, { excludeAppointmentId } = {}) {
+    const role = user.role?.name;
+    if (role === "STAFF") {
+      throw httpError("Dữ liệu này chỉ dành cho bệnh nhân và nhân viên y tế có quyền điều trị", 403);
+    }
+    const profile = await this.assertProfileAccess(user, patientId);
+
+    const parsedExcludeId = excludeAppointmentId ? Number(excludeAppointmentId) : null;
+    const where = {
+      patient_profile_id: profile.id,
+      ...(Number.isInteger(parsedExcludeId) && parsedExcludeId > 0 ? { id: { not: parsedExcludeId } } : {}),
+      OR: [
+        { status: { in: ["COMPLETED", "IN_PROGRESS"] } },
+        { medical_records: { isNot: null } },
+      ],
+    };
+
+    const appointments = await this.db.appointments.findMany({
+      where,
+      include: {
+        ...APPOINTMENT_DETAILS_INCLUDE,
+        medical_records: {
+          include: {
+            medical_record_addenda: {
+              include: { users: { select: { id: true, first_name: true, last_name: true, email: true } } },
+              orderBy: { created_at: "asc" },
+            },
+            prescriptions: {
+              include: {
+                prescription_details: {
+                  include: { medicines: { select: { id: true, name: true, unit: true } } },
+                },
+              },
+              orderBy: [{ version_number: "desc" }, { id: "desc" }],
+            },
+          },
+        },
+        lab_orders: {
+          include: {
+            lab_results: {
+              include: { lab_tests: { select: { id: true, name: true } } },
+            },
+            clinical_attachments: {
+              select: { id: true, kind: true, original_name: true, mime_type: true, created_at: true },
+            },
+          },
+          orderBy: { ordered_at: "desc" },
+        },
+      },
+      orderBy: [{ schedules: { work_date: "desc" } }, { created_at: "desc" }],
+      take: 50,
+    });
+
+    await this.audit.record({
+      userId: user.id,
+      action: "VIEW",
+      resource: "PATIENT",
+      resourceId: profile.id,
+      metadata: {
+        category: "PREVIOUS_VISITS",
+        excludeAppointmentId: Number.isInteger(parsedExcludeId) && parsedExcludeId > 0 ? parsedExcludeId : null,
+        resultCount: appointments.length,
+      },
+    });
+
+    return appointments.map((appointment) => {
+      const schedule = appointment.schedules;
+      const workplace = schedule?.doctor_workplaces;
+      const doctorUser = workplace?.doctor_profiles?.users;
+      const doctorId = workplace?.doctor_id ?? doctorUser?.id ?? null;
+      const isCurrentDoctor = role === "Doctor" && Number(doctorId) === Number(user.id);
+      const record = appointment.medical_records;
+      const canSeeDraft = role === "Admin" || isCurrentDoctor;
+      const visibleRecord = record && (record.status === "FINALIZED" || canSeeDraft) ? record : null;
+
+      let prescription = null;
+      if (visibleRecord?.prescriptions?.length) {
+        const visiblePrescriptions = canSeeDraft
+          ? visibleRecord.prescriptions
+          : visibleRecord.prescriptions.filter((item) => item.status !== "DRAFT");
+        const latest = visiblePrescriptions[0];
+        if (latest) {
+          prescription = {
+            id: latest.id,
+            status: latest.status,
+            version_number: latest.version_number || 1,
+            note: latest.note || null,
+            issued_at: latest.issued_at || null,
+            created_at: latest.created_at || null,
+            items: (latest.prescription_details || []).map((detail) => ({
+              id: detail.id,
+              medicine_id: detail.medicine_id,
+              name: detail.medicines?.name || null,
+              unit: detail.medicines?.unit || null,
+              quantity: detail.quantity,
+              dosage: detail.dosage || null,
+              instruction: detail.instruction || null,
+            })),
+          };
+        }
+      }
+
+      const clinicalOrders = (appointment.lab_orders || []).map((order) => {
+        const released = order.status === "COMPLETED";
+        const canSeeResults = released || canSeeDraft;
+        return {
+          id: order.id,
+          service_type: order.service_type || "LAB",
+          status: order.status,
+          indication: order.indication || null,
+          ordered_at: order.ordered_at || null,
+          completed_at: order.completed_at || null,
+          results: (order.lab_results || []).map((result) => ({
+            id: result.id,
+            service_name: result.service_name_snapshot || result.lab_tests?.name || null,
+            result: canSeeResults ? result.result : null,
+            unit: canSeeResults ? result.unit : null,
+            reference_range: canSeeResults ? result.reference_range : null,
+            findings: canSeeResults ? result.findings : null,
+            conclusion: canSeeResults ? result.conclusion : null,
+            measurements: canSeeResults ? result.measurements : null,
+            note: canSeeResults ? result.note : null,
+          })),
+          attachments: canSeeResults
+            ? (order.clinical_attachments || []).map((attachment) => ({
+                id: attachment.id,
+                kind: attachment.kind,
+                name: attachment.original_name,
+                mime_type: attachment.mime_type,
+                download_url: `/api/clinical/attachments/${attachment.id}/file`,
+              }))
+            : [],
+        };
+      });
+
+      return {
+        appointment_id: appointment.id,
+        booking_code: appointment.booking_code,
+        status: appointment.status,
+        consultation_type: appointment.consultation_type || "IN_PERSON",
+        work_date: schedule?.work_date || null,
+        start_time: schedule?.start_time || null,
+        end_time: schedule?.end_time || null,
+        completed_at: appointment.completed_at || null,
+        reason: appointment.reason || null,
+        doctor_id: doctorId,
+        doctor_name: nameOf(doctorUser),
+        specialty: workplace?.specialties?.name || null,
+        clinic: workplace?.clinics?.name || null,
+        is_current_doctor: isCurrentDoctor,
+        medical_record: visibleRecord
+          ? {
+              id: visibleRecord.id,
+              status: visibleRecord.status || "DRAFT",
+              symptoms: visibleRecord.symptoms || null,
+              blood_pressure: visibleRecord.blood_pressure || null,
+              heart_rate: visibleRecord.heart_rate ?? null,
+              temperature: visibleRecord.temperature != null ? Number(visibleRecord.temperature) : null,
+              spo2: visibleRecord.spo2 ?? null,
+              respiratory_rate: visibleRecord.respiratory_rate ?? null,
+              weight: visibleRecord.weight != null ? Number(visibleRecord.weight) : null,
+              height: visibleRecord.height != null ? Number(visibleRecord.height) : null,
+              clinical_examination: visibleRecord.clinical_examination || null,
+              diagnosis: visibleRecord.diagnosis || null,
+              icd10_code: visibleRecord.icd10_code || null,
+              secondary_diagnosis: visibleRecord.secondary_diagnosis || null,
+              assessment: visibleRecord.assessment || visibleRecord.conclusion || null,
+              conclusion: visibleRecord.conclusion || null,
+              note: visibleRecord.note || null,
+              follow_up_date: visibleRecord.follow_up_date || null,
+              created_at: visibleRecord.created_at || null,
+              addenda: (visibleRecord.medical_record_addenda || []).map((item) => ({
+                id: item.id,
+                content: item.content,
+                reason: item.reason,
+                created_by_name: nameOf(item.users) || item.users?.email || null,
+                created_at: item.created_at,
+              })),
+            }
+          : null,
+        prescription,
+        clinical_orders: clinicalOrders,
       };
     });
   }

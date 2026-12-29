@@ -32,6 +32,9 @@ class HealthRecordController {
   timeline = (req, res, next) => this.invoke(res, next, () => healthRecordService.timeline(req.params.patientId, req.user, timelineQuerySchema.parse(req.query)));
   medications = (req, res, next) => this.invoke(res, next, () => healthRecordService.medications(req.params.patientId, req.user));
   tests = (req, res, next) => this.invoke(res, next, () => healthRecordService.tests(req.params.patientId, req.user));
+  visits = (req, res, next) => this.invoke(res, next, () => healthRecordService.visits(req.params.patientId, req.user, {
+    excludeAppointmentId: req.query.excludeAppointmentId,
+  }));
 
   list = (kind) => (req, res, next) => this.invoke(res, next, () => healthRecordService.listStored({
     history: "patient_medical_history",
